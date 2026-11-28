@@ -1,0 +1,20 @@
+{
+  "gate":            { "role": "gate",  "hp": 1500, "w": 14, "h": 48, "blocks": true, "cost": 0, "buildTime": 1 },
+  "core":            { "role": "core",  "hp": 2500, "w": 22, "h": 30, "cost": 0, "buildTime": 1 },
+  "castle_tower":    { "role": "tower", "hp": 500,  "w": 16, "h": 22, "range": 150, "damage": 12, "cooldown": 1.4,
+                       "proj": "tower_arrow", "projSpeed": 260, "cost": 0, "buildTime": 1 },
+  "turret":          { "role": "tower", "hp": 160,  "w": 14, "h": 18, "range": 120, "damage": 8, "cooldown": 0.8,
+                       "proj": "tower_arrow", "projSpeed": 250, "lifetime": 20, "cost": 0, "buildTime": 1 },
+  "barricade":       { "role": "blocker", "hp": 400, "w": 16, "h": 16, "blocks": true, "cost": 40, "buildTime": 4 },
+  "archer_tower":    { "role": "tower", "hp": 450, "w": 16, "h": 40, "range": 140, "damage": 10, "cooldown": 1.0,
+                       "proj": "tower_arrow", "projSpeed": 260, "cost": 80, "buildTime": 8 },
+  "magic_tower":     { "role": "magic_tower", "hp": 380, "w": 16, "h": 40, "range": 120, "damage": 14, "cooldown": 1.8,
+                       "proj": "orb", "projSpeed": 170, "radius": 20, "cost": 110, "buildTime": 10 },
+  "catapult":        { "role": "catapult", "hp": 300, "w": 28, "h": 20, "range": 240, "damage": 40, "cooldown": 3.5,
+                       "proj": "rock", "projSpeed": 170, "radius": 22, "cost": 130, "buildTime": 10 },
+  "ballista":        { "role": "ballista", "hp": 320, "w": 24, "h": 18, "range": 220, "damage": 28, "cooldown": 2.5,
+                       "proj": "ballista", "projSpeed": 380, "cost": 120, "buildTime": 9 },
+  "heal_post":       { "role": "heal_post", "hp": 300, "w": 16, "h": 24, "heal": 8, "radius": 64, "cost": 70, "buildTime": 6 },
+  "barracks":        { "role": "barracks", "hp": 600, "w": 32, "h": 30, "cost": 150, "buildTime": 14 },
+  "reinforced_gate": { "role": "gate", "hp": 1200, "w": 14, "h": 48, "blocks": true, "castleOnly": true, "cost": 160, "buildTime": 12 }
+}

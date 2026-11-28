@@ -1,0 +1,138 @@
+// PortWars: Conquest - aplicacao: telas, sessao de jogo, interface e laco principal
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "audio/audio.h"
+#include "core/paths.h"
+#include "input/input.h"
+#include "net/session.h"
+#include "rendering/gfx.h"
+#include "rendering/world_render.h"
+#include "save/save.h"
+
+enum class Screen { Title, Main, Play, Setup, Lan, Browse, IpEntry, NameEntry, Lobby, Connecting, Game, Results, Training, Stats,
+                    Settings, Controls, Credits };
+
+// Teclado virtual navegavel pelo direcional (nome do jogador e IP)
+struct VKeyboard {
+    std::string text, title;
+    int maxLen = 15;
+    bool ipMode = false, done = false, cancelled = false;
+    int row = 0, col = 0;
+    void open(const std::string& title, const std::string& initial, int maxLen, bool ip);
+    void update(Input& in, Audio& au);
+    void draw(Gfx& g) const;
+};
+
+struct FeedLine { std::string text; Color color; float time; };
+
+class App {
+public:
+    int run(int argc, char** argv);
+
+    // subsistemas
+    Paths paths;
+    Settings settings;
+    Stats stats;
+    Content content;
+    Gfx gfx;
+    Audio audio;
+    Input input;
+    WorldRenderer wr;
+    std::unique_ptr<Session> session;
+
+private:
+    // ---- geral (app.cpp)
+    bool init(int argc, char** argv);
+    void shutdown();
+    void frame(float dt);
+    void go(Screen s);
+    void toast(const std::string& text, float secs = 2.5f);
+    void applySettings();
+    void saveAll();
+    void leaveSession();
+    HostSession* host() const { return dynamic_cast<HostSession*>(session.get()); }
+    ClientSession* client() const { return dynamic_cast<ClientSession*>(session.get()); }
+    // texto com variante "_kb" quando o jogador usa teclado
+    const char* TK(const char* key) const;
+    std::string playerName() const { return settings.name.empty() ? std::string("Jogador") : settings.name; }
+
+    // ---- menus (menus.cpp)
+    void updateMenus(float dt);
+    void drawMenus();
+    void drawBackdrop(float dt);
+    bool listNav(int& sel, int count);
+    void drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values = nullptr);
+    void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
+    void createLanRoom();
+    void joinRoom(const std::string& hostAddr, uint16_t port);
+    std::vector<std::string> mapsFor(GameMode m) const;
+    void hint(const std::string& s);
+
+    // ---- partida (hud.cpp)
+    void enterGame();
+    void updateGame(float dt);
+    void drawGame();
+    void drawHud();
+    void drawRadial();
+    void drawScoreboard(bool full);
+    void drawRespawn();
+    void drawPause();
+    void drawResults();
+    void updateResults(float dt);
+    void drawTutorial();
+    void updateTutorial();
+    void handleFeed();
+    void recordMatchStats();
+    bool buildPreview(int type, float& gx, float& gy, int& failKey) const;
+    std::string heroName(int slot) const;
+    std::string teamName(int team) const;
+
+    Screen screen_ = Screen::Title, prevScreen_ = Screen::Title;
+    float time_ = 0, screenTime_ = 0;
+    bool running_ = true;
+    std::string toast_;
+    float toastTime_ = 0;
+    std::string fatal_;
+    bool fullscreen_ = false;
+    std::string screenshotPath_;
+    int screenshotFrames_ = -1;
+    std::string autoMode_;
+
+    // menus
+    int sel_ = 0;
+    GameMode setupMode_ = GameMode::CastleWar;
+    int setupMap_ = 0, setupTime_ = 3, setupDiff_ = 1, setupClass_ = 0;
+    bool setupForLan_ = false;
+    VKeyboard vk_;
+    DiscoveryClient disc_;
+    double discPing_ = 0;
+    int lobbySel_ = 0;
+    int localTeam_ = 0, localClass_ = 0;
+    bool localReady_ = false;
+    int remapIndex_ = -1;
+    std::vector<std::string> localIps_;
+
+    // partida
+    LocalInput local_;
+    bool paused_ = false;
+    int pauseSel_ = 0;
+    bool radialOpen_ = false;
+    int radialPage_ = 0, radialSel_ = -1;
+    int respawnClass_ = 0, respawnSpawn_ = 0;
+    float resultTimer_ = 0;
+    bool statsRecorded_ = false;
+    int resultsSel_ = 0;
+    std::vector<FeedLine> feed_;
+    bool tutorial_ = false;
+    int tutStep_ = 0;
+    float tutTimer_ = 0;
+    float tutStartX_ = 0;
+    bool offlinePausable_ = false;
+    int lastAlive_ = -1;
+    float fpsAcc_ = 0;
+    int fpsFrames_ = 0, fpsShown_ = 0;
+    bool showFps_ = false;
+};

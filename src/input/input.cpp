@@ -1,0 +1,197 @@
+#include "input.h"
+
+#include <cmath>
+
+#include "../core/log.h"
+
+// codigos "crus" usados no remapeamento: botoes do SDL_GameController (0..20) e gatilhos (100, 101)
+static constexpr int RAW_LT = 100, RAW_RT = 101;
+
+static int rawSlot(int code) { return code == RAW_LT ? 120 : code == RAW_RT ? 121 : (code >= 0 && code < 100 ? code : 127); }
+
+void Input::init(const Settings* st) {
+    st_ = st;
+    SDL_GameControllerEventState(SDL_ENABLE);
+    SDL_JoystickEventState(SDL_ENABLE);
+    for (int i = 0; i < SDL_NumJoysticks(); i++) open(i);
+}
+
+void Input::open(int index) {
+    if (SDL_IsGameController(index)) {
+        SDL_GameController* c = SDL_GameControllerOpen(index);
+        if (c) { pads_.push_back(c); logInfo("controle: %s", SDL_GameControllerName(c)); return; }
+    }
+    SDL_Joystick* j = SDL_JoystickOpen(index);
+    if (j) { joys_.push_back(j); logInfo("joystick sem mapeamento (modo generico): %s", SDL_JoystickName(j)); }
+}
+
+void Input::beginFrame() {
+    for (int i = 0; i < 128; i++) rawPressed_[i] = false;
+}
+
+void Input::setRaw(int code, bool down) {
+    int s = rawSlot(code);
+    if (down && !rawHeld_[s]) { rawPressed_[s] = true; lastRaw_ = code; }
+    rawHeld_[s] = down;
+    keyboardLast_ = false;
+}
+
+void Input::event(const SDL_Event& e) {
+    switch (e.type) {
+        case SDL_QUIT: quit_ = true; break;
+        case SDL_CONTROLLERDEVICEADDED: {
+            bool known = false;
+            for (auto* p : pads_) if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(p)) == SDL_JoystickGetDeviceInstanceID(e.cdevice.which)) known = true;
+            if (!known) open(e.cdevice.which);
+            break;
+        }
+        case SDL_CONTROLLERDEVICEREMOVED:
+            for (size_t i = 0; i < pads_.size(); i++)
+                if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads_[i])) == e.cdevice.which) {
+                    SDL_GameControllerClose(pads_[i]); pads_.erase(pads_.begin() + long(i)); break;
+                }
+            break;
+        case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP:
+            setRaw(e.cbutton.button, e.type == SDL_CONTROLLERBUTTONDOWN);
+            break;
+        case SDL_CONTROLLERAXISMOTION:
+            if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) setRaw(RAW_LT, e.caxis.value > 12000);
+            if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) setRaw(RAW_RT, e.caxis.value > 12000);
+            break;
+        case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP: {
+            // so para joysticks sem mapeamento: ordem comum A,B,X,Y,L1,R1,Select,Start,L2,R2
+            bool generic = false;
+            for (auto* j : joys_) if (SDL_JoystickInstanceID(j) == e.jbutton.which) generic = true;
+            if (!generic) break;
+            static const int map[] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+                                      SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_BACK,
+                                      SDL_CONTROLLER_BUTTON_START, RAW_LT, RAW_RT};
+            int b = e.jbutton.button;
+            if (b < 10) setRaw(map[b], e.type == SDL_JOYBUTTONDOWN);
+            break;
+        }
+        case SDL_KEYDOWN: case SDL_KEYUP: {
+            if (e.key.repeat) break;
+            bool d = e.type == SDL_KEYDOWN;
+            // teclas para navegar nos menus; as acoes de jogo usam a tabela kKeyActions
+            int pad = -1;
+            switch (e.key.keysym.sym) {
+                case SDLK_UP: pad = P_UP; break; case SDLK_DOWN: pad = P_DOWN; break;
+                case SDLK_LEFT: pad = P_LEFT; break; case SDLK_RIGHT: pad = P_RIGHT; break;
+                case SDLK_SPACE: case SDLK_RETURN: case SDLK_KP_ENTER: pad = P_A; break;
+                case SDLK_ESCAPE: case SDLK_BACKSPACE: pad = P_B; break;
+                case SDLK_c: pad = P_X; break; case SDLK_v: pad = P_Y; break;
+                case SDLK_PAGEUP: case SDLK_1: pad = P_L1; break; case SDLK_PAGEDOWN: case SDLK_2: pad = P_R1; break;
+                case SDLK_TAB: pad = P_SELECT; break;
+                default: break;
+            }
+            if (pad >= 0) keyHeld_[pad] = d;
+            keyboardLast_ = true;
+            if (e.key.keysym.sym == SDLK_RETURN) keyHeld_[P_START] = d;
+            break;
+        }
+        default: break;
+    }
+}
+
+static int logicalToRaw(Pad p) {
+    switch (p) {
+        case P_A: return SDL_CONTROLLER_BUTTON_A; case P_B: return SDL_CONTROLLER_BUTTON_B;
+        case P_X: return SDL_CONTROLLER_BUTTON_X; case P_Y: return SDL_CONTROLLER_BUTTON_Y;
+        case P_L1: return SDL_CONTROLLER_BUTTON_LEFTSHOULDER; case P_R1: return SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
+        case P_L2: return RAW_LT; case P_R2: return RAW_RT;
+        case P_START: return SDL_CONTROLLER_BUTTON_START; case P_SELECT: return SDL_CONTROLLER_BUTTON_BACK;
+        case P_UP: return SDL_CONTROLLER_BUTTON_DPAD_UP; case P_DOWN: return SDL_CONTROLLER_BUTTON_DPAD_DOWN;
+        case P_LEFT: return SDL_CONTROLLER_BUTTON_DPAD_LEFT; case P_RIGHT: return SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+        default: return -1;
+    }
+}
+
+void Input::endFrame(float dt) {
+    updateKeys();
+    // analogicos e direcionais
+    ax_ = ay_ = rx_ = 0;
+    for (auto* c : pads_) {
+        float x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX) / 32767.f;
+        float y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY) / 32767.f;
+        float r = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.f;
+        if (std::fabs(x) > std::fabs(ax_)) ax_ = x;
+        if (std::fabs(y) > std::fabs(ay_)) ay_ = y;
+        if (std::fabs(r) > std::fabs(rx_)) rx_ = r;
+    }
+    bool hatU = false, hatD = false, hatL = false, hatR = false;
+    for (auto* j : joys_) {
+        Uint8 h = SDL_JoystickNumHats(j) > 0 ? SDL_JoystickGetHat(j, 0) : 0;
+        hatU |= (h & SDL_HAT_UP) != 0; hatD |= (h & SDL_HAT_DOWN) != 0; hatL |= (h & SDL_HAT_LEFT) != 0; hatR |= (h & SDL_HAT_RIGHT) != 0;
+        if (SDL_JoystickNumAxes(j) >= 2) {
+            float x = SDL_JoystickGetAxis(j, 0) / 32767.f, y = SDL_JoystickGetAxis(j, 1) / 32767.f;
+            if (std::fabs(x) > std::fabs(ax_)) ax_ = x;
+            if (std::fabs(y) > std::fabs(ay_)) ay_ = y;
+        }
+    }
+    const float dz = 0.35f;
+    for (int p = 0; p < P_COUNT; p++) {
+        int raw = logicalToRaw(Pad(p));
+        bool h = keyHeld_[p] || (raw >= 0 && rawHeld_[rawSlot(raw)]);
+        if (p == P_UP) h = h || ay_ < -dz * 1.6f || hatU;
+        if (p == P_DOWN) h = h || ay_ > dz * 1.6f || hatD;
+        if (p == P_LEFT) h = h || ax_ < -dz * 1.6f || hatL;
+        if (p == P_RIGHT) h = h || ax_ > dz * 1.6f || hatR;
+        pressed_[p] = h && !prevHeld_[p];
+        held_[p] = h;
+        prevHeld_[p] = h;
+        repeatFire_[p] = false;
+        if (h) {
+            repeatT_[p] += dt;
+            if (repeatT_[p] > 0.38f) { repeatT_[p] -= 0.09f; repeatFire_[p] = true; }
+        } else repeatT_[p] = 0;
+    }
+    if (std::fabs(ax_) < dz) ax_ = 0;
+    if (std::fabs(ay_) < dz) ay_ = 0;
+    if (std::fabs(rx_) < dz) rx_ = 0;
+}
+
+// acao de jogo -> estado considerando o remapeamento do Settings (e o teclado pelo layout padrao)
+static Pad defaultPadFor(GameAction a) {
+    switch (a) {
+        case GA_JUMP: return P_A; case GA_ATTACK: return P_B; case GA_SKILL1: return P_X; case GA_SKILL2: return P_Y;
+        case GA_SPECIAL: return P_R1; case GA_DEFEND: return P_R2; case GA_INTERACT: return P_L1; case GA_MENU: return P_L2;
+        case GA_PAUSE: return P_START; case GA_MAP: return P_SELECT; default: return P_A;
+    }
+}
+
+// teclado no jogo: Espaco pula; Q W E D F seguem a ordem das habilidades no HUD
+static const SDL_Scancode kKeyActions[GA_COUNT] = {
+    SDL_SCANCODE_SPACE,   // GA_JUMP
+    SDL_SCANCODE_Q,       // GA_ATTACK   (ataque basico)
+    SDL_SCANCODE_W,       // GA_SKILL1
+    SDL_SCANCODE_E,       // GA_SKILL2
+    SDL_SCANCODE_D,       // GA_SPECIAL
+    SDL_SCANCODE_F,       // GA_DEFEND
+    SDL_SCANCODE_S,       // GA_INTERACT (reparar)
+    SDL_SCANCODE_R,       // GA_MENU     (recrutar/construir)
+    SDL_SCANCODE_ESCAPE,  // GA_PAUSE
+    SDL_SCANCODE_TAB,     // GA_MAP
+};
+
+const char* keyLabel(GameAction a) { return SDL_GetScancodeName(kKeyActions[a]); }
+
+void Input::updateKeys() {
+    const Uint8* ks = SDL_GetKeyboardState(nullptr);
+    for (int a = 0; a < GA_COUNT; a++) {
+        bool h = ks[kKeyActions[a]] != 0;
+        kbPressed_[a] = h && !kbHeld_[a];
+        kbHeld_[a] = h;
+    }
+}
+
+bool Input::actionHeld(GameAction a) const {
+    if (kbHeld_[a]) return true;
+    int raw = st_ ? st_->buttons[a] : logicalToRaw(defaultPadFor(a));
+    return rawHeld_[rawSlot(raw)];
+}
+
+bool Input::actionPressed(GameAction a) const {
+    int raw = st_ ? st_->buttons[a] : logicalToRaw(defaultPadFor(a));
+    return rawPressed_[rawSlot(raw)] || kbPressed_[a];
+}

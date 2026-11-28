@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "physics": {
+    "gravity": 900, "maxFall": 420, "groundAccel": 1100, "airAccel": 700, "friction": 1400,
+    "jumpCut": 0.45, "coyote": 0.1, "jumpBuffer": 0.12
+  },
+  "combat": {
+    "respawnTime": 7, "spawnProtect": 2.0, "stunImmunity": 1.0, "backstabMult": 1.25,
+    "critChance": 0.05, "critMult": 1.5, "assistWindow": 6, "castleRegen": 12,
+    "blockReduction": 0.75, "maxStun": 1.2, "defenseK": 60,
+    "botDamage": [0.45, 0.65, 0.85], "unitVsHero": 0.45
+  },
+  "capture": {
+    "time": 6, "neutralizeTime": 4, "maxMult": 2.0, "perExtra": 0.35, "decayRate": 0.25,
+    "radiusX": 36, "radiusY": 40
+  },
+  "economy": {
+    "goldPerSec": 2, "goldPerFlag": 1, "suppliesBase": 1, "suppliesPerFlag": 1,
+    "killUnit": 10, "killHero": 50, "capture": 40, "assist": 25,
+    "destroyStructure": 60, "destroyCastlePart": 150,
+    "goldMax": 999, "suppliesMax": 600, "startGold": 100, "startSupplies": 120,
+    "comebackGold": 1, "comebackSupplies": 1, "repairCostPerHp": 0.15, "repairRate": 40
+  },
+  "progression": {
+    "thresholds": [0, 150, 400, 750, 1200],
+    "hp": 0.08, "damage": 0.06, "cooldown": 0.05, "defense": 4, "build": 0.10,
+    "xp": {
+      "killHero": 100, "assist": 50, "killUnit": 15, "capture": 60, "defend": 20,
+      "build": 30, "destroy": 50, "repairPer100": 10, "healPer100": 12
+    }
+  },
+  "castle": { "gateHp": 1500, "coreHp": 2500, "towerHp": 500 },
+  "troops": { "unitCap": 12, "aggroRange": 110, "retreatHp": 0.25, "freeWaveInterval": 40, "freeWaveCount": 2 },
+  "match": { "suddenDeath": 120 }
+}

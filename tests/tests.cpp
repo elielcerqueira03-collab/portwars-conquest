@@ -1,0 +1,870 @@
+// PortWars: Conquest - testes automatizados (unidade + integracao, incluindo rede real em loopback)
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "core/json.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "game/sim.h"
+#include "game/snapshot.h"
+#include "net/session.h"
+#include "save/save.h"
+
+static int gPass = 0, gFail = 0;
+static std::string gCurrent;
+static std::vector<std::string> gFailures;
+
+#define CHECK(cond)                                                                                  \
+    do {                                                                                             \
+        if (!(cond)) {                                                                               \
+            char _b[512];                                                                            \
+            std::snprintf(_b, sizeof _b, "%s: falhou '%s' (linha %d)", gCurrent.c_str(), #cond, __LINE__); \
+            gFailures.push_back(_b);                                                                 \
+            ok = false;                                                                              \
+        }                                                                                            \
+    } while (0)
+
+static Content gContent;
+static std::string gBase;
+
+struct TestCase { const char* name; std::function<bool()> fn; };
+static std::vector<TestCase>& registry() { static std::vector<TestCase> r; return r; }
+struct Reg { Reg(const char* n, std::function<bool()> f) { registry().push_back({n, std::move(f)}); } };
+#define TEST(name) static bool test_##name(); static Reg reg_##name(#name, test_##name); static bool test_##name()
+
+static MatchSettings botSettings(GameMode mode, const std::string& map, int humans = 0) {
+    MatchSettings ms;
+    ms.mode = mode; ms.mapId = map; ms.timeLimitMin = 15;
+    for (int i = 0; i < MAX_HEROES; i++) {
+        if (mode == GameMode::Duel && i >= 2) break;
+        SlotConfig& c = ms.slots[i];
+        c.used = true; c.bot = i >= humans; c.cls = uint8_t(i % CL_COUNT);
+        c.team = uint8_t(mode == GameMode::FourKingdoms || mode == GameMode::Duel ? i : (i < 2 ? 0 : 1));
+        if (mode == GameMode::Coop) c.team = uint8_t(i < 2 ? 0 : 1);
+        c.name = "T" + std::to_string(i);
+    }
+    return ms;
+}
+
+static bool initSim(Sim& s, GameMode mode, const std::string& map, int humans = 0, uint32_t seed = 7) {
+    std::string err;
+    const Map* m = gContent.find(map);
+    if (!m) return false;
+    bool r = s.init(botSettings(mode, map, humans), m, &gContent.bal, seed, err);
+    if (!r) std::printf("  init: %s\n", err.c_str());
+    return r;
+}
+
+static void stepN(Sim& s, int n) { for (int i = 0; i < n; i++) { s.step(); s.w.feed.clear(); } }
+
+// ------------------------------------------------------------------ dados e formato
+
+TEST(json_roundtrip) {
+    bool ok = true;
+    Json j;
+    std::string err;
+    CHECK(Json::parse("{\"a\": [1, 2.5, true, null, \"ç\\u00e3o\"], \"b\": {\"c\": -3}} // comentario", j, err));
+    CHECK(j["a"].size() == 5);
+    CHECK(j["a"].at(1).asNumber() == 2.5);
+    CHECK(j["a"].at(4).asString() == "ç\xc3\xa3o");
+    CHECK(j["b"].num("c") == -3);
+    Json k;
+    CHECK(Json::parse(j.dump(2), k, err));
+    CHECK(k.dump(0) == j.dump(0));
+    CHECK(!Json::parse("{\"a\": [1, 2", k, err));
+    CHECK(!Json::parse("{\"a\": 1} lixo", k, err));
+    return ok;
+}
+
+TEST(balance_loaded) {
+    bool ok = true;
+    const Balance& b = gContent.bal;
+    CHECK(b.classes[CL_WARRIOR].hp == 150 && b.classes[CL_WARRIOR].attack == 20);
+    CHECK(b.classes[CL_ARCHER].hp == 90 && b.classes[CL_MAGE].hp == 80 && b.classes[CL_ENGINEER].hp == 115);
+    CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
+    CHECK(b.structs[ST_GATE].hp == 1500 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 500);
+    CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 12);
+    CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
+    CHECK(b.hash != 0);
+    return ok;
+}
+
+TEST(maps_loaded_and_navigable) {
+    bool ok = true;
+    CHECK(gContent.maps.size() >= 3);
+    for (auto& m : gContent.maps) {
+        CHECK(!m.segs.empty());
+        // de cada nascimento deve existir caminho ate cada bandeira e ate cada portao inimigo
+        for (auto& c : m.castles) {
+            int from = m.segmentBelow(c.spawn.x, c.spawn.y - 8);
+            if (from < 0) { std::printf("  %s: nascimento da equipe %d fora do piso\n", m.id.c_str(), c.team); ok = false; continue; }
+            for (size_t f = 0; f < m.flags.size(); f++) {
+                int to = m.segmentBelow(m.flags[f].x, m.flags[f].y - 8);
+                bool reach = to >= 0 && (to == from || m.nextEdge(from, to) != nullptr);
+                if (!reach) { std::printf("  %s: equipe %d nao alcanca bandeira %zu\n", m.id.c_str(), c.team, f); ok = false; }
+            }
+            for (auto& o : m.castles) {
+                if (o.team == c.team) continue;
+                for (auto& g : o.gates) {
+                    float gx = g.x - o.facing * 20.f;  // ponto em frente ao portao
+                    int to = m.segmentBelow(gx, g.y - 8);
+                    bool reach = to >= 0 && (to == from || m.nextEdge(from, to) != nullptr);
+                    if (!reach) { std::printf("  %s: equipe %d nao alcanca o portao da equipe %d\n", m.id.c_str(), c.team, o.team); ok = false; }
+                }
+            }
+        }
+        for (auto& s : m.spots) CHECK(m.supportAt(int(s.pos.x) / TILE, int(s.pos.y) / TILE));
+        for (auto& f : m.flags) CHECK(m.supportAt(int(f.x) / TILE, int(f.y) / TILE));
+    }
+    return ok;
+}
+
+TEST(map_rejects_invalid) {
+    bool ok = true;
+    std::string path = joinPath(gBase, "builds/test_bad_map.json");
+    makeDirs(joinPath(gBase, "builds"));
+    writeTextFileAtomic(path, "{\"id\":\"x\",\"rows\":[\"....\",\"##\"]}");
+    Map m; std::string err;
+    CHECK(!loadMap(path, m, err));
+    CHECK(!err.empty());
+    std::remove(path.c_str());
+    return ok;
+}
+
+// ------------------------------------------------------------------ fisica e movimento
+
+TEST(movement_jump_gravity) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 1));
+    Hero& h = s.w.heroes[0];
+    h.invuln = 0;
+    stepN(s, 30);  // cai e assenta no chao
+    CHECK(h.body.onGround);
+    float y0 = h.body.pos.y, x0 = h.body.pos.x;
+    InputCmd in; in.mx = 1;
+    for (int i = 0; i < 30; i++) { in.seq++; s.setInput(0, in); s.step(); }
+    CHECK(h.body.pos.x > x0 + 40);  // andou para a direita
+    in.buttons = BTN_JUMP;
+    in.seq++; s.setInput(0, in); s.step();
+    CHECK(h.body.vel.y < 0);
+    float minY = h.body.pos.y;
+    for (int i = 0; i < 40; i++) { in.seq++; s.setInput(0, in); s.step(); minY = std::min(minY, h.body.pos.y); }
+    CHECK(y0 - minY > 30);  // pulo alcanca altura
+    CHECK(h.body.onGround);
+    return ok;
+}
+
+TEST(coyote_time_and_jump_buffer) {
+    bool ok = true;
+    const Map* m = gContent.find("vale");
+    const Balance& b = gContent.bal;
+    std::vector<Blocker> bl;
+    Hero h; h.active = true; h.cls = CL_WARRIOR; h.body.w = 10; h.body.h = 20;
+    // borda da plataforma em (41..45, linha 16)
+    h.body.pos = Vec2(45 * TILE + 14.f, 16 * TILE);
+    h.body.onGround = true;
+    h.input.mx = 1;
+    simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, nullptr);
+    h.prevInput = h.input;
+    for (int i = 0; i < 3 && h.body.onGround; i++) { simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, nullptr); h.prevInput = h.input; }
+    CHECK(!h.body.onGround);
+    // ainda dentro do coyote time: o pulo deve sair
+    h.input.buttons = BTN_JUMP;
+    bool jumped = false;
+    simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &jumped);
+    CHECK(jumped);
+    // jump buffer: apertar pouco antes de tocar o chao
+    Hero g = h; g.body.pos = Vec2(30 * TILE, 18 * TILE - 6.f); g.body.vel = Vec2(0, 200); g.body.onGround = false; g.body.coyote = 0;
+    g.input = InputCmd(); g.input.buttons = BTN_JUMP; g.prevInput = InputCmd();
+    bool j2 = false;
+    simx::heroMove(g, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &j2);
+    g.prevInput = g.input;
+    for (int i = 0; i < 3 && !j2; i++) simx::heroMove(g, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &j2);
+    CHECK(j2);
+    return ok;
+}
+
+TEST(gate_blocks_enemies_not_allies) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    const CastleDef& c0 = s.w.map->castles[0];
+    Vec2 gate = c0.gates[0];
+    Hero& enemy = s.w.heroes[2];
+    enemy.body.pos = Vec2(gate.x + 30, gate.y); enemy.invuln = 0;
+    Hero& ally = s.w.heroes[0];
+    ally.body.pos = Vec2(gate.x - 30, gate.y);
+    InputCmd ein; ein.mx = -1;
+    InputCmd ain; ain.mx = 1;
+    for (int i = 0; i < 60; i++) {
+        ein.seq++; ain.seq++;
+        s.setInput(2, ein); s.setInput(0, ain);
+        s.step(); s.w.feed.clear();
+    }
+    CHECK(enemy.body.pos.x > gate.x);       // inimigo nao atravessou
+    CHECK(ally.body.pos.x > gate.x + 10);   // aliado passou
+    return ok;
+}
+
+// ------------------------------------------------------------------ combate
+
+TEST(melee_damage_knockback_and_block) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    for (auto& h : s.w.heroes) h.invuln = 0;
+    Hero& a = s.w.heroes[0];
+    Hero& d = s.w.heroes[2];
+    a.cls = CL_WARRIOR;
+    d.cls = CL_WARRIOR;
+    a.body.pos = Vec2(60 * TILE, 20 * TILE); a.facing = 1;
+    d.body.pos = Vec2(60 * TILE + 14, 20 * TILE); d.facing = -1;
+    stepN(s, 2);
+    float hp0 = d.hp;
+    InputCmd atk; atk.buttons = BTN_ATTACK; atk.seq = 1;
+    s.setInput(0, atk); s.step();
+    InputCmd none; none.seq = 2;
+    for (int i = 0; i < 8; i++) { none.seq++; s.setInput(0, none); s.step(); }
+    CHECK(d.hp < hp0);
+    CHECK(d.body.pos.x > 60 * TILE + 14);  // empurrado para longe
+    // bloqueio frontal reduz o dano
+    stepN(s, 30);
+    d.body.pos = Vec2(60 * TILE + 14, 20 * TILE); d.facing = -1; a.body.pos = Vec2(60 * TILE, 20 * TILE); a.facing = 1;
+    d.stunImmune = 0; a.cd[AB_BASIC] = 0; a.comboWindow = 0;
+    float hp1 = d.hp;
+    InputCmd blk; blk.buttons = BTN_DEFEND;
+    for (int i = 0; i < 3; i++) { blk.seq++; s.setInput(2, blk); s.step(); }
+    CHECK(d.blocking);
+    atk.seq = 100; s.setInput(0, atk); blk.seq++; s.setInput(2, blk); s.step();
+    for (int i = 0; i < 8; i++) { none.seq++; blk.seq++; s.setInput(0, none); s.setInput(2, blk); s.step(); }
+    float blockedDmg = hp1 - d.hp;
+    CHECK(blockedDmg > 0 && blockedDmg < (hp0 - hp1 > 0 ? 20.f : 20.f) * 0.6f);
+    return ok;
+}
+
+TEST(stun_lock_prevented) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& d = s.w.heroes[2];
+    d.invuln = 0;
+    simx::DmgInfo di; di.amount = 1; di.team = 0; di.srcHero = 0; di.srcX = d.body.pos.x - 5; di.stun = 1.0f;
+    simx::damageHero(s.w, 2, di);
+    float st1 = d.stun;
+    CHECK(st1 > 0.9f);
+    simx::damageHero(s.w, 2, di);  // imune enquanto atordoado + 1 s
+    CHECK(d.stun <= st1);
+    return ok;
+}
+
+TEST(projectiles_hit_and_cap) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    for (auto& h : s.w.heroes) h.invuln = 0;
+    Hero& d = s.w.heroes[2];
+    d.body.pos = Vec2(50 * TILE, 20 * TILE);
+    float hp0 = d.hp;
+    simx::spawnProjectile(s.w, PJ_BOLT, 0, 0, Vec2(50 * TILE - 60, 20 * TILE - 10), Vec2(260, 0), 20);
+    stepN(s, 20);
+    CHECK(d.hp < hp0);
+    int n = 0;
+    for (int i = 0; i < MAX_PROJ + 20; i++) if (simx::spawnProjectile(s.w, PJ_ARROW, 1, -1, Vec2(10, 10), Vec2(0, 0), 1) >= 0) n++;
+    CHECK(n <= MAX_PROJ);  // pool limitado
+    return ok;
+}
+
+TEST(death_respawn_and_class_change) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& h = s.w.heroes[1];
+    h.invuln = 0;
+    int killerGold = int(s.w.heroes[2].gold);
+    simx::killHero(s.w, 1, 2);
+    CHECK(h.state == HeroState::Dead);
+    CHECK(h.respawn > 6.5f && h.respawn <= 7.01f);
+    CHECK(int(s.w.heroes[2].gold) >= killerGold + 50);
+    CHECK(s.w.heroes[2].stats.kills == 1);
+    s.action(1, {ActionType::ChangeClass, CL_MAGE, 0});
+    stepN(s, int(7.2f * SIM_HZ));
+    CHECK(h.state == HeroState::Alive);
+    CHECK(h.cls == CL_MAGE);
+    CHECK(h.hp == h.maxHp);
+    CHECK(h.invuln > 0);
+    return ok;
+}
+
+TEST(level_up_progression) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& h = s.w.heroes[0];
+    float hp0 = h.maxHp;
+    simx::grantXp(s.w, h, 5000);
+    CHECK(h.level == 5);
+    CHECK(h.maxHp > hp0);
+    CHECK(simx::heroCooldownMult(s.w, h) < 1.f);
+    return ok;
+}
+
+// ------------------------------------------------------------------ territorio, economia, tropas e construcao
+
+TEST(capture_flag_six_seconds) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    s.w.settings.freeWaves = false;
+    Hero& h = s.w.heroes[0];
+    for (int i = 1; i < 4; i++) s.w.heroes[i].body.pos = Vec2(5 * TILE, 20 * TILE);  // longe
+    s.w.heroes[2].body.pos = s.w.map->castles[1].spawn; s.w.heroes[3].body.pos = s.w.map->castles[1].spawn;
+    Vec2 f = s.w.flags[0].pos;
+    h.body.pos = f;
+    float gold0 = h.gold;
+    stepN(s, int(5.5f * SIM_HZ));
+    CHECK(s.w.flags[0].owner == NO_TEAM);
+    stepN(s, int(1.0f * SIM_HZ));
+    CHECK(s.w.flags[0].owner == 0);
+    CHECK(h.stats.captures == 1);
+    CHECK(h.gold >= gold0 + 40);
+    // bandeira capturada fica travada: o inimigo nao retoma nem disputa
+    Hero& e = s.w.heroes[2];
+    e.body.pos = f; e.invuln = 30;
+    h.body.pos = Vec2(5 * TILE, 20 * TILE);
+    stepN(s, 30 * 15);
+    CHECK(!s.w.flags[0].contested);
+    CHECK(s.w.flags[0].owner == 0);
+    // a bandeira do centro so pode ser capturada por quem ja tem a bandeira anterior da linha
+    CHECK(simx::canCapture(s.w, 1, 0));
+    CHECK(!simx::canCapture(s.w, 1, 1));
+    CHECK(simx::canCapture(s.w, 2, 1));
+    return ok;
+}
+
+TEST(economy_income) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    float g0 = s.w.heroes[0].gold, s0 = s.w.teams[0].supplies;
+    stepN(s, 30 * 10);
+    float g1 = s.w.heroes[0].gold, s1 = s.w.teams[0].supplies;
+    CHECK(g1 - g0 >= 19.5f && g1 - g0 <= 20.5f);  // 2/s sem territorios
+    CHECK(s1 - s0 >= 9.5f && s1 - s0 <= 10.5f);   // 1/s na base
+    s.w.flags[0].owner = 0;
+    float g2 = s.w.heroes[0].gold;
+    stepN(s, 30 * 10);
+    CHECK(s.w.heroes[0].gold - g2 >= 29.f);        // +1/s por posto
+    return ok;
+}
+
+TEST(recruit_and_cap) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    s.w.settings.freeWaves = false;
+    Hero& h = s.w.heroes[0];
+    h.gold = 999;
+    int made = 0;
+    for (int i = 0; i < 20; i++) if (simx::recruit(s.w, 0, UT_SOLDIER)) made++;
+    CHECK(made == 12);
+    CHECK(s.w.teamUnits(0) == 12);
+    CHECK(h.gold == 999 - 12 * 35);
+    h.gold = 10;
+    CHECK(!simx::recruit(s.w, 0, UT_SOLDIER));
+    return ok;
+}
+
+TEST(troops_advance_and_fight) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    s.w.settings.freeWaves = false;
+    for (auto& h : s.w.heroes) h.body.pos = Vec2(4 * TILE, 20 * TILE);
+    for (int t = 2; t < 4; t++) s.w.heroes[t].body.pos = s.w.map->castles[1].spawn;
+    s.w.heroes[0].gold = 999;
+    simx::recruit(s.w, 0, UT_KNIGHT);
+    float x0 = 0;
+    for (auto& u : s.w.units) if (u.active) x0 = u.body.pos.x;
+    stepN(s, 30 * 12);
+    float x1 = 0;
+    for (auto& u : s.w.units) if (u.active && u.team == 0) x1 = std::max(x1, u.body.pos.x);
+    CHECK(x1 > x0 + 300);  // avancou pelo mapa
+    return ok;
+}
+
+// Sem herois em campo, uma tropa de cada equipe deve atravessar o mapa ate o portao inimigo
+static bool unitReachesGate(const std::string& map, GameMode mode, int team, int type) {
+    Sim s;
+    if (!initSim(s, mode, map, 0, 9)) return false;
+    s.w.settings.freeWaves = false;
+    for (auto& h : s.w.heroes) h.active = false;
+    for (auto& st : s.w.structs) if (st.active && st.type == ST_CTOWER) st.active = false;
+    int u = simx::spawnUnit(s.w, type, team, -1, s.w.map->castles[size_t(s.w.teams[team].castle)].barracks);
+    int et = simx::enemyTargetTeam(s.w, team, s.w.units[u].body.pos.x);
+    // as bandeiras do caminho ja sao da equipe, para ir direto ao portao
+    for (int f = 0; f < s.w.numFlags; f++) s.w.flags[f].owner = uint8_t(team);
+    float best = 1e9f;
+    Vec2 gate;
+    for (auto& st : s.w.structs) if (st.active && st.team == et && st.type == ST_GATE) gate = st.pos;
+    int ticks = 0;
+    for (; ticks < 30 * 120; ticks++) {
+        s.step(); s.w.feed.clear();
+        if (!s.w.units[u].active) break;
+        best = std::min(best, absf(s.w.units[u].body.pos.x - gate.x) + absf(s.w.units[u].body.pos.y - gate.y));
+        if (best < 40) break;
+    }
+    if (best >= 40)
+        std::printf("  %s: tropa %d da equipe %d parou em (%.0f,%.0f); portao em (%.0f,%.0f)\n", map.c_str(), type, team,
+                    s.w.units[u].body.pos.x, s.w.units[u].body.pos.y, gate.x, gate.y);
+    return best < 40;
+}
+
+TEST(units_reach_enemy_gates) {
+    bool ok = true;
+    for (int t = 0; t < 2; t++) {
+        CHECK(unitReachesGate("vale", GameMode::CastleWar, t, UT_KNIGHT));
+        CHECK(unitReachesGate("floresta", GameMode::CastleWar, t, UT_SOLDIER));
+    }
+    for (int t = 0; t < 4; t++) CHECK(unitReachesGate("ruinas", GameMode::FourKingdoms, t, UT_SOLDIER));
+    return ok;
+}
+
+TEST(build_rules_and_completion) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& h = s.w.heroes[0];
+    const Map& m = *s.w.map;
+    int flagSpot = -1, castleSpot = -1;
+    for (size_t i = 0; i < m.spots.size(); i++) {
+        if (m.spots[i].flag == 0 && flagSpot < 0) flagSpot = int(i);
+        if (m.spots[i].castle && m.spots[i].team == 0 && castleSpot < 0) castleSpot = int(i);
+    }
+    CHECK(flagSpot >= 0 && castleSpot >= 0);
+    h.body.pos = m.spots[size_t(flagSpot)].pos;
+    int fail = 0;
+    CHECK(!simx::buildAt(s.w, 0, ST_ARCHERTOWER, &fail));
+    CHECK(fail == BF_TERRITORY);  // bandeira ainda neutra
+    s.w.flags[0].owner = 0;
+    s.w.teams[0].supplies = 10;
+    CHECK(!simx::buildAt(s.w, 0, ST_ARCHERTOWER, &fail));
+    CHECK(fail == BF_SUPPLIES);
+    s.w.teams[0].supplies = 500;
+    CHECK(!simx::buildAt(s.w, 0, ST_REINFGATE, &fail));
+    CHECK(fail == BF_CASTLE_ONLY);
+    CHECK(simx::buildAt(s.w, 0, ST_ARCHERTOWER, &fail));
+    CHECK(!simx::buildAt(s.w, 0, ST_BARRICADE, &fail));
+    CHECK(fail == BF_OCCUPIED);
+    int si = simx::spotStructure(s.w, flagSpot);
+    CHECK(si >= 0 && !s.w.structs[si].built);
+    stepN(s, int(9 * SIM_HZ));
+    CHECK(s.w.structs[si].built);
+    CHECK(h.stats.builds == 1);
+    // engenheiro constroi mais rapido
+    h.cls = CL_ENGINEER;
+    h.body.pos = m.spots[size_t(castleSpot)].pos;
+    CHECK(simx::buildAt(s.w, 0, ST_REINFGATE, &fail));
+    int ri = simx::spotStructure(s.w, castleSpot);
+    stepN(s, int(7 * SIM_HZ));
+    CHECK(ri >= 0 && s.w.structs[ri].built);  // 12 s / 2 = 6 s
+    return ok;
+}
+
+TEST(structure_destroy_and_repair) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    int gate = -1;
+    for (int i = 0; i < MAX_STRUCTS; i++) if (s.w.structs[i].active && s.w.structs[i].type == ST_GATE && s.w.structs[i].team == 1) gate = i;
+    CHECK(gate >= 0);
+    simx::DmgInfo d; d.amount = 400; d.team = 0; d.srcHero = 0; d.srcX = s.w.structs[gate].pos.x;
+    simx::damageStruct(s.w, gate, d);
+    CHECK(s.w.structs[gate].hp == 1100);
+    // reparo: heroi da equipe 1 segurando L1 ao lado
+    Hero& r = s.w.heroes[2];
+    r.body.pos = Vec2(s.w.structs[gate].pos.x - 14, s.w.structs[gate].pos.y);
+    InputCmd hold; hold.buttons = BTN_INTERACT;
+    for (int i = 0; i < 60; i++) { hold.seq++; s.setInput(2, hold); s.step(); s.w.feed.clear(); }
+    CHECK(s.w.structs[gate].hp > 1100);
+    d.amount = 5000;
+    simx::damageStruct(s.w, gate, d);
+    CHECK(!s.w.structs[gate].active);
+    CHECK(s.w.heroes[0].stats.destroys == 1);
+    return ok;
+}
+
+TEST(victory_by_core) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    int core = s.w.teams[1].coreStruct;
+    simx::DmgInfo d; d.amount = 99999; d.team = 0; d.srcHero = 0;
+    simx::damageStruct(s.w, core, d);
+    s.step();
+    CHECK(s.ended());
+    CHECK(s.w.winner == 0);
+    return ok;
+}
+
+TEST(ffa_last_core_wins) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::FourKingdoms, "ruinas", 4));
+    for (int t : {1, 2}) {
+        simx::DmgInfo d; d.amount = 99999; d.team = 3; d.srcHero = 3;
+        simx::damageStruct(s.w, s.w.teams[t].coreStruct, d);
+    }
+    s.step();
+    CHECK(!s.ended());
+    CHECK(s.w.teams[1].eliminated && s.w.teams[2].eliminated);
+    CHECK(s.w.heroes[1].state == HeroState::Eliminated);
+    simx::DmgInfo d; d.amount = 99999; d.team = 3; d.srcHero = 3;
+    simx::damageStruct(s.w, s.w.teams[0].coreStruct, d);
+    s.step();
+    CHECK(s.ended() && s.w.winner == 3);
+    return ok;
+}
+
+TEST(timeout_score_and_sudden_death) {
+    bool ok = true;
+    Sim s;
+    MatchSettings ms = botSettings(GameMode::CastleWar, "vale", 4);
+    ms.timeLimitMin = 5;
+    std::string err;
+    CHECK(s.init(ms, gContent.find("vale"), &gContent.bal, 3, err));
+    s.w.timeLeft = 0.05f;
+    stepN(s, 3);
+    CHECK(s.w.state == MatchState::SuddenDeath);  // empate exato
+    s.w.flags[0].owner = 1;
+    s.w.teams[1].flags = 1;
+    stepN(s, 2);
+    CHECK(s.ended() && s.w.winner == 1);
+    return ok;
+}
+
+// ------------------------------------------------------------------ partidas completas com IA
+
+static bool fullMatch(GameMode mode, const std::string& map, int minutes, Difficulty diff, uint32_t seed, double* simSec, uint8_t* winner) {
+    Sim s;
+    MatchSettings ms = botSettings(mode, map, 0);
+    ms.difficulty = diff;
+    ms.timeLimitMin = minutes;
+    std::string err;
+    if (!s.init(ms, gContent.find(map), &gContent.bal, seed, err)) { std::printf("  %s\n", err.c_str()); return false; }
+    int maxTicks = int((minutes * 60 + 130) * SIM_HZ);
+    for (int i = 0; i < maxTicks && !s.ended(); i++) { s.step(); s.w.feed.clear(); }
+    *simSec = s.w.time;
+    *winner = s.w.winner;
+    int caps = 0;
+    for (auto& h : s.w.heroes) caps += h.stats.captures;
+    if (caps == 0) std::printf("  aviso: nenhuma captura em %s/%s\n", map.c_str(), modeMapTag(mode));
+    return s.ended();
+}
+
+TEST(full_match_castle_vale) {
+    bool ok = true;
+    double t; uint8_t w;
+    CHECK(fullMatch(GameMode::CastleWar, "vale", 15, Difficulty::Normal, 11, &t, &w));
+    std::printf("  vencedor %d em %.0f s\n", w, t);
+    return ok;
+}
+TEST(full_match_duel_floresta) {
+    bool ok = true;
+    double t; uint8_t w;
+    CHECK(fullMatch(GameMode::Duel, "floresta", 10, Difficulty::Hard, 12, &t, &w));
+    std::printf("  vencedor %d em %.0f s\n", w, t);
+    return ok;
+}
+TEST(full_match_ffa_ruinas) {
+    bool ok = true;
+    double t; uint8_t w;
+    CHECK(fullMatch(GameMode::FourKingdoms, "ruinas", 15, Difficulty::Normal, 13, &t, &w));
+    std::printf("  vencedor %d em %.0f s\n", w, t);
+    return ok;
+}
+TEST(full_match_coop_easy) {
+    bool ok = true;
+    double t; uint8_t w;
+    CHECK(fullMatch(GameMode::Coop, "vale", 10, Difficulty::Easy, 14, &t, &w));
+    std::printf("  vencedor %d em %.0f s\n", w, t);
+    return ok;
+}
+
+TEST(sim_performance_budget) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::FourKingdoms, "ruinas", 0, 21));
+    for (auto& h : s.w.heroes) h.gold = 999;
+    auto t0 = std::chrono::steady_clock::now();
+    int ticks = 30 * 120;
+    int maxUnits = 0;
+    for (int i = 0; i < ticks; i++) {
+        s.step(); s.w.feed.clear();
+        int n = 0; for (auto& u : s.w.units) n += u.active;
+        maxUnits = std::max(maxUnits, n);
+    }
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / ticks;
+    std::printf("  %.3f ms por tick no PC (max %d tropas)\n", ms, maxUnits);
+    CHECK(ms < 2.0);  // folga ampla para o RK3326 (orcamento de 33 ms)
+    return ok;
+}
+
+// ------------------------------------------------------------------ snapshot e protocolo
+
+TEST(snapshot_roundtrip) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 0, 5));
+    stepN(s, 30 * 60);
+    Snapshot a;
+    buildSnapshot(s.w, a, true);
+    ByteWriter w;
+    writeSnapshot(a, w);
+    Snapshot b;
+    ByteReader r(w.buf.data(), w.buf.size());
+    CHECK(readSnapshot(r, b));
+    CHECK(b.tick == a.tick && b.units.size() == a.units.size() && b.structs.size() == a.structs.size());
+    for (int i = 0; i < MAX_HEROES; i++) {
+        CHECK(b.heroes[i].active == a.heroes[i].active);
+        CHECK(absf(b.heroes[i].x - a.heroes[i].x) < 0.01f);
+        CHECK(b.heroes[i].hp == a.heroes[i].hp);
+    }
+    for (size_t i = 0; i < a.units.size(); i++) CHECK(absf(a.units[i].x - b.units[i].x) <= 0.25f);
+    std::printf("  snapshot com %zu tropas e %zu estruturas: %zu bytes\n", a.units.size(), a.structs.size(), w.size());
+    CHECK(w.size() < 4000);
+    return ok;
+}
+
+TEST(snapshot_rejects_garbage) {
+    bool ok = true;
+    Rng rng(99);
+    int accepted = 0;
+    for (int k = 0; k < 2000; k++) {
+        std::vector<uint8_t> junk(size_t(rng.irange(0, 600)));
+        for (auto& c : junk) c = uint8_t(rng.next());
+        ByteReader r(junk.data(), junk.size());
+        Snapshot s;
+        if (readSnapshot(r, s)) accepted++;
+    }
+    CHECK(accepted == 0);
+    // truncado
+    Sim sim;
+    CHECK(initSim(sim, GameMode::CastleWar, "vale", 0, 5));
+    Snapshot a; buildSnapshot(sim.w, a, false);
+    ByteWriter w; writeSnapshot(a, w);
+    for (size_t cut : {size_t(1), w.size() / 2, w.size() - 1}) {
+        ByteReader r(w.buf.data(), cut);
+        Snapshot s;
+        CHECK(!readSnapshot(r, s));
+    }
+    return ok;
+}
+
+TEST(settings_lobby_serialization) {
+    bool ok = true;
+    MatchSettings ms = botSettings(GameMode::FourKingdoms, "ruinas", 2);
+    ByteWriter w; writeSettings(ms, w);
+    MatchSettings back;
+    ByteReader r(w.buf.data(), w.buf.size());
+    CHECK(readSettings(r, back));
+    CHECK(back.mode == GameMode::FourKingdoms && back.mapId == "ruinas" && back.slots[3].team == 3 && back.slots[1].name == "T1");
+    LobbyState l; l.roomName = "Sala"; l.slots[0].kind = SlotKind::Human; l.slots[0].name = "Ana"; l.slots[2].kind = SlotKind::Bot;
+    ByteWriter w2; writeLobby(l, w2);
+    LobbyState l2; ByteReader r2(w2.buf.data(), w2.buf.size());
+    CHECK(readLobby(r2, l2));
+    CHECK(l2.roomName == "Sala" && l2.slots[0].name == "Ana" && l2.slots[2].kind == SlotKind::Bot);
+    w2.buf[w2.buf.size() - 7] = 9;  // equipe invalida no ultimo slot
+    LobbyState l3; ByteReader r3(w2.buf.data(), w2.buf.size());
+    CHECK(!readLobby(r3, l3));
+    return ok;
+}
+
+// ------------------------------------------------------------------ salvamento
+
+TEST(save_roundtrip_and_corruption) {
+    bool ok = true;
+    std::string dir = joinPath(gBase, "builds/test_save");
+    makeDirs(dir);
+    Settings st; st.name = "Murilo"; st.musicVol = 33; st.lang = "en"; st.buttons[GA_JUMP] = 3;
+    Stats ss; ss.matches = 4; ss.wins = 2; ss.achievements = 5;
+    CHECK(saveSettings(dir, st));
+    CHECK(saveStats(dir, ss));
+    Settings st2; Stats ss2; std::string warn;
+    CHECK(loadSave(dir, st2, ss2, warn));
+    CHECK(st2.name == "Murilo" && st2.musicVol == 33 && st2.lang == "en" && st2.buttons[GA_JUMP] == 3);
+    CHECK(ss2.matches == 4 && ss2.wins == 2 && ss2.achievements == 5);
+    writeTextFileAtomic(joinPath(dir, "config.json"), "{ \"name\": \"Mur");  // corrompido
+    Settings st3; Stats ss3; warn.clear();
+    CHECK(loadSave(dir, st3, ss3, warn));
+    CHECK(!warn.empty());
+    CHECK(st3.name == "Jogador");  // padroes
+    CHECK(fileExists(joinPath(dir, "config.json.corrompido")));
+    return ok;
+}
+
+// ------------------------------------------------------------------ rede real (loopback, mesmo processo)
+
+struct NetRig {
+    HostSession host;
+    std::vector<std::unique_ptr<ClientSession>> clients;
+    LocalInput hin;
+    std::vector<LocalInput> cin;
+    void pump(double seconds, std::function<void()> each = nullptr) {
+        double t = 0;
+        while (t < seconds) {
+            host.update(0.01, hin);
+            for (size_t i = 0; i < clients.size(); i++) if (clients[i]) clients[i]->update(0.01, cin[i]);
+            if (each) each();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            t += 0.01;
+        }
+    }
+};
+
+TEST(lan_four_players_loopback) {
+    bool ok = true;
+    NetRig rig;
+    std::string err;
+    uint16_t port = 47920;
+    CHECK(rig.host.init(&gContent, "Teste", "Host", 0, true, port, 47921, err));
+    rig.host.configure(GameMode::CastleWar, "vale", 15, Difficulty::Normal);
+    for (int i = 0; i < 3; i++) {
+        auto c = std::make_unique<ClientSession>();
+        CHECK(c->connect(&gContent, "127.0.0.1", port, "Cli" + std::to_string(i), 0, 0, err));
+        rig.clients.push_back(std::move(c));
+        rig.cin.push_back(LocalInput());
+    }
+    rig.pump(1.5);
+    CHECK(rig.host.lobby.playerCount() == 4);
+    for (auto& c : rig.clients) {
+        CHECK(c->phase == Session::Phase::Lobby);
+        const LobbySlot& me = c->lobby.slots[c->localSlot];
+        c->setLobbyChoice(me.team, CL_ARCHER, true);
+    }
+    rig.pump(0.8);
+    std::string why;
+    CHECK(rig.host.canStart(why));
+    CHECK(rig.host.startMatch(42, err));
+    // clientes andam para a direita/esquerda; verificamos que o host recebeu as entradas
+    for (auto& in : rig.cin) in.mx = 1;
+    float x0[4];
+    rig.pump(0.5);
+    for (int i = 0; i < 4; i++) x0[i] = rig.host.sim.w.heroes[i].body.pos.x;
+    rig.pump(3.0);
+    for (auto& c : rig.clients) {
+        CHECK(c->phase == Session::Phase::Match);
+        CHECK(c->snapshotsReceived > 30);
+        int slot = c->localSlot;
+        const Hero& hh = rig.host.sim.w.heroes[slot];
+        CHECK(hh.body.pos.x != x0[slot]);                         // host aplicou as entradas
+        CHECK(absf(c->view().heroes[slot].x - hh.body.pos.x) < 40); // predicao proxima do host
+        int seen = 0;
+        for (auto& h : c->view().heroes) seen += h.active;
+        CHECK(seen == 4);
+        CHECK(c->view().heroes[slot].cls == CL_ARCHER);
+    }
+    // acao confiavel (recrutar) chega ao host
+    int before = rig.host.sim.w.teamUnits(rig.clients[0]->lobby.slots[rig.clients[0]->localSlot].team);
+    rig.clients[0]->sendAction({ActionType::Recruit, UT_SOLDIER, 0});
+    rig.pump(0.5);
+    int after = rig.host.sim.w.teamUnits(rig.clients[0]->lobby.slots[rig.clients[0]->localSlot].team);
+    CHECK(after >= before + 1);
+    // desconexao: cliente cai, vira bot; reconecta com o token e retoma a vaga
+    int slot1 = rig.clients[1]->localSlot;
+    uint32_t tok = rig.clients[1]->token();
+    rig.clients[1].reset();
+    rig.pump(1.0);
+    CHECK(rig.host.sim.w.heroes[slot1].bot);
+    auto again = std::make_unique<ClientSession>();
+    CHECK(again->connect(&gContent, "127.0.0.1", port, "Cli1", 0, tok, err));
+    rig.clients[1] = std::move(again);
+    rig.pump(2.0);
+    CHECK(rig.clients[1]->localSlot == slot1);
+    CHECK(rig.clients[1]->phase == Session::Phase::Match);
+    CHECK(!rig.host.sim.w.heroes[slot1].bot);
+    CHECK(rig.clients[1]->snapshotsReceived > 5);
+    // revanche: volta ao lobby sem recriar a sala
+    rig.host.returnToLobby();
+    rig.pump(0.5);
+    for (auto& c : rig.clients) CHECK(c->phase == Session::Phase::Lobby);
+    // host encerra: clientes sao avisados
+    rig.host.shutdown();
+    rig.pump(1.0);
+    for (auto& c : rig.clients) CHECK(c->phase == Session::Phase::Closed && c->closeReason == "net.host_lost");
+    return ok;
+}
+
+TEST(lan_rejects_wrong_data_version) {
+    bool ok = true;
+    HostSession host;
+    std::string err;
+    uint16_t port = 47930;
+    CHECK(host.init(&gContent, "T", "Host", 0, true, port, 47931, err));
+    Content other = gContent;
+    other.bal.hash ^= 0xFFFF;
+    ClientSession c;
+    CHECK(c.connect(&other, "127.0.0.1", port, "X", 0, 0, err));
+    LocalInput a, b;
+    for (int i = 0; i < 150 && c.phase != Session::Phase::Closed; i++) {
+        host.update(0.01, a); c.update(0.01, b);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(c.phase == Session::Phase::Closed);
+    CHECK(c.closeReason == "net.rej_data");
+    return ok;
+}
+
+TEST(lan_discovery_broadcast) {
+    bool ok = true;
+    HostSession host;
+    std::string err;
+    CHECK(host.init(&gContent, "Sala Descoberta", "Host", 0, true, 47940, 47941, err));
+    DiscoveryClient dc;
+    CHECK(dc.start(47941));
+    LocalInput in;
+    bool found = false;
+    for (int i = 0; i < 100 && !found; i++) {
+        if (i % 20 == 0) dc.ping();
+        host.update(0.01, in);
+        dc.poll();
+        for (auto& r : dc.rooms) if (r.roomName == "Sala Descoberta" && r.port == 47940) found = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(found);
+    std::string h; uint16_t p;
+    CHECK(parseHostPort("192.168.0.7:5000", h, p) && h == "192.168.0.7" && p == 5000);
+    CHECK(parseHostPort("10.0.0.1", h, p) && p == PW_DEFAULT_PORT);
+    CHECK(!parseHostPort("10.0.0.1:99999", h, p));
+    return ok;
+}
+
+int main(int argc, char** argv) {
+    std::string filter = argc > 1 ? argv[1] : "";
+    Paths p = resolvePaths("", "");
+    gBase = p.base;
+    std::string err;
+    if (!gContent.load(gBase, err)) { std::printf("ERRO ao carregar dados: %s\n", err.c_str()); return 2; }
+    if (!netInit()) { std::printf("ERRO: ENet\n"); return 2; }
+    std::printf("PortWars: Conquest - testes (%zu)\n", registry().size());
+    for (auto& t : registry()) {
+        if (!filter.empty() && std::string(t.name).find(filter) == std::string::npos) continue;
+        gCurrent = t.name;
+        auto t0 = std::chrono::steady_clock::now();
+        bool r = t.fn();
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("[%s] %-36s %8.1f ms\n", r ? " OK " : "FALHA", t.name, ms);
+        std::fflush(stdout);
+        (r ? gPass : gFail)++;
+    }
+    for (auto& f : gFailures) std::printf("  - %s\n", f.c_str());
+    std::printf("\nAprovados: %d  Reprovados: %d\n", gPass, gFail);
+    netShutdown();
+    return gFail == 0 ? 0 : 1;
+}

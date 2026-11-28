@@ -1,0 +1,377 @@
+// IA dos herois-bot: utilidade para escolher objetivos + micro de combate por classe.
+// A dificuldade muda frequencia de decisao, tempo de reacao, uso de habilidades e coordenacao.
+#include <cmath>
+
+#include "sim.h"
+
+namespace simx {
+
+struct BotParams { float think, react, abilityRate, retreatHp; bool coordinate; bool smartRecruit; };
+
+static BotParams paramsFor(Difficulty d) {
+    switch (d) {
+        case Difficulty::Easy: return {1.1f, 0.6f, 0.30f, 0.2f, false, false};
+        case Difficulty::Hard: return {0.4f, 0.14f, 0.9f, 0.35f, true, true};
+        default: return {0.65f, 0.32f, 0.62f, 0.3f, true, true};
+    }
+}
+
+static int chooseRecruit(World& w, const Hero& h, const BotParams& p) {
+    const Balance& b = *w.bal;
+    int have[UT_COUNT] = {0};
+    for (auto& u : w.units) if (u.active && u.team == h.team) have[u.type]++;
+    float g = h.gold;
+    if (!p.smartRecruit) {
+        if (g >= b.units[UT_ARCHER].cost && w.rng.chance(0.4f)) return UT_ARCHER;
+        return g >= b.units[UT_SOLDIER].cost ? UT_SOLDIER : -1;
+    }
+    int et = enemyTargetTeam(w, h.team, h.body.pos.x);
+    bool nearGate = false;
+    if (et >= 0) {
+        for (auto& s : w.structs)
+            if (s.active && s.team == et && (s.type == ST_GATE || s.type == ST_REINFGATE) && absf(s.pos.x - h.body.pos.x) < 500) nearGate = true;
+    }
+    // em vantagem (ou partida avancada) guarda ouro para maquinas de cerco
+    bool ahead = et >= 0 && w.teams[h.team].flags > w.teams[et].flags;
+    if ((nearGate || ahead || w.time > 300) && have[UT_SIEGE] < 2) {
+        if (g >= b.units[UT_SIEGE].cost) return UT_SIEGE;
+        if (ahead || nearGate) return -1;
+    }
+    int total = 0; for (int t = 0; t < UT_COUNT; t++) total += have[t];
+    if (total >= 4 && have[UT_HEALER] == 0 && g >= b.units[UT_HEALER].cost) return UT_HEALER;
+    if (g >= b.units[UT_KNIGHT].cost && w.rng.chance(0.45f)) return UT_KNIGHT;
+    if (have[UT_ARCHER] * 2 < total + 1 && g >= b.units[UT_ARCHER].cost) return UT_ARCHER;
+    if (g >= b.units[UT_SPEAR].cost && w.rng.chance(0.5f)) return UT_SPEAR;
+    if (g >= b.units[UT_SOLDIER].cost) return UT_SOLDIER;
+    return -1;
+}
+
+static int chooseBuild(World& w, const Hero& h, int spot) {
+    const Balance& b = *w.bal;
+    const BuildSpot& sp = w.map->spots[size_t(spot)];
+    float sup = w.teams[h.team].supplies;
+    float cm = b.classes[h.cls].buildCost;
+    auto afford = [&](int t) { return sup >= float(b.structs[t].cost) * cm; };
+    if (sp.castle) {
+        if (afford(ST_REINFGATE) && w.rng.chance(0.35f)) return ST_REINFGATE;
+        if (afford(ST_ARCHERTOWER)) return ST_ARCHERTOWER;
+        return -1;
+    }
+    int opts[6]; int n = 0;
+    if (afford(ST_ARCHERTOWER)) opts[n++] = ST_ARCHERTOWER;
+    if (afford(ST_BARRICADE)) opts[n++] = ST_BARRICADE;
+    if (afford(ST_HEALPOST)) opts[n++] = ST_HEALPOST;
+    if (afford(ST_MAGICTOWER)) opts[n++] = ST_MAGICTOWER;
+    if (afford(ST_CATAPULT)) opts[n++] = ST_CATAPULT;
+    if (afford(ST_BARRACKS) && w.rng.chance(0.3f)) opts[n++] = ST_BARRACKS;
+    if (n == 0) return -1;
+    return opts[w.rng.irange(0, n - 1)];
+}
+
+void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<ActionCmd>& acts) {
+    BotBrain& br = all[slot];
+    Hero& h = w.heroes[slot];
+    const Balance& b = *w.bal;
+    Difficulty diff = w.settings.difficulty;
+    if (!w.teams[h.team].ai && diff == Difficulty::Easy) diff = Difficulty::Normal;  // substitui humanos desconectados
+    BotParams P = paramsFor(diff);
+    out = InputCmd();
+    out.seq = ++br.seq;
+    auto press = [&](uint16_t bt) { if (!(br.lastButtons & bt)) out.buttons |= bt; };
+    auto finish = [&]() { br.lastButtons = out.buttons; };
+
+    if (h.state == HeroState::Eliminated) { finish(); return; }
+
+    // recrutamento e construcao (tambem enquanto morto, no caso de recrutar)
+    br.recruitCheck -= SIM_DT;
+    if (br.recruitCheck <= 0) {
+        br.recruitCheck = 2.0f + w.rng.range(0, 1.5f) + (diff == Difficulty::Easy ? 3.f : 0.f);
+        int units = w.teamUnits(h.team);
+        if (units < w.unitCap) {
+            int ut = chooseRecruit(w, h, P);
+            // guarda as duas ultimas vagas para maquinas de cerco quando a partida pede pressao no castelo
+            int sieges = 0;
+            for (auto& u : w.units) if (u.active && u.team == h.team && u.type == UT_SIEGE) sieges++;
+            bool wantSiege = P.smartRecruit && sieges < 2 && (w.time > 240 || w.teams[h.team].flags >= 2);
+            if (ut >= 0 && ut != UT_SIEGE && wantSiege && units >= w.unitCap - 2) ut = -1;
+            if (ut >= 0) acts.push_back({ActionType::Recruit, uint8_t(ut), 0});
+        }
+        if (h.order != TroopOrder::Attack && w.rng.chance(0.5f)) acts.push_back({ActionType::Command, uint8_t(TroopOrder::Attack), 0});
+    }
+
+    if (h.state == HeroState::Dead) {
+        br.classCheck -= SIM_DT;
+        if (br.classCheck <= 0) {
+            br.classCheck = 3.f;
+            int have[CL_COUNT] = {0};
+            for (auto& o : w.heroes) if (o.active && o.team == h.team && o.slot != h.slot) have[o.cls]++;
+            if (P.smartRecruit && w.rng.chance(0.35f)) {
+                int pick = w.rng.irange(0, CL_COUNT - 1);
+                if (have[pick] == 0) acts.push_back({ActionType::ChangeClass, uint8_t(pick), 0});
+            }
+            Vec2 opts[16];
+            int n = respawnOptions(w, h.team, opts, 16);
+            int et = enemyTargetTeam(w, h.team, h.body.pos.x);
+            if (n > 1 && et >= 0) {
+                const CastleDef& ec = w.map->castles[size_t(w.teams[et].castle)];
+                float ex = (ec.x1 + ec.x2) * 0.5f;
+                int best = 0; float bd = 1e9f;
+                for (int i = 0; i < n; i++) { float d = absf(opts[i].x - ex); if (d < bd) { bd = d; best = i; } }
+                acts.push_back({ActionType::SpawnPoint, uint8_t(best), 0});
+            }
+        }
+        finish();
+        return;
+    }
+
+    Vec2 pos = h.body.pos;
+    float hpR = h.hp / std::max(1.f, h.maxHp);
+
+    br.buildCheck -= SIM_DT;
+    if (br.buildCheck <= 0) {
+        br.buildCheck = 1.5f + w.rng.range(0, 1.f);
+        int spot = nearestSpot(w, pos.x, pos.y, 30);
+        if (spot >= 0 && spotStructure(w, spot) < 0 && spotUsable(w, spot, h.team)) {
+            float chance = h.cls == CL_ENGINEER ? 0.9f : (diff == Difficulty::Easy ? 0.25f : 0.55f);
+            if (w.rng.chance(chance)) {
+                int st = chooseBuild(w, h, spot);
+                if (st >= 0) acts.push_back({ActionType::Build, uint8_t(st), 0});
+            }
+        }
+    }
+
+    // ------------------------------------------------ escolha de objetivo (utilidade)
+    br.think -= SIM_DT;
+    if (br.think <= 0) {
+        br.think = P.think * w.rng.range(0.8f, 1.2f);
+        float best = -1e9f;
+        int kind = 0, idx = -1; float gx = pos.x, gy = pos.y;
+        auto offer = [&](float score, int k, int i, float x, float y) {
+            if (score > best) { best = score; kind = k; idx = i; gx = x; gy = y; }
+        };
+        int ownC = castleOfTeam(w, h.team);
+        const CastleDef* oc = ownC >= 0 ? &w.map->castles[size_t(ownC)] : nullptr;
+        if (oc && hpR < P.retreatHp) {
+            // recua para a bandeira aliada mais proxima na direcao de casa (cura no territorio) ou para o castelo
+            float rx = oc->spawn.x, ry = oc->spawn.y, bd = absf(oc->spawn.x - pos.x);
+            float dirHome = oc->spawn.x >= pos.x ? 1.f : -1.f;
+            for (int f = 0; f < w.numFlags; f++) {
+                const Flag& fl = w.flags[f];
+                if (fl.owner != h.team || fl.contested || (fl.pos.x - pos.x) * dirHome < 40) continue;
+                float d = absf(fl.pos.x - pos.x);
+                if (d < bd) { bd = d; rx = fl.pos.x; ry = fl.pos.y; }
+            }
+            offer(1.0f, 4, -1, rx, ry);
+        }
+        // defender nucleo/portao sob ataque
+        if (oc && w.teams[h.team].coreAlarm > 0) {
+            float dd = absf(pos.x - oc->core.x);
+            offer(0.85f - dd / 4000.f, 2, -1, oc->gates.empty() ? oc->core.x : oc->gates[0].x - oc->facing * 10.f, oc->core.y);
+        }
+        // bandeiras
+        // coordenacao: evita que dois bots aliados corram para a mesma bandeira
+        int mates[MAX_FLAGS] = {0};
+        if (P.coordinate && all)
+            for (int j = 0; j < MAX_HEROES; j++)
+                if (j != slot && w.heroes[j].active && w.heroes[j].team == h.team && w.heroes[j].bot &&
+                    all[j].goalKind == 1 && all[j].goalIdx >= 0 && all[j].goalIdx < MAX_FLAGS)
+                    mates[all[j].goalIdx]++;
+        for (int f = 0; f < w.numFlags; f++) {
+            const Flag& fl = w.flags[f];
+            float d = absf(fl.pos.x - pos.x) + absf(fl.pos.y - pos.y) * 1.5f;
+            if (!canCapture(w, f, h.team)) {
+                // bandeira neutra que o inimigo esta tomando: vale ir disputar mesmo fora da nossa frente
+                if (fl.owner == NO_TEAM && fl.capTeam != NO_TEAM && fl.capTeam != h.team && fl.progress > 0.2f)
+                    offer(0.7f - d / 3000.f, 2, f, fl.pos.x, fl.pos.y);
+                continue;
+            }
+            float s = 0.62f - d / 2500.f + (fl.owner == NO_TEAM ? 0.05f : 0.f) - float(mates[f]) * 0.15f;
+            if (!P.coordinate) s += w.rng.range(-0.15f, 0.15f);
+            offer(s, 1, f, fl.pos.x, fl.pos.y);
+        }
+        // empurrar para o castelo inimigo
+        int et = enemyTargetTeam(w, h.team, pos.x);
+        if (et >= 0) {
+            int myF = w.teams[h.team].flags, enF = w.teams[et].flags;
+            float s = 0.45f + 0.12f * float(myF - enF) + std::min(0.25f, w.time / 1200.f) + (hpR > 0.7f ? 0.05f : -0.2f);
+            float tx = 0, ty = 0; bool found = false; float bd = 1e9f;
+            for (auto& st : w.structs) {
+                if (!st.active || st.team != et) continue;
+                if (st.type != ST_GATE && st.type != ST_REINFGATE && st.type != ST_CORE) continue;
+                float d = absf(st.pos.x - pos.x) + (st.type == ST_CORE ? 150.f : 0.f);
+                if (d < bd) { bd = d; tx = st.pos.x; ty = st.pos.y; found = true; }
+            }
+            if (found) offer(s, 3, et, tx, ty);
+        }
+        // engenheiro repara estruturas danificadas
+        if (h.cls == CL_ENGINEER) {
+            for (auto& st : w.structs) {
+                if (!st.active || st.team != h.team || st.hp > st.maxHp * 0.7f || !st.built) continue;
+                float d = absf(st.pos.x - pos.x);
+                if (d < 400) offer(0.7f - d / 2000.f, 7, -1, st.pos.x, st.pos.y);
+            }
+        }
+        br.goalKind = kind; br.goalIdx = idx; br.goalX = gx; br.goalY = gy;
+    }
+
+    // ------------------------------------------------ percepcao de alvos proximos
+    br.targetHero = -1; br.targetUnit = -1; br.targetStruct = -1;
+    float bestD = 1e9f;
+    for (int j = 0; j < MAX_HEROES; j++) {
+        Hero& o = w.heroes[j];
+        if (!o.active || o.state != HeroState::Alive || !w.isEnemy(o.team, h.team)) continue;
+        float dx = absf(o.body.pos.x - pos.x), dy = absf(o.body.pos.y - pos.y);
+        if (dx < 160 && dy < 48 && dx + dy < bestD) { bestD = dx + dy; br.targetHero = j; }
+    }
+    if (br.targetHero < 0) {
+        for (int j = 0; j < MAX_UNITS; j++) {
+            Unit& u = w.units[j];
+            if (!u.active || !w.isEnemy(u.team, h.team)) continue;
+            float dx = absf(u.body.pos.x - pos.x), dy = absf(u.body.pos.y - pos.y);
+            if (dx < 120 && dy < 40 && dx + dy < bestD) { bestD = dx + dy; br.targetUnit = j; }
+        }
+    }
+    if (br.targetHero < 0 && br.targetUnit < 0) {
+        float range = br.goalKind == 3 ? 140.f : 50.f;
+        for (int j = 0; j < MAX_STRUCTS; j++) {
+            Structure& s = w.structs[j];
+            if (!s.active || !w.isEnemy(s.team, h.team)) continue;
+            float dx = absf(s.pos.x - pos.x), dy = absf(s.pos.y - pos.y);
+            if (dx < range && dy < 60 && dx < bestD) { bestD = dx; br.targetStruct = j; }
+        }
+    }
+    bool retreating = br.goalKind == 4;
+    if (retreating && br.targetHero >= 0 && absf(w.heroes[br.targetHero].body.pos.x - pos.x) > 40) br.targetHero = -1;
+
+    // ------------------------------------------------ movimento
+    float tx = br.goalX, ty = br.goalY;
+    bool haveTarget = false;
+    Vec2 tp;
+    float tHalf = 5;
+    if (br.targetHero >= 0) { tp = w.heroes[br.targetHero].body.pos; haveTarget = true; }
+    else if (br.targetUnit >= 0) { tp = w.units[br.targetUnit].body.pos; haveTarget = true; tHalf = w.units[br.targetUnit].body.w * 0.5f; }
+    else if (br.targetStruct >= 0) { tp = w.structs[br.targetStruct].pos; haveTarget = true; tHalf = w.structs[br.targetStruct].w * 0.5f; }
+    float engage = 14;
+    switch (h.cls) {
+        case CL_ARCHER: engage = 105; break;
+        case CL_MAGE: engage = 90; break;
+        default: engage = 12; break;
+    }
+    int mx = 0; bool wantJump = false, wantDown = false;
+    if (h.body.onGround && h.body.vel.y >= 0) br.airX = -1;  // pousou
+    if (haveTarget && !retreating) {
+        float dx = tp.x - pos.x;
+        float want = engage + tHalf;
+        float side = dx >= 0 ? 1.f : -1.f;
+        if (absf(dx) > want + 8) {
+            NavIntent ni = navToward(*w.map, h.body, tp.x - side * want, tp.y);
+            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down;
+            if (ni.landX >= 0 && ni.jump) br.airX = ni.landX;
+        } else if (absf(dx) < want * 0.55f && engage > 20) {
+            mx = dx > 0 ? -1 : 1;  // recua para manter distancia
+        }
+        if (absf(tp.y - pos.y) > 40 && h.body.onGround) {
+            NavIntent ni = navToward(*w.map, h.body, tp.x, tp.y);
+            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down;
+        }
+    } else {
+        NavIntent ni = navToward(*w.map, h.body, tx, ty);
+        if (!ni.arrived) { mx = ni.mx; wantJump = ni.jump; wantDown = ni.down; if (ni.landX >= 0 && ni.jump) br.airX = ni.landX; }
+        else if (br.goalKind == 1 || br.goalKind == 2) {
+            // fica sobre a bandeira, balancando um pouco
+            if ((w.tick / 20) % 4 == 0) mx = (w.tick / 80) % 2 ? 1 : -1;
+        }
+    }
+    if (!h.body.onGround && br.airX >= 0) {
+        float adx = br.airX - pos.x;
+        mx = absf(adx) < 3 ? 0 : (adx > 0 ? 1 : -1);
+    }
+    // preso
+    if (mx != 0 && absf(pos.x - br.lastX) < 0.25f) br.stuck += SIM_DT; else br.stuck = 0;
+    br.lastX = pos.x;
+    if (br.stuck > 0.7f) { wantJump = true; br.stuck = 0; br.airX = pos.x + mx * 32.f; }
+
+    if (wantJump) {
+        if (wantDown) { out.my = 1; press(BTN_JUMP); }
+        else { press(BTN_JUMP); br.jumpHold = 0.35f; }
+    }
+    if (br.jumpHold > 0) {
+        br.jumpHold -= SIM_DT;
+        if (h.body.vel.y < 0 && (br.lastButtons & BTN_JUMP)) out.buttons |= BTN_JUMP;
+    }
+    out.mx = int8_t(mx);
+
+    // ------------------------------------------------ combate
+    br.react -= SIM_DT;
+    br.abilityTimer -= SIM_DT;
+    if (br.blockHold > 0) { br.blockHold -= SIM_DT; out.buttons |= BTN_DEFEND; out.mx = 0; }
+    if (haveTarget) {
+        float dx = tp.x - pos.x, adx = absf(dx), ady = absf(tp.y - pos.y);
+        int face = dx >= 0 ? 1 : -1;
+        if (h.facing != face && adx > 4 && h.act < 0 && out.mx == 0) out.mx = int8_t(face);
+        bool facingOk = h.facing == face;
+        // defesa reativa contra herois atacando de perto
+        if (br.targetHero >= 0 && br.react <= 0) {
+            Hero& o = w.heroes[br.targetHero];
+            if (o.act >= 0 && adx < 40 && ady < 24 && (pos.x - o.body.pos.x) * o.facing > 0 && w.rng.chance(P.abilityRate * 0.8f)) {
+                if (b.classes[h.cls].ab[AB_DEFENSE].kind == AbKind::Block) br.blockHold = 0.45f;
+                else if (h.cd[AB_DEFENSE] <= 0 && h.cls != CL_MAGE) { out.mx = int8_t(-face); press(BTN_DEFEND); }
+                br.react = P.react + 0.3f;
+            } else if (o.act >= 0) {
+                br.react = P.react;
+            }
+        }
+        if (facingOk && br.blockHold <= 0) {
+            float basicRange = (h.cls == CL_ARCHER || h.cls == CL_MAGE) ? 170.f : 26.f + tHalf;
+            if (adx < basicRange && ady < (basicRange > 60 ? 26.f : 22.f) && (w.tick + slot) % 3 == 0) press(BTN_ATTACK);
+            if (br.abilityTimer <= 0) {
+                br.abilityTimer = 0.3f;
+                if (w.rng.chance(P.abilityRate)) {
+                    int nearEnemies = 0;
+                    for (auto& u : w.units) if (u.active && w.isEnemy(u.team, h.team) && absf(u.body.pos.x - pos.x) < 45 && absf(u.body.pos.y - pos.y) < 30) nearEnemies++;
+                    for (auto& o : w.heroes) if (o.active && o.state == HeroState::Alive && w.isEnemy(o.team, h.team) && absf(o.body.pos.x - pos.x) < 45 && absf(o.body.pos.y - pos.y) < 30) nearEnemies += 2;
+                    switch (h.cls) {
+                        case CL_WARRIOR:
+                            if (nearEnemies >= 3 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
+                            else if (adx < 30 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
+                            else if (adx > 40 && adx < 90 && ady < 16 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
+                            break;
+                        case CL_ARCHER:
+                            if (nearEnemies >= 2 && h.cd[AB_DEFENSE] <= 0 && adx < 30) { out.mx = int8_t(-face); press(BTN_DEFEND); }
+                            else if ((br.targetStruct >= 0 || nearEnemies >= 3) && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
+                            else if (adx > 60 && adx < 170 && ady < 20 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
+                            else if (adx < 120 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
+                            break;
+                        case CL_MAGE:
+                            if (nearEnemies >= 2 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
+                            else if (hpR < 0.6f && adx < 60 && h.cd[AB_DEFENSE] <= 0) press(BTN_DEFEND);
+                            else if (adx < 70 && br.targetHero >= 0 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
+                            else if (adx < 160 && ady < 24 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
+                            break;
+                        case CL_ENGINEER: {
+                            int allies = 0;
+                            for (auto& u : w.units) if (u.active && u.team == h.team && absf(u.body.pos.x - pos.x) < 80) allies++;
+                            if (allies >= 2 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
+                            else if (adx < 120 && h.body.onGround && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
+                            break;
+                        }
+                        default: break;
+                    }
+                }
+            }
+        }
+    }
+    // engenheiro: reparo ativo e segurar interacao perto de estruturas aliadas
+    for (auto& st : w.structs) {
+        if (!st.active || st.team != h.team) continue;
+        if (absf(st.pos.x - pos.x) > 28 || absf(st.pos.y - pos.y) > 40) continue;
+        if (!st.built || st.hp < st.maxHp * 0.9f) {
+            out.buttons |= BTN_INTERACT;
+            if (h.cls == CL_ENGINEER && h.cd[AB_SKILL1] <= 0 && !haveTarget) press(BTN_SKILL1);
+            break;
+        }
+    }
+    finish();
+}
+
+}  // namespace simx

@@ -1,0 +1,10 @@
+Assets do PortWars: Conquest - autoria e licenca
+
+Todos os arquivos em assets/ foram gerados pelo script tools/gen_assets.py deste projeto:
+- sprites de herois, tropas, estruturas, decoracao, bandeiras, projeteis, efeitos e icones: desenhados por codigo
+- tileset e fundos em camadas (parallax): gerados proceduralmente
+- fonte bitmap 5x7 com acentos do portugues: definida no proprio script
+- efeitos sonoros e trilhas chiptune: sintetizados no proprio script (ondas quadrada, triangular, senoidal e ruido)
+
+Licenca: CC0 1.0 Universal (dominio publico) - https://creativecommons.org/publicdomain/zero/1.0/
+Nenhum asset, personagem, musica, mapa ou interface de outros jogos foi copiado.

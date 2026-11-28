@@ -1,0 +1,72 @@
+// PortWars: Conquest - camada de desenho sobre SDL_Renderer (mundo 320x240 ampliado 2x, interface em 640x480)
+#pragma once
+#include <SDL.h>
+
+#include <string>
+#include <vector>
+
+constexpr int VIEW_W = 320, VIEW_H = 240;   // resolucao logica do mundo
+constexpr int UI_W = 640, UI_H = 480;       // resolucao fisica / interface
+
+// Layout das folhas geradas por tools/gen_assets.py (manter sincronizado)
+enum HeroFrame { HF_IDLE0, HF_IDLE1, HF_RUN0, HF_RUN1, HF_RUN2, HF_RUN3, HF_JUMP, HF_FALL, HF_ATK0, HF_ATK1, HF_ATK2,
+                 HF_CAST0, HF_CAST1, HF_BLOCK, HF_HURT, HF_DEAD0, HF_DEAD1, HF_ROLL };
+enum UnitFrame { UF_IDLE0, UF_IDLE1, UF_WALK0, UF_WALK1, UF_WALK2, UF_WALK3, UF_ATK0, UF_ATK1, UF_ATK2, UF_HURT, UF_DEAD };
+enum DecorIdx { DC_TREE, DC_PINE, DC_BUSH, DC_ROCK, DC_BANNER, DC_TORCH = 8, DC_MUSHROOM = 12, DC_COLUMN, DC_ARCH, DC_STATUE,
+                DC_GRASS, DC_FENCE, DC_CRATE, DC_SIGN };
+enum FxIdx { FX_SPARK, FX_DUST, FX_STAR, FX_SMOKE, FX_FIRE, FX_ICE, FX_HEAL, FX_CHIP, FX_COIN };
+enum IconIdx {
+    IC_GOLD, IC_SUPPLIES, IC_HEART, IC_SKULL, IC_SWORD, IC_FLAG, IC_CASTLE, IC_CLOCK,
+    IC_CLASS0 = 8, IC_AB0 = 12, IC_UNIT0 = 32, IC_ST0 = 38, IC_CMD0 = 46,
+    IC_LOCK = 50, IC_STAR, IC_WIFI, IC_BOT, IC_CROWN, IC_CAPE, IC_PLUME, IC_SHIELD
+};
+
+struct Color { uint8_t r = 255, g = 255, b = 255, a = 255; };
+inline Color rgba(int r, int g, int b, int a = 255) { return Color{uint8_t(r), uint8_t(g), uint8_t(b), uint8_t(a)}; }
+Color teamColor(int team, int shade = 0);   // shade: 0 normal, 1 claro, 2 escuro
+
+enum class Align { Left, Center, Right };
+
+class Gfx {
+public:
+    bool init(const std::string& baseDir, bool fullscreen, bool vsync, std::string& err);
+    void shutdown();
+    SDL_Renderer* r() const { return ren_; }
+    SDL_Window* window() const { return win_; }
+
+    void beginWorld();             // desenha no alvo 320x240
+    void endWorld(int shakeX, int shakeY);   // copia o mundo ampliado para a tela
+    void present() { SDL_RenderPresent(ren_); }
+    bool screenshot(const std::string& path);
+
+    // primitivas (no alvo atual)
+    void fill(int x, int y, int w, int h, Color c);
+    void frame(int x, int y, int w, int h, Color c);
+    void sprite(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip = false, Uint8 alpha = 255,
+                Color tint = Color{}, double angle = 0, int dw = 0, int dh = 0);
+    void flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount);
+
+    // texto UTF-8 com a fonte bitmap (escala inteira)
+    int text(int x, int y, const std::string& s, int scale = 2, Color c = Color{}, Align a = Align::Left, bool shadow = true);
+    int textWidth(const std::string& s, int scale = 2) const;
+    void icon(int idx, int x, int y, int scale = 2, Uint8 alpha = 255, Color tint = Color{});
+    void panel(int x, int y, int w, int h, Color fillC = rgba(20, 18, 34, 220), Color border = rgba(220, 200, 150));
+
+    SDL_Texture* heroes = nullptr, * units = nullptr, * structs = nullptr, * tiles = nullptr, * decor = nullptr,
+               * flags = nullptr, * proj = nullptr, * fx = nullptr, * icons = nullptr, * font = nullptr;
+    SDL_Texture* bg[3][4] = {};   // tema x camada
+    SDL_Texture* worldTarget = nullptr;
+    SDL_Texture* white = nullptr;
+
+private:
+    SDL_Texture* load(const std::string& path, std::string& err);
+    int glyph(uint32_t cp) const;
+    SDL_Window* win_ = nullptr;
+    SDL_Renderer* ren_ = nullptr;
+    std::string base_;
+    std::vector<uint32_t> chars_;
+    int cw_ = 6, ch_ = 11, adv_ = 6;
+};
+
+uint32_t nextCodepoint(const std::string& s, size_t& i);
+int themeIndex(const std::string& theme);

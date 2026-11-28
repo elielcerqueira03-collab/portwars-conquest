@@ -1,0 +1,55 @@
+// PortWars: Conquest - retrato do estado enviado aos clientes (e usado pelo renderizador)
+#pragma once
+#include <cstdint>
+#include <vector>
+
+#include "../core/bytes.h"
+#include "world.h"
+
+enum SnapHeroFlags : uint8_t {
+    SH_GROUND = 1, SH_BLOCK = 2, SH_INVULN = 4, SH_STUN = 8, SH_FROZEN = 16, SH_BARRIER = 32, SH_JUMPHELD = 64, SH_BOT = 128
+};
+
+struct SnapHero {
+    bool active = false;
+    uint8_t slot = 0, team = 0, cls = 0, state = 0, level = 1, flags = 0, cosmetic = 0, order = 0;
+    int8_t facing = 1, act = -1;
+    float x = 0, y = 0, vx = 0, vy = 0;
+    float actTime = 0, coyote = 0, jumpBuffer = 0, dropTimer = 0;
+    uint16_t hp = 0, maxHp = 0, gold = 0, xp = 0;
+    uint8_t cd[AB_COUNT] = {0, 0, 0, 0, 0};   // fracao restante 0..255
+    uint8_t respawn10 = 0;                    // segundos * 10
+    uint8_t comboStep = 0, pendingClass = 255, spawnChoice = 0;
+    uint32_t lastSeq = 0;
+    HeroStats stats;
+    char name[16] = {0};
+};
+
+struct SnapUnit { uint16_t id; uint8_t type, team, anim, flags, hpPct; int8_t facing, owner; float x, y; };
+struct SnapStruct { uint16_t id; uint8_t type, team, built, progress, flags; int8_t spot; float x, y; uint16_t hp, maxHp; };
+struct SnapProj { uint16_t id; uint8_t type, team; float x, y, vx, vy; };
+struct SnapFlag { uint8_t owner = NO_TEAM, capTeam = NO_TEAM, progress = 0, contested = 0; float x = 0, y = 0; };
+struct SnapTeam { uint8_t active = 0, eliminated = 0, ai = 0, flags = 0, alarm = 0; uint16_t supplies = 0; int8_t castle = -1; };
+
+struct Snapshot {
+    uint32_t tick = 0;
+    float time = 0, timeLeft = -1, suddenLeft = 0;
+    uint8_t state = 0, winner = NO_TEAM, numTeams = 2, numFlags = 0, unitCap = 12;
+    SnapHero heroes[MAX_HEROES];
+    std::vector<SnapUnit> units;
+    std::vector<SnapStruct> structs;
+    std::vector<SnapProj> projs;
+    SnapFlag flags[MAX_FLAGS];
+    SnapTeam teams[MAX_TEAMS];
+    std::vector<GameEvent> events;
+};
+
+void buildSnapshot(const World& w, Snapshot& s, bool withEvents);
+void writeSnapshot(const Snapshot& s, ByteWriter& out);
+bool readSnapshot(ByteReader& in, Snapshot& s);
+// Interpola posicoes entre dois retratos (t em 0..1), mantendo o restante de 'b'
+void interpolateSnapshot(const Snapshot& a, const Snapshot& b, float t, Snapshot& out);
+// Copia o estado de movimento do retrato para um Hero (predicao no cliente)
+void heroFromSnap(const SnapHero& sh, Hero& h);
+// Monta a lista de respawn (castelo, quarteis, bandeiras) a partir do retrato
+int snapRespawnOptions(const Snapshot& s, const Map& m, int team, Vec2* out, int maxOut);

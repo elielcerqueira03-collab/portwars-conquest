@@ -1,0 +1,47 @@
+// PortWars: Conquest - desenho do campo de batalha a partir de um retrato (snapshot)
+#pragma once
+#include <string>
+#include <vector>
+
+#include "../game/snapshot.h"
+#include "gfx.h"
+#include "particles.h"
+
+class Audio;
+
+struct BuildGhost { bool on = false; int type = 0; float x = 0, y = 0; bool valid = false; };
+
+class WorldRenderer {
+public:
+    void reset(const Map* m);
+    void follow(float tx, float ty, int facing, float peek, float dt);
+    void lookAt(float x, float y) { camX = x - VIEW_W / 2; camY = y - VIEW_H / 2; clampCam(); }
+    void draw(Gfx& g, const Snapshot& s, const Balance& bal, int localSlot, float time, bool parallax);
+    void drawOverlay(Gfx& g, const Snapshot& s, int localSlot);   // nomes e numeros (escala de interface)
+    void onEvents(const std::vector<GameEvent>& evs, const Snapshot& s, Audio& audio, int localSlot, bool shakeOn);
+    void update(float dt);
+    SDL_Texture* minimap(Gfx& g);
+    void shake(float amount) { shake_ = std::max(shake_, amount); }
+    int shakeX() const { return shakeX_; }
+    int shakeY() const { return shakeY_; }
+    float camX = 0, camY = 0;
+    Particles parts;
+    BuildGhost ghost;
+    std::vector<std::string> messages;   // avisos para o jogador local (chaves de texto)
+    std::vector<int> levelUps;
+    const Map* map() const { return map_; }
+
+private:
+    void clampCam();
+    float soundVol(float x, float y) const;
+    void drawTiles(Gfx& g);
+    void drawDecor(Gfx& g, float time);
+    const Map* map_ = nullptr;
+    SDL_Texture* mini_ = nullptr;
+    const Map* miniFor_ = nullptr;
+    float shake_ = 0;
+    int shakeX_ = 0, shakeY_ = 0;
+    uint32_t rng_ = 99;
+};
+
+int heroFrameFor(const SnapHero& h, const Balance& b, float time);

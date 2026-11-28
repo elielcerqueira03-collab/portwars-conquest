@@ -1,0 +1,16 @@
+// Executavel sem video (testes de rede com varias instancias, partidas de IA, medicoes)
+#include <cstdio>
+
+#include "headless.h"
+
+int main(int argc, char** argv) {
+    int r = runHeadless(argc, argv);
+    if (r < 0) {
+        std::printf("uso: portwars_headless --headless-local|--headless-host|--headless-client [opcoes]\n"
+                    "  --mode castle|duel|ffa|coop  --map vale|floresta|ruinas  --difficulty easy|normal|hard\n"
+                    "  --port N --disc-port N --wait N --time-limit MIN --max-seconds S --seed N\n"
+                    "  --connect IP[:PORTA] | --discover  --name NOME --token N --quit-after S --result arquivo.json\n");
+        return 1;
+    }
+    return r;
+}

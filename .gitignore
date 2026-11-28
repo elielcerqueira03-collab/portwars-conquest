@@ -1,0 +1,13 @@
+# dependencias baixadas por scripts/fetch_deps.ps1 (o Zig sozinho tem 75 MB)
+third_party/*
+!third_party/README.md
+
+# compilacoes e pacotes (refeitos por scripts/build_*.py|ps1 e scripts/package.py)
+builds/
+dist/
+
+# temporarios
+__pycache__/
+*.pyc
+*.log
+*.tmp

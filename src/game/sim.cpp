@@ -1,0 +1,473 @@
+// Laco principal da simulacao: entradas, herois, tropas, estruturas, captura, economia e vitoria
+#include "sim.h"
+
+#include <cstring>
+
+using namespace simx;
+
+const char* modeKey(GameMode m) {
+    switch (m) {
+        case GameMode::CastleWar: return "mode.castle";
+        case GameMode::Duel: return "mode.duel";
+        case GameMode::FourKingdoms: return "mode.ffa";
+        case GameMode::Coop: return "mode.coop";
+        case GameMode::Training: return "mode.training";
+    }
+    return "mode.castle";
+}
+const char* modeMapTag(GameMode m) {
+    switch (m) {
+        case GameMode::CastleWar: return "castle";
+        case GameMode::Duel: return "duel";
+        case GameMode::FourKingdoms: return "ffa";
+        case GameMode::Coop: return "coop";
+        case GameMode::Training: return "training";
+    }
+    return "castle";
+}
+
+static std::vector<Blocker> gBlockers;
+
+bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX) {
+    if (f < 0 || f >= n || owners[f] != NO_TEAM) return false;
+    float df = xs[f] - castleX;
+    for (int g = 0; g < n; g++) {
+        if (g == f) continue;
+        float dg = xs[g] - castleX;
+        bool sameSide = (dg >= 0) == (df >= 0) || absf(dg) < 24.f;
+        bool closer = absf(dg) < absf(df) - 24.f;
+        (void)ys;
+        if (sameSide && closer && owners[g] != team) return false;  // falta conquistar uma bandeira antes desta
+    }
+    return true;
+}
+
+namespace simx {
+bool canCapture(const World& w, int f, int team) {
+    int c = castleOfTeam(w, team);
+    if (c < 0) return false;
+    uint8_t owners[MAX_FLAGS];
+    float xs[MAX_FLAGS], ys[MAX_FLAGS];
+    for (int i = 0; i < w.numFlags; i++) { owners[i] = w.flags[i].owner; xs[i] = w.flags[i].pos.x; ys[i] = w.flags[i].pos.y; }
+    const CastleDef& cd = w.map->castles[size_t(c)];
+    return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f);
+}
+bool gatesDown(const World& w, int team) {
+    if (team < 0 || team >= MAX_TEAMS || !w.teams[team].active || w.teams[team].eliminated) return false;
+    for (auto& s : w.structs) if (s.active && s.team == team && s.type == ST_GATE) return false;
+    return true;
+}
+bool dominant(const World& w, int team) {
+    // maioria das bandeiras a partir dos 5 min, ou um portao inimigo derrubado (como o inibidor do LoL)
+    if (w.numFlags > 0 && w.time >= 300.f && w.teams[team].flags * 2 > w.numFlags) return true;
+    for (int t = 0; t < MAX_TEAMS; t++) if (t != team && gatesDown(w, t)) return true;
+    return false;
+}
+bool pressure(const World& w, int team) {
+    if (team < 0 || team >= MAX_TEAMS) return false;
+    if (dominant(w, team)) return true;
+    if (w.time < FINAL_PHASE_TIME) return false;
+    // fase final: so quem nao esta atras em bandeiras recebe ondas de elite (desempata a partida)
+    for (int t = 0; t < MAX_TEAMS; t++)
+        if (t != team && w.teams[t].active && !w.teams[t].eliminated && w.teams[t].flags > w.teams[team].flags) return false;
+    return true;
+}
+}  // namespace simx
+
+namespace simx {
+int respawnOptions(const World& w, int team, Vec2* out, int maxOut) {
+    int n = 0;
+    int c = castleOfTeam(w, team);
+    if (c >= 0 && n < maxOut) out[n++] = w.map->castles[size_t(c)].spawn;
+    // quarteis construidos, em ordem de id
+    int order[MAX_STRUCTS]; int k = 0;
+    for (int i = 0; i < MAX_STRUCTS; i++) {
+        const Structure& s = w.structs[i];
+        if (s.active && s.built && s.team == team && s.type == ST_BARRACKS) order[k++] = i;
+    }
+    for (int a = 0; a < k; a++)
+        for (int b = a + 1; b < k; b++)
+            if (w.structs[order[b]].id < w.structs[order[a]].id) std::swap(order[a], order[b]);
+    for (int a = 0; a < k && n < maxOut; a++) out[n++] = w.structs[order[a]].pos;
+    if (w.map->advancedRespawn)
+        for (int f = 0; f < w.numFlags && n < maxOut; f++)
+            if (w.flags[f].owner == team) out[n++] = w.flags[f].pos;
+    return n;
+}
+Vec2 respawnPoint(const World& w, const Hero& h) {
+    Vec2 opts[16];
+    int n = respawnOptions(w, h.team, opts, 16);
+    if (n == 0) return h.body.pos;
+    Vec2 p = opts[h.spawnChoice % n];
+    p.x += float(int(h.slot) - 1) * 6.f;
+    return p;
+}
+}  // namespace simx
+
+bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint32_t seed, std::string& err) {
+    w = World();
+    w.map = map;
+    w.bal = bal;
+    w.settings = s;
+    w.rng = Rng(seed);
+    for (auto& p : pending_) p.clear();
+    for (auto& b : brains) b = BotBrain();
+    switch (s.mode) {
+        case GameMode::FourKingdoms: w.numTeams = 4; break;
+        default: w.numTeams = 2; break;
+    }
+    for (int t = 0; t < w.numTeams; t++) {
+        bool ok = false;
+        for (auto& c : map->castles) if (c.team == t) ok = true;
+        if (!ok) { err = "o mapa nao tem castelo para a equipe " + std::to_string(t); return false; }
+        w.teams[t].active = true;
+        w.teams[t].supplies = float(bal->startSupplies);
+        w.teams[t].waveTimer = bal->freeWaveInterval * 0.5f;
+    }
+    w.unitCap = s.unitCapOverride > 0 ? s.unitCapOverride : bal->unitCap;
+    w.numFlags = std::min(int(map->flags.size()), MAX_FLAGS);
+    for (int f = 0; f < w.numFlags; f++) w.flags[f].pos = map->flags[size_t(f)];
+    setupCastles(w);
+    bool humanTeam[MAX_TEAMS] = {false, false, false, false};
+    for (int i = 0; i < MAX_HEROES; i++) {
+        const SlotConfig& sc = s.slots[i];
+        Hero& h = w.heroes[i];
+        h = Hero();
+        h.slot = uint8_t(i);
+        if (!sc.used) continue;
+        if (sc.team >= w.numTeams) { err = "equipe invalida no slot " + std::to_string(i); return false; }
+        h.active = true;
+        h.bot = sc.bot;
+        h.team = sc.team;
+        h.cls = sc.cls < CL_COUNT ? sc.cls : CL_WARRIOR;
+        h.cosmetic = sc.cosmetic;
+        std::strncpy(h.name, sc.name.c_str(), sizeof h.name - 1);
+        h.level = 1;
+        h.maxHp = h.hp = heroMaxHp(w, h);
+        h.gold = float(bal->startGold);
+        h.body.w = 10; h.body.h = 20;
+        h.body.pos = respawnPoint(w, h);
+        int c = castleOfTeam(w, h.team);
+        h.facing = int8_t(c >= 0 ? map->castles[size_t(c)].facing : 1);
+        h.invuln = bal->spawnProtect;
+        if (!sc.bot) humanTeam[h.team] = true;
+    }
+    for (int t = 0; t < w.numTeams; t++) w.teams[t].ai = !humanTeam[t];
+    w.timeLeft = s.timeLimitMin > 0 ? float(s.timeLimitMin * 60) : -1.f;
+    w.state = MatchState::Playing;
+    return true;
+}
+
+void Sim::setInput(int slot, const InputCmd& in) {
+    if (slot < 0 || slot >= MAX_HEROES) return;
+    Hero& h = w.heroes[slot];
+    h.input = in;
+    h.input.mx = int8_t(clampi(in.mx, -1, 1));
+    h.input.my = int8_t(clampi(in.my, -1, 1));
+    h.lastSeq = in.seq;
+}
+
+void Sim::action(int slot, const ActionCmd& a) {
+    if (slot < 0 || slot >= MAX_HEROES || pending_[slot].size() >= 8) return;
+    pending_[slot].push_back(a);
+}
+
+void Sim::setBot(int slot, bool bot) {
+    if (slot < 0 || slot >= MAX_HEROES) return;
+    w.heroes[slot].bot = bot;
+    brains[slot] = BotBrain();
+    w.heroes[slot].input = InputCmd();
+}
+
+static void doRespawn(World& w, Hero& h) {
+    if (h.pendingClass < CL_COUNT) h.cls = h.pendingClass;
+    h.pendingClass = 255;
+    h.maxHp = heroMaxHp(w, h);
+    h.hp = h.maxHp;
+    h.state = HeroState::Alive;
+    h.invuln = w.bal->spawnProtect;
+    for (float& c : h.cd) c = 0;
+    h.act = -1;
+    h.stun = h.freeze = h.barrier = 0;
+    h.blocking = false;
+    h.body.vel = Vec2();
+    h.body.pos = respawnPoint(w, h);
+    h.body.onGround = false;
+    w.emit(EV_RESPAWN, h.body.pos.x, h.body.pos.y, h.slot, h.team);
+}
+
+static float teamScore(const World& w, int t) {
+    float sc = float(w.teams[t].flags) * 150.f;
+    for (auto& s : w.structs) {
+        if (!s.active || s.team != t) continue;
+        if (s.type == ST_CORE) sc += 1000.f * s.hp / s.maxHp;
+        else if (s.type == ST_GATE) sc += 200.f * s.hp / s.maxHp;
+    }
+    return w.teams[t].eliminated ? -1.f : sc;
+}
+
+static void updateFlags(World& w) {
+    const Balance& b = *w.bal;
+    for (int f = 0; f < w.numFlags; f++) {
+        Flag& fl = w.flags[f];
+        float cnt[MAX_TEAMS] = {0, 0, 0, 0};
+        for (auto& h : w.heroes) {
+            if (!h.active || h.state != HeroState::Alive) continue;
+            if (absf(h.body.pos.x - fl.pos.x) <= b.captureRadiusX && absf(h.body.pos.y - fl.pos.y) <= b.captureRadiusY) cnt[h.team] += 1.f;
+        }
+        for (auto& u : w.units) {
+            if (!u.active) continue;
+            if (absf(u.body.pos.x - fl.pos.x) <= b.captureRadiusX && absf(u.body.pos.y - fl.pos.y) <= b.captureRadiusY) cnt[u.team] += 0.5f;
+        }
+        // bandeira com dono fica travada para sempre (como torre derrubada no LoL)
+        if (fl.owner != NO_TEAM) { fl.capTeam = fl.owner; fl.progress = 1.f; fl.contested = false; continue; }
+        int present = 0, T = -1;
+        for (int t = 0; t < MAX_TEAMS; t++) if (cnt[t] > 0) { present++; T = t; }
+        fl.contested = present >= 2;
+        if (present == 1 && !canCapture(w, f, T)) present = -1;  // fora da frente de avanco: nao captura
+        if (present == 1) {
+            float mult = std::min(b.captureMaxMult, 1.f + b.capturePerExtra * (cnt[T] - 1.f));
+            if (mult < 1.f) mult = 0.75f;  // apenas tropas capturam mais devagar
+            if (fl.capTeam != T && fl.progress > 0) {
+                fl.progress -= SIM_DT / b.neutralizeTime * mult;
+                if (fl.progress <= 0) { fl.capTeam = uint8_t(T); fl.progress = 0; }
+            } else {
+                fl.capTeam = uint8_t(T);
+                fl.progress += SIM_DT / b.captureTime * mult;
+                if (fl.progress >= 1.f) {
+                    fl.progress = 1.f;
+                    fl.owner = uint8_t(T);
+                    w.emit(EV_CAPTURE, fl.pos.x, fl.pos.y, uint8_t(f), uint8_t(T));
+                    GameEvent fe; fe.type = EV_CAPTURE; fe.a = uint8_t(f); fe.b = uint8_t(T); fe.c = 255;
+                    for (auto& h : w.heroes) {
+                        if (!h.active || h.state != HeroState::Alive || h.team != T) continue;
+                        if (absf(h.body.pos.x - fl.pos.x) > b.captureRadiusX || absf(h.body.pos.y - fl.pos.y) > b.captureRadiusY) continue;
+                        h.stats.captures++;
+                        h.gold = std::min(float(b.goldMax), h.gold + float(b.goldCapture));
+                        grantXp(w, h, float(b.xpCapture));
+                        if (fe.c == 255) fe.c = h.slot;
+                    }
+                    w.feed.push_back(fe);
+                }
+            }
+        } else if (present <= 0) {
+            if (fl.progress > 0) fl.progress = std::max(0.f, fl.progress - SIM_DT * b.captureDecay);
+        }
+    }
+    for (int t = 0; t < MAX_TEAMS; t++) w.teams[t].flags = 0;
+    for (int f = 0; f < w.numFlags; f++) if (w.flags[f].owner != NO_TEAM) w.teams[w.flags[f].owner].flags++;
+    // aviso unico quando a equipe entra em dominio (ondas de elite e portoes inimigos frageis)
+    for (int t = 0; t < MAX_TEAMS; t++)
+        if (w.teams[t].active && !w.teams[t].eliminated && !w.teams[t].dominanceAnnounced && w.time < FINAL_PHASE_TIME && dominant(w, t)) {
+            w.teams[t].dominanceAnnounced = true;
+            GameEvent fe; fe.type = EV_DOMINATION; fe.a = uint8_t(t);
+            w.feed.push_back(fe);
+        }
+}
+
+static void updateEconomy(World& w) {
+    const Balance& b = *w.bal;
+    int maxFlags = 0;
+    for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && !w.teams[t].eliminated) maxFlags = std::max(maxFlags, w.teams[t].flags);
+    for (int t = 0; t < MAX_TEAMS; t++) {
+        TeamState& ts = w.teams[t];
+        if (!ts.active || ts.eliminated) continue;
+        bool behind = ts.flags + 2 <= maxFlags;
+        ts.supplies = std::min(float(b.suppliesMax), ts.supplies + SIM_DT * (b.suppliesBase + b.suppliesPerFlag * float(ts.flags) + (behind ? b.comebackSupplies : 0.f)));
+        if (ts.coreAlarm > 0) ts.coreAlarm -= SIM_DT;
+    }
+    for (auto& h : w.heroes) {
+        if (!h.active || w.teams[h.team].eliminated) continue;
+        const TeamState& ts = w.teams[h.team];
+        bool behind = ts.flags + 2 <= maxFlags;
+        h.gold = std::min(float(b.goldMax), h.gold + SIM_DT * (b.goldPerSec + b.goldPerFlag * float(ts.flags) + (behind ? b.comebackGold : 0.f)));
+    }
+}
+
+static void freeWaves(World& w) {
+    if (!w.settings.freeWaves || w.bal->freeWaveCount <= 0) return;
+    for (int t = 0; t < MAX_TEAMS; t++) {
+        TeamState& ts = w.teams[t];
+        if (!ts.active || ts.eliminated) continue;
+        ts.waveTimer -= SIM_DT;
+        if (ts.waveTimer > 0) continue;
+        // fim de partida: ondas mais frequentes para forcar o desfecho
+        bool press = pressure(w, t);
+        ts.waveTimer = w.bal->freeWaveInterval * (press ? 0.6f : w.time > 480 ? 0.75f : 1.f);
+        if (w.teamUnits(t) >= w.unitCap - 2) continue;  // deixa vagas para o recrutamento dos jogadores
+        int c = ts.castle;
+        if (c < 0) continue;
+        Vec2 p = w.map->castles[size_t(c)].barracks;
+        int waveNo = int(w.time / w.bal->freeWaveInterval);
+        // ondas crescem a cada 5 minutos; a IA do cooperativo recebe reforcos conforme a dificuldade
+        int count = w.bal->freeWaveCount + int(w.time / 300.f);
+        if (w.settings.mode == GameMode::Coop && ts.ai) count += 1 + int(w.settings.difficulty);
+        for (int k = 0; k < count; k++) {
+            int type = UT_SOLDIER;
+            if (k == 1 && waveNo % 2 == 1) type = UT_ARCHER;
+            if (k == 2) type = UT_SPEAR;
+            if (k == 0 && waveNo > 0 && waveNo % (w.time > 480 ? 2 : 4) == 0) type = UT_SIEGE;
+            int u = spawnUnit(w, type, t, -1, Vec2(p.x + float(k) * 8.f * w.map->castles[size_t(c)].facing, p.y));
+            if (u >= 0) w.units[u].order = TroopOrder::Attack;
+        }
+        if (press) {
+            // ondas de elite: cavaleiro + maquina de cerco (ignoram a reserva de vagas)
+            for (int type : {UT_KNIGHT, UT_SIEGE}) {
+                int u = spawnUnit(w, type, t, -1, p);
+                if (u >= 0) { w.units[u].order = TroopOrder::Attack; w.units[u].boost = 20.f; }
+            }
+        }
+    }
+}
+
+static void endMatch(World& w, uint8_t winner) {
+    w.state = MatchState::Ended;
+    w.winner = winner;
+    w.emit(EV_MATCH_END, 0, 0, winner);
+    GameEvent fe; fe.type = EV_MATCH_END; fe.a = winner;
+    w.feed.push_back(fe);
+}
+
+static void checkVictory(World& w) {
+    if (w.state == MatchState::Ended) return;
+    for (int t = 0; t < MAX_TEAMS; t++) {
+        TeamState& ts = w.teams[t];
+        if (!ts.active || ts.eliminated) continue;
+        int ci = ts.coreStruct;
+        bool alive = ci >= 0 && w.structs[ci].active && w.structs[ci].type == ST_CORE && w.structs[ci].team == t;
+        if (!alive) {
+            ts.eliminated = true;
+            GameEvent fe; fe.type = EV_STRUCT_DIE; fe.a = ST_CORE; fe.b = uint8_t(t); fe.c = 255;
+            w.feed.push_back(fe);
+            for (auto& u : w.units) if (u.active && u.team == t) u.active = false;
+            for (auto& s : w.structs) if (s.active && s.team == t) s.active = false;
+            for (auto& h : w.heroes) if (h.active && h.team == t) { h.state = HeroState::Eliminated; h.hp = 0; }
+            for (int f = 0; f < w.numFlags; f++) if (w.flags[f].owner == t) { w.flags[f].owner = NO_TEAM; w.flags[f].progress = 0; }
+        }
+    }
+    int aliveTeams = 0, last = -1;
+    for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && !w.teams[t].eliminated) { aliveTeams++; last = t; }
+    if (w.settings.mode == GameMode::Coop) {
+        if (w.teams[0].eliminated) { endMatch(w, 1); return; }
+        if (aliveTeams == 1 && last == 0) { endMatch(w, 0); return; }
+    } else if (aliveTeams <= 1) {
+        endMatch(w, last >= 0 ? uint8_t(last) : NO_TEAM);
+        return;
+    }
+    if (w.timeLeft < 0) return;
+    auto leader = [&](bool& tie) {
+        float best = -2; int bt = -1; tie = false;
+        for (int t = 0; t < MAX_TEAMS; t++) {
+            if (!w.teams[t].active || w.teams[t].eliminated) continue;
+            float s = teamScore(w, t);
+            if (s > best + 0.5f) { best = s; bt = t; tie = false; }
+            else if (absf(s - best) <= 0.5f) tie = true;
+        }
+        return bt;
+    };
+    if (w.state == MatchState::Playing) {
+        w.timeLeft -= SIM_DT;
+        if (w.timeLeft <= 0) {
+            w.timeLeft = 0;
+            bool tie;
+            int bt = leader(tie);
+            if (!tie && bt >= 0) endMatch(w, uint8_t(bt));
+            else { w.state = MatchState::SuddenDeath; w.suddenLeft = w.bal->suddenDeath; }
+        }
+    } else if (w.state == MatchState::SuddenDeath) {
+        w.suddenLeft -= SIM_DT;
+        bool tie;
+        int bt = leader(tie);
+        if (!tie && bt >= 0) endMatch(w, uint8_t(bt));
+        else if (w.suddenLeft <= 0) endMatch(w, NO_TEAM);
+    }
+}
+
+void Sim::step() {
+    w.events.clear();
+    if (w.state == MatchState::Ended) return;
+    w.tick++;
+    float prevTime = w.time;
+    w.time += SIM_DT;
+    if (prevTime < FINAL_PHASE_TIME && w.time >= FINAL_PHASE_TIME) {
+        GameEvent fe; fe.type = EV_FINAL_PHASE;
+        w.feed.push_back(fe);
+    }
+    const Balance& b = *w.bal;
+    collectBlockers(w, gBlockers);
+
+    // bots geram entradas e acoes
+    for (int i = 0; i < MAX_HEROES; i++) {
+        Hero& h = w.heroes[i];
+        if (!h.active || !h.bot) continue;
+        InputCmd cmd;
+        std::vector<ActionCmd> acts;
+        botUpdate(w, i, brains, cmd, acts);
+        setInput(i, cmd);
+        for (auto& a : acts) action(i, a);
+    }
+    // acoes de menu (recrutar, construir, ordens, classe, renascimento)
+    for (int i = 0; i < MAX_HEROES; i++) {
+        Hero& h = w.heroes[i];
+        for (auto& a : pending_[i]) {
+            if (!h.active) continue;
+            switch (a.type) {
+                case ActionType::Recruit: recruit(w, i, a.arg); break;
+                case ActionType::Build: {
+                    int fail = BF_OK;
+                    bool ok = buildAt(w, i, a.arg, &fail);
+                    if (!ok) w.emit(EV_BUILD_START, h.body.pos.x, h.body.pos.y - 24, a.arg, h.team, uint16_t(i), uint8_t(fail));
+                    break;
+                }
+                case ActionType::Command: if (a.arg <= uint8_t(TroopOrder::Regroup)) commandTroops(w, i, TroopOrder(a.arg)); break;
+                case ActionType::ChangeClass: if (a.arg < CL_COUNT) h.pendingClass = a.arg; break;
+                case ActionType::SpawnPoint: h.spawnChoice = a.arg; break;
+                default: break;
+            }
+        }
+        pending_[i].clear();
+    }
+    // herois
+    for (int i = 0; i < MAX_HEROES; i++) {
+        Hero& h = w.heroes[i];
+        if (!h.active) continue;
+        const ClassDef& cd = b.classes[h.cls];
+        if (h.invuln > 0) h.invuln -= SIM_DT;
+        if (h.stun > 0) h.stun -= SIM_DT;
+        if (h.freeze > 0) h.freeze -= SIM_DT;
+        if (h.stunImmune > 0) h.stunImmune -= SIM_DT;
+        if (h.barrier > 0) h.barrier -= SIM_DT;
+        if (h.siegeBoost > 0) h.siegeBoost -= SIM_DT;
+        if (h.regenDelay > 0) h.regenDelay -= SIM_DT;
+        for (float& f : h.dmgFrom) if (f > 0) f -= SIM_DT;
+        if (h.state == HeroState::Dead) {
+            h.respawn -= SIM_DT;
+            if (h.respawn <= 0 && !w.teams[h.team].eliminated) doRespawn(w, h);
+        } else if (h.state == HeroState::Alive) {
+            updateHeroActions(w, h);
+            bool jumped = false;
+            heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, 1.f, &jumped);
+            if (jumped) w.emit(EV_JUMP, h.body.pos.x, h.body.pos.y, 0);
+            repairNearby(w, h, SIM_DT);
+            if (h.regenDelay <= 0) {
+                float regen = 0;
+                if (inOwnCastle(w, h.team, h.body.pos.x) && !gatesDown(w, h.team)) regen = b.castleRegen;
+                else
+                    for (int f = 0; f < w.numFlags; f++)  // territorio aliado cura devagar
+                        if (w.flags[f].owner == h.team && !w.flags[f].contested &&
+                            absf(w.flags[f].pos.x - h.body.pos.x) < b.captureRadiusX * 1.5f && absf(w.flags[f].pos.y - h.body.pos.y) < b.captureRadiusY)
+                            regen = b.castleRegen * 0.4f;
+                if (regen > 0) h.hp = std::min(h.maxHp, h.hp + regen * SIM_DT);
+            }
+            if (h.body.pos.y > w.map->pixelH() + 32) killHero(w, i, -1);
+        }
+        h.prevInput = h.input;
+    }
+    updateUnits(w);
+    updateStructures(w);
+    updateProjectiles(w);
+    updateFlags(w);
+    updateEconomy(w);
+    freeWaves(w);
+    checkVictory(w);
+}
