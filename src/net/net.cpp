@@ -263,9 +263,20 @@ bool DiscoveryClient::start(uint16_t discoveryPort) {
     rooms.clear();
     return sock_ >= 0;
 }
+bool DiscoveryClient::startTarget(const std::string& host, uint16_t port) {
+    stop();
+    if (host.empty()) return false;
+    port_ = port;
+    sock_ = openUdp(0, false);
+    if (sock_ < 0) return false;
+    targetHost_ = host;
+    rooms.clear();
+    return true;
+}
 void DiscoveryClient::stop() {
     if (sock_ >= 0) enet_socket_destroy(ENetSocket(sock_));
     sock_ = -1;
+    targetHost_.clear();
 }
 void DiscoveryClient::ping() {
     if (sock_ < 0) return;
@@ -275,6 +286,11 @@ void DiscoveryClient::ping() {
     ENetBuffer b; b.data = w.buf.data(); b.dataLength = w.buf.size();
     ENetAddress a;
     a.port = port_;
+    if (!targetHost_.empty()) {
+        if (enet_address_set_host(&a, targetHost_.c_str()) != 0) return;
+        enet_socket_send(ENetSocket(sock_), &a, &b, 1);
+        return;
+    }
     a.host = ENET_HOST_BROADCAST;
     enet_socket_send(ENetSocket(sock_), &a, &b, 1);
     enet_address_set_host_ip(&a, "127.0.0.1");
@@ -293,6 +309,7 @@ void DiscoveryClient::poll() {
         if (r.u32() != DISC_REPLY) continue;
         RoomInfo ri;
         ri.protocol = r.u16();
+        if (ri.protocol != PW_PROTOCOL) continue;
         uint32_t nonce = r.u32();
         ri.roomName = r.str(32); ri.hostName = r.str(32); ri.mapId = r.str(32);
         ri.players = r.u8(); ri.maxPlayers = r.u8(); ri.mode = r.u8(); ri.inMatch = r.u8(); ri.port = r.u16();

@@ -1,0 +1,76 @@
+{
+  "id": 1,
+  "key": "yohann",
+  "name": "Yohann",
+  "title": "O Portador do Gelo",
+  "palette": [
+    "#865539",
+    "#172C4B",
+    "#478BC2",
+    "#BCEBF6"
+  ],
+  "attributes": {
+    "role": "conjurador glacial",
+    "build": "esbelto",
+    "weapon": "cajado de cristal",
+    "sigil": "cristal de gelo",
+    "skin": "#865539",
+    "hair": "#100D16"
+  },
+  "skills": [
+    {
+      "name": "Cristal Vivo",
+      "description": "Canaliza o cajado e lança uma lâmina de gelo perfurante.",
+      "glyph": "crystal"
+    },
+    {
+      "name": "Frostbite",
+      "description": "Congela o alvo por instantes, quebrando sua cadência.",
+      "glyph": "frost"
+    },
+    {
+      "name": "Lanca Glacial",
+      "description": "Projeta uma lança luminosa capaz de atravessar fileiras.",
+      "glyph": "lance"
+    },
+    {
+      "name": "Nevasca",
+      "description": "Erige uma coluna de cristais que desacelera todos ao redor.",
+      "glyph": "blizzard"
+    },
+    {
+      "name": "Espelho de Gelo",
+      "description": "Cria uma imagem defensiva que desvia o próximo projétil.",
+      "glyph": "mirror"
+    }
+  ],
+  "icon_slot": 65,
+  "skill_slots": [
+    77,
+    78,
+    79,
+    80,
+    81
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

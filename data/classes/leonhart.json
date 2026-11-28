@@ -1,0 +1,82 @@
+{
+  "hp": 120,
+  "attack": 20,
+  "speed": 88,
+  "defense": 20,
+  "jump": 320,
+  "buildSpeed": 1.0,
+  "buildCost": 1.0,
+  "abilities": {
+    "basic": {
+      "id": "lion_slash",
+      "kind": "melee",
+      "cooldown": 0.12,
+      "startup": 0.08,
+      "active": 0.10,
+      "recovery": 0.16,
+      "damage": 1.0,
+      "hitW": 24,
+      "hitH": 20,
+      "hitX": 13,
+      "hitY": 10,
+      "knock": 100,
+      "knockUp": 35,
+      "stun": 0.18,
+      "combo": 3,
+      "moveMult": 0.35
+    },
+    "skill1": {
+      "id": "lion_pounce",
+      "kind": "dash",
+      "cooldown": 6.0,
+      "startup": 0.10,
+      "active": 0.28,
+      "recovery": 0.20,
+      "damage": 1.6,
+      "hitW": 20,
+      "hitH": 20,
+      "hitX": 9,
+      "hitY": 10,
+      "knock": 180,
+      "knockUp": 70,
+      "stun": 0.4,
+      "dashSpeed": 280
+    },
+    "skill2": {
+      "id": "lion_dance",
+      "kind": "spin",
+      "cooldown": 9.0,
+      "startup": 0.12,
+      "active": 0.60,
+      "recovery": 0.24,
+      "damage": 1.0,
+      "hitW": 24,
+      "hitH": 22,
+      "hitX": 12,
+      "hitY": 10,
+      "radius": 24,
+      "knock": 130,
+      "knockUp": 45,
+      "stun": 0.18,
+      "moveMult": 0.65
+    },
+    "special": {
+      "id": "golden_banner",
+      "kind": "siege_boost",
+      "cooldown": 18.0,
+      "startup": 0.30,
+      "active": 0.20,
+      "recovery": 0.30,
+      "radius": 60,
+      "duration": 8.0,
+      "value": 1.35
+    },
+    "defense": {
+      "id": "lion_roar",
+      "kind": "block",
+      "cooldown": 5.0,
+      "duration": 0.8,
+      "value": 1.5
+    }
+  }
+}

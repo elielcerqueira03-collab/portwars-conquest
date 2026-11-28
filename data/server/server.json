@@ -1,0 +1,9 @@
+﻿{
+  "masterPort": 47900,
+  "firstRoomPort": 47901,
+  "maxRooms": 32,
+  "motd": "PortWars: Conquest - servidor oficial",
+  "badWords": "data/server/badwords.txt",
+  "logFile": "server.log",
+  "fixedRooms": []
+}

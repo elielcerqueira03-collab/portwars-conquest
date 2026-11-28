@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum ClassId : uint8_t { CL_WARRIOR, CL_ARCHER, CL_MAGE, CL_ENGINEER, CL_COUNT };
+enum ClassId : uint8_t { CL_ELYEL, CL_YOHANN, CL_PEDRAGON, CL_LEONHART, CL_BRUNOR, CL_VITHUR, CL_DANYEL, CL_COUNT };
 enum UnitType : uint8_t { UT_SOLDIER, UT_ARCHER, UT_SPEAR, UT_KNIGHT, UT_HEALER, UT_SIEGE, UT_COUNT };
 enum StructType : uint8_t {
     ST_GATE, ST_CORE, ST_CTOWER, ST_TURRET,
@@ -117,5 +117,6 @@ struct Balance {
 
 bool loadBalance(const std::string& baseDir, Balance& out, std::string& err);
 const char* classKey(int cls);
+const char* heroKey(int cls);
 const char* unitKey(int ut);
 const char* structKey(int st);

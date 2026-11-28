@@ -10,7 +10,7 @@
 | **X** | Habilidade principal |
 | **Y** | Habilidade secundária |
 | **R1** | Especial |
-| **R2** | Defesa: escudo (Guerreiro), esquiva (Arqueiro e Engenheiro), barreira (Mago) |
+| **R2** | Defesa própria do herói: escudo, esquiva, barreira ou giro, conforme a tabela abaixo |
 | **L1** | Interagir: segure perto de estruturas aliadas para reparar ou acelerar obras |
 | **L2** | Menu radial: Recrutar, Construir e Ordens (L1/R1 trocam a página) |
 | **Start** | Pausa. Offline o jogo congela; em rede, os outros continuam jogando |
@@ -25,16 +25,21 @@ Nenhuma ação essencial depende do analógico direito.
 - Escolha o item com o direcional e confirme com A. O menu mostra o custo e avisa quando não é possível usar o item (falta de suprimentos, território inimigo, ponto ocupado).
 - **Construir:** fique perto de uma placa (ponto de construção). A cor da placa indica quem controla o território. Aparece uma prévia verde quando dá para construir e vermelha quando não dá.
 
-## Classes
+## Heróis
 
-| Classe | B | X | Y | R1 | R2 |
+Na tela de configuração, **esquerda/direita** troca o herói e mostra retrato, sprite, título, história e as cinco habilidades.
+
+| Herói | B | X | Y | R1 | R2 |
 |---|---|---|---|---|---|
-| Guerreiro | Espada (combo 3) | Golpe pesado | Investida | Golpe giratório | Escudo |
-| Arqueiro | Flecha | Flecha carregada | Disparo triplo | Chuva de flechas | Esquiva |
-| Mago | Raio mágico | Bola de fogo | Congelamento | Explosão de energia | Barreira mágica |
-| Engenheiro | Martelo (combo 2) | Reparo | Torre temporária | Melhoria de cerco | Esquiva |
+| Elyel | Golpe Sombrio | Onda Sombria | Investida Sombria | Eclipse Giratório | Guarda Sombria |
+| Yohann | Dardo de Gelo | Liquefação | Muralha de Gelo | Tempestade de Inverno | Passo da Neve |
+| Pedragon | Martelo de Ferro | Quebra-Terra | Baluardo de Ferro | Investida com Escudo | Bastião |
+| Leonhart | Golpe do Leão | Salto do Leão | Dança do Leão | Estandarte Dourado | Rugido do Leão |
+| Brunor | Fenda de Machado | Demolidor | Giro da Muralha | Ímpeto de Ariete | Fúria de Ferro |
+| Vithur | Adagas em Chamas | Veneno Esmeralda | Passo Sombrio | Véu Esmeralda | Dança das Lâminas |
+| Danyel | Besta de Cerco | Reparo de Campo | Torre Portátil | Engrenagem Acelerada | Guarda da Fortaleza |
 
-O Engenheiro constrói duas vezes mais rápido e paga 20% menos.
+Danyel constrói mais rápido e mais barato; Brunor é o especialista em demolição.
 
 ## Remapeamento
 

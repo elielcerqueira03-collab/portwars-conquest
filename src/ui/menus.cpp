@@ -5,10 +5,11 @@
 #include "../app.h"
 #include "../core/loc.h"
 #include "../core/log.h"
+#include "../net/online.h"
 
 static const int kTimes[] = {5, 10, 15, 20, 0};
 static const char* kDiffKeys[] = {"diff.easy", "diff.normal", "diff.hard"};
-static const char* kClassKeys[] = {"class.warrior", "class.archer", "class.mage", "class.engineer"};
+static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel"};
 static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
 
 static std::string timeLabel(int minutes) {
@@ -42,8 +43,7 @@ void App::hint(const std::string& s) {
     gfx.text(UI_W / 2, UI_H - 18, s, 1, rgba(210, 210, 230), Align::Center);
 }
 
-void App::drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values) {
-    int rowH = 34;
+void App::drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values, int rowH) {
     gfx.panel(x - 12, y - 14, w + 24, int(items.size()) * rowH + 22);
     for (size_t i = 0; i < items.size(); i++) {
         int ry = y + int(i) * rowH;
@@ -87,7 +87,7 @@ void App::drawBackdrop(float dt) {
             int dir = k == 0 ? 1 : -1;
             float px = VIEW_W / 2 - dir * (14 + std::sin(time_ * 1.3f) * 4);
             int f = (int(time_ * 4) % 3) + HF_ATK0;
-            gfx.sprite(gfx.heroes, f * 24, (k * 4 + k) * 24, 24, 24, int(px) - 12, groundY - 24, dir < 0);
+            gfx.sprite(gfx.heroes, f * 24, (k * CL_COUNT + k) * 24, 24, 24, int(px) - 12, groundY - 24, dir < 0);
         }
     }
     gfx.endWorld(0, 0);
@@ -139,19 +139,47 @@ void App::createLanRoom() {
     go(Screen::Lobby);
 }
 
-void App::joinRoom(const std::string& addr, uint16_t port) {
+bool App::joinRoom(const std::string& addr, uint16_t port) {
     leaveSession();
     auto c = std::make_unique<ClientSession>();
     std::string err;
     uint32_t token = (settings.lastHost == addr + ":" + std::to_string(port)) ? settings.lastToken : 0;
     if (!c->connect(&content, addr, port, playerName(), uint8_t(settings.cosmetic), token, err)) {
         toast(std::string(T("net.connect_failed")) + " (" + err + ")", 4);
-        return;
+        return false;
     }
     session = std::move(c);
     localReady_ = false;
     localClass_ = settings.prefClass;
     go(Screen::Connecting);
+    return true;
+}
+
+void App::createOnlineRoom() {
+    std::string host; uint16_t port = PW_MASTER_PORT;
+    if (!onlineTarget(host, port)) { toast(T("online.no_server"), 4); return; }
+    auto maps = mapsFor(setupMode_);
+    if (maps.empty()) { toast(T("lobby.err_mode_map"), 4); return; }
+    std::string mapId = maps[size_t(setupMap_) % maps.size()];
+    MasterClient mc;
+    RoomInfo out;
+    uint8_t reason = 0;
+    std::string msg, err;
+    bool ok = mc.createRoom(host, port, PW_PROTOCOL, onlineRoomName_, playerName(), uint8_t(setupMode_), mapId,
+                            uint8_t(kTimes[setupTime_]), uint8_t(setupDiff_), out, reason, msg, err);
+    if (!ok) {
+        const char* key = "online.err_create";
+        if (reason == ME_FULL) key = "online.err_full";
+        else if (reason == ME_VERSION) key = "online.err_version";
+        else if (reason == ME_NAME) key = "online.err_name";
+        else if (reason == ME_LIMIT) key = "online.err_limit";
+        else if (reason == ME_BAD) key = "online.err_bad";
+        std::string text = T(key);
+        if (!msg.empty()) text += " (" + msg + ")";
+        toast(text, 4);
+        return;
+    }
+    if (joinRoom(out.address, out.port)) onlineFlow_ = true;
 }
 
 void App::updateMenus(float dt) {
@@ -165,15 +193,16 @@ void App::updateMenus(float dt) {
             }
             break;
         case Screen::Main:
-            if (listNav(sel_, 7)) {
+            if (listNav(sel_, 8)) {
                 switch (sel_) {
                     case 0: go(Screen::Play); break;
                     case 1: go(Screen::Lan); break;
-                    case 2: go(Screen::Training); break;
-                    case 3: go(Screen::Stats); break;
-                    case 4: go(Screen::Settings); break;
-                    case 5: go(Screen::Credits); break;
-                    case 6: running_ = false; break;
+                    case 2: go(Screen::Online); break;
+                    case 3: go(Screen::Training); break;
+                    case 4: go(Screen::Stats); break;
+                    case 5: go(Screen::Settings); break;
+                    case 6: go(Screen::Credits); break;
+                    case 7: running_ = false; break;
                 }
             }
             if (input.pressed(P_B)) { go(Screen::Title); audio.play("menu_back"); }
@@ -189,21 +218,23 @@ void App::updateMenus(float dt) {
                     case 5: go(Screen::Main); break;
                 }
                 if (sel_ >= 1 && sel_ <= 4) {
-                    setupForLan_ = false; setupMap_ = 0; setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
+                    setupForLan_ = false; setupForOnline_ = false;
+                    setupMap_ = 0; setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
                     go(Screen::Setup);
                 }
             }
             if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
             break;
         case Screen::Setup: {
-            int rows = setupForLan_ ? 7 : 6;   // [modo] mapa tempo dificuldade classe iniciar voltar
-            int off = setupForLan_ ? 1 : 0;
+            bool setupRoom = setupForLan_ || setupForOnline_;
+            int rows = setupRoom ? 7 : 6;   // [modo] mapa tempo dificuldade classe iniciar voltar
+            int off = setupRoom ? 1 : 0;
             bool act = listNav(sel_, rows);
             int dx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
             if (dx) {
                 audio.play("menu_move", 0.6f);
                 int r = sel_ - off;
-                if (setupForLan_ && sel_ == 0) {
+                if (setupRoom && sel_ == 0) {
                     int mi = 0;
                     for (int k = 0; k < 4; k++) if (kLanModes[k] == setupMode_) mi = k;
                     setupMode_ = kLanModes[(mi + dx + 4) % 4];
@@ -211,7 +242,7 @@ void App::updateMenus(float dt) {
                 } else if (r == 0) { int n = std::max<int>(1, int(mapsFor(setupMode_).size())); setupMap_ = (setupMap_ + dx + n) % n; }
                 else if (r == 1) setupTime_ = (setupTime_ + dx + 5) % 5;
                 else if (r == 2) setupDiff_ = (setupDiff_ + dx + 3) % 3;
-                else if (r == 3) setupClass_ = (setupClass_ + dx + 4) % 4;
+                else if (r == 3) setupClass_ = (setupClass_ + dx + CL_COUNT) % CL_COUNT;
             }
             if (act) {
                 int r = sel_ - off;
@@ -220,17 +251,18 @@ void App::updateMenus(float dt) {
                     auto maps = mapsFor(setupMode_);
                     if (maps.empty()) { toast(T("lobby.err_mode_map")); break; }
                     std::string mp = maps[size_t(setupMap_) % maps.size()];
-                    if (setupForLan_) createLanRoom();
+                    if (setupForOnline_) createOnlineRoom();
+                    else if (setupForLan_) createLanRoom();
                     else startLocalMatch(setupMode_, mp, Difficulty(setupDiff_), kTimes[setupTime_], setupClass_, false);
-                } else if (r == 5) go(setupForLan_ ? Screen::Lan : Screen::Play);
+                } else if (r == 5) go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Play);
             }
-            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : Screen::Play); audio.play("menu_back"); }
+            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Play); audio.play("menu_back"); }
             break;
         }
         case Screen::Lan:
             if (listNav(sel_, 5)) {
                 switch (sel_) {
-                    case 0: setupForLan_ = true; setupMode_ = GameMode::CastleWar; setupMap_ = 0; setupClass_ = settings.prefClass; go(Screen::Setup); break;
+                    case 0: setupForLan_ = true; setupForOnline_ = false; setupMode_ = GameMode::CastleWar; setupMap_ = 0; setupClass_ = settings.prefClass; go(Screen::Setup); break;
                     case 1: go(Screen::Browse); break;
                     case 2: vk_.open(T("lan.ip_title"), settings.lastIp, 21, true); go(Screen::IpEntry); break;
                     case 3: vk_.open(T("menu.name"), settings.name, 15, false); go(Screen::NameEntry); break;
@@ -238,6 +270,64 @@ void App::updateMenus(float dt) {
                 }
             }
             if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
+            break;
+        case Screen::Online: {
+            std::string h; uint16_t p = PW_MASTER_PORT;
+            bool configured = onlineTarget(h, p);
+            discPing_ -= 1.0 / 60.0;
+            if (!configured) discPing_ = 0;
+            else if (discPing_ <= 0) {
+                MasterClient mc;
+                MasterStatus st;
+                std::string err;
+                onlineOffline_ = !mc.status(h, p, PW_PROTOCOL, st, err, 0.5);
+                disc_.ping();
+                discPing_ = 2.0;
+            }
+            disc_.poll();
+            int n = configured ? int(disc_.rooms.size()) : 0;
+            if (n > 0 && listNav(sel_, n)) {
+                const RoomInfo& r = disc_.rooms[size_t(sel_)];
+                if (r.inMatch) toast(T("net.rej_in_match"), 4);
+                else if (r.protocol != PW_PROTOCOL) toast(T("net.rej_version"), 4);
+                else if (joinRoom(r.address, r.port)) onlineFlow_ = true;
+            }
+            if (sel_ >= n) sel_ = 0;
+            if (input.pressed(P_Y) && configured) { disc_.rooms.clear(); disc_.ping(); }
+            if (input.pressed(P_X) && configured) {
+                setupForOnline_ = true; setupForLan_ = false;
+                setupMode_ = GameMode::CastleWar; setupMap_ = 0;
+                setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
+                vk_.open(T("online.room_title"), "", 24, false);
+                go(Screen::OnlineName);
+            }
+            if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
+            break;
+        }
+        case Screen::OnlineName:
+            vk_.update(input, audio);
+            if (vk_.cancelled) { go(Screen::Online); audio.play("menu_back"); }
+            else if (vk_.done) {
+                std::string nm = sanitizeName(vk_.text, loadBadWords(paths.base));
+                if (nm.empty()) { toast(T("online.err_name"), 4); vk_.done = false; vk_.text.clear(); }
+                else { onlineRoomName_ = nm; go(Screen::Setup); }
+            }
+            break;
+        case Screen::ServerEntry:
+            vk_.update(input, audio);
+            if (vk_.cancelled) { go(Screen::Settings); audio.play("menu_back"); }
+            else if (vk_.done) {
+                std::string s = vk_.text;
+                while (!s.empty() && s.back() == ' ') s.pop_back();
+                if (!s.empty()) {
+                    std::string h; uint16_t p;
+                    if (!parseHostPort(s, h, p)) { toast(T("online.server_invalid"), 4); vk_.done = false; break; }
+                    settings.onlineServer = s.substr(0, 128);
+                    toast(T("online.server_saved"), 2);
+                } else settings.onlineServer.clear();
+                saveAll();
+                go(Screen::Settings);
+            }
             break;
         case Screen::Browse: {
             discPing_ -= 1.0 / 60.0;
@@ -284,7 +374,12 @@ void App::updateMenus(float dt) {
                 go(Screen::Lobby);
                 session->setLobbyChoice(localTeam_, localClass_, false);
             }
-            if (input.pressed(P_B)) { leaveSession(); go(Screen::Lan); audio.play("menu_back"); }
+            if (input.pressed(P_B)) {
+                bool online = onlineFlow_;
+                leaveSession();
+                go(online ? Screen::Online : Screen::Lan);
+                audio.play("menu_back");
+            }
             break;
         case Screen::Lobby: {
             if (!session) { go(Screen::Main); break; }
@@ -292,7 +387,8 @@ void App::updateMenus(float dt) {
             HostSession* h = host();
             LobbyState& L = session->lobby;
             int me = session->localSlot;
-            if (h) {
+            bool owner = session->isOwner();
+            if (owner) {
                 int rows = 9;  // 0 modo 1 mapa 2 tempo 3 dificuldade 4-7 vagas 8 iniciar
                 if (input.repeat(P_UP)) { lobbySel_ = (lobbySel_ + rows - 1) % rows; audio.play("menu_move", 0.6f); }
                 if (input.repeat(P_DOWN)) { lobbySel_ = (lobbySel_ + 1) % rows; audio.play("menu_move", 0.6f); }
@@ -309,26 +405,35 @@ void App::updateMenus(float dt) {
                         for (int k = 0; k < 4; k++) if (kLanModes[k] == L.mode) m = k;
                         GameMode nm = kLanModes[(m + dx + 4) % 4];
                         auto nmaps = mapsFor(nm);
-                        h->configure(nm, nmaps.empty() ? L.mapId : nmaps[0], L.timeLimit, L.difficulty);
-                    } else if (lobbySel_ == 1 && !maps.empty()) h->configure(L.mode, maps[size_t((mi + dx + int(maps.size())) % int(maps.size()))], L.timeLimit, L.difficulty);
-                    else if (lobbySel_ == 2) h->configure(L.mode, L.mapId, kTimes[(ti + dx + 5) % 5], L.difficulty);
-                    else if (lobbySel_ == 3) h->configure(L.mode, L.mapId, L.timeLimit, Difficulty((int(L.difficulty) + dx + 3) % 3));
-                    else if (lobbySel_ >= 4 && lobbySel_ <= 7) {
+                        session->configureRoom(nm, nmaps.empty() ? L.mapId : nmaps[0], L.timeLimit, L.difficulty);
+                    } else if (lobbySel_ == 1 && !maps.empty()) session->configureRoom(L.mode, maps[size_t((mi + dx + int(maps.size())) % int(maps.size()))], L.timeLimit, L.difficulty);
+                    else if (lobbySel_ == 2) session->configureRoom(L.mode, L.mapId, kTimes[(ti + dx + 5) % 5], L.difficulty);
+                    else if (lobbySel_ == 3) session->configureRoom(L.mode, L.mapId, L.timeLimit, Difficulty((int(L.difficulty) + dx + 3) % 3));
+                    else if (lobbySel_ >= 4 && lobbySel_ <= 7 && h) {
                         int s = lobbySel_ - 4;
                         h->setSlotTeam(s, L.slots[s].team + dx);
                     }
                 }
                 if (lobbySel_ >= 4 && lobbySel_ <= 7) {
                     int s = lobbySel_ - 4;
-                    if (input.pressed(P_X)) h->setSlotClass(s, L.slots[s].cls + 1);
+                    if (input.pressed(P_X)) {
+                        if (h) h->setSlotClass(s, (L.slots[s].cls + 1) % CL_COUNT);
+                        else if (s == me) session->setLobbyChoice(L.slots[me].team, (L.slots[me].cls + 1) % CL_COUNT, L.slots[me].ready);
+                    }
                     if (input.pressed(P_Y) && s != me && L.slots[s].kind != SlotKind::Human && L.slots[s].kind != SlotKind::Closed)
-                        h->setSlotKind(s, L.slots[s].kind == SlotKind::Bot ? SlotKind::Empty : SlotKind::Bot);
+                        session->setSlotKindRequest(s, L.slots[s].kind == SlotKind::Bot ? SlotKind::Empty : SlotKind::Bot);
                 }
                 if ((input.pressed(P_A) && lobbySel_ == 8) || input.pressed(P_START)) {
-                    std::string err, why;
-                    if (!h->canStart(why)) { toast(T(why.c_str())); audio.play("error"); }
-                    else if (!h->startMatch(uint32_t(SDL_GetTicks() * 2246822519u + 7u), err)) toast(T(err.c_str()));
-                    else { h->matchStarted = false; enterGame(); }
+                    if (h) {
+                        std::string err, why;
+                        if (!h->canStart(why)) { toast(T(why.c_str())); audio.play("error"); }
+                        else if (!h->startMatch(uint32_t(SDL_GetTicks() * 2246822519u + 7u), err)) toast(T(err.c_str()));
+                        else { h->matchStarted = false; enterGame(); }
+                    } else session->requestStart();
+                } else if (input.pressed(P_A) && !h) {
+                    localReady_ = !localReady_;
+                    session->setLobbyChoice(L.slots[me].team, L.slots[me].cls, localReady_);
+                    audio.play("menu_select");
                 }
             } else {
                 int dx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
@@ -337,12 +442,17 @@ void App::updateMenus(float dt) {
                 if (input.pressed(P_X)) { localClass_ = (L.slots[me].cls + 1) % CL_COUNT; session->setLobbyChoice(L.slots[me].team, localClass_, localReady_); audio.play("menu_move", 0.6f); }
                 if (input.pressed(P_A)) { localReady_ = !localReady_; session->setLobbyChoice(L.slots[me].team, L.slots[me].cls, localReady_); audio.play("menu_select"); }
             }
-            if (input.pressed(P_B)) { leaveSession(); go(Screen::Lan); audio.play("menu_back"); }
+            if (input.pressed(P_B)) {
+                bool online = onlineFlow_;
+                leaveSession();
+                go(online ? Screen::Online : Screen::Lan);
+                audio.play("menu_back");
+            }
             break;
         }
         case Screen::Training:
             if (listNav(sel_, 3)) {
-                if (sel_ == 0) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, CL_WARRIOR, true);
+                if (sel_ == 0) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, CL_ELYEL, true);
                 else if (sel_ == 1) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 10, settings.prefClass, false);
                 else go(Screen::Main);
             }
@@ -359,7 +469,7 @@ void App::updateMenus(float dt) {
             if (input.pressed(P_B) || input.pressed(P_A)) { saveAll(); go(Screen::Main); audio.play("menu_back"); }
             break;
         case Screen::Settings: {
-            int rows = 11;
+            int rows = 12;
             bool act = listNav(sel_, rows);
             int dx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
             if (dx) {
@@ -377,8 +487,12 @@ void App::updateMenus(float dt) {
                 }
                 applySettings();
             }
-            if (act && sel_ == 9) { remapIndex_ = -1; go(Screen::Controls); }
-            if ((act && sel_ == 10) || input.pressed(P_B)) { saveAll(); go(Screen::Main); audio.play("menu_back"); }
+            if (act && sel_ == 9) {
+                vk_.open(T("set.server_title"), settings.onlineServer, 128, true, true);
+                go(Screen::ServerEntry);
+            }
+            if (act && sel_ == 10) { remapIndex_ = -1; go(Screen::Controls); }
+            if ((act && sel_ == 11) || input.pressed(P_B)) { saveAll(); go(Screen::Main); audio.play("menu_back"); }
             break;
         }
         case Screen::Controls: {
@@ -421,9 +535,10 @@ void App::drawMenus() {
         }
         case Screen::Main: {
             gfx.text(UI_W / 2, 36, "PortWars: Conquest", 4, rgba(250, 210, 90), Align::Center);
-            std::vector<std::string> it = {T("menu.play"), T("menu.lan"), T("menu.training"), T("menu.stats"), T("menu.settings"), T("menu.credits"), T("menu.quit")};
-            drawList(it, sel_, UI_W / 2 - 150, 120, 300);
-            gfx.text(UI_W / 2, 380, std::string(T("menu.player")) + ": " + playerName(), 1, rgba(220, 220, 240), Align::Center);
+            std::vector<std::string> it = {T("menu.play"), T("menu.lan"), T("menu.online"), T("menu.training"), T("menu.stats"),
+                                           T("menu.settings"), T("menu.credits"), T("menu.quit")};
+            drawList(it, sel_, UI_W / 2 - 150, 112, 300);
+            gfx.text(UI_W / 2, 412, std::string(T("menu.player")) + ": " + playerName(), 1, rgba(220, 220, 240), Align::Center);
             hint(TK("hint.menu"));
             break;
         }
@@ -437,17 +552,35 @@ void App::drawMenus() {
             break;
         }
         case Screen::Setup: {
-            gfx.text(UI_W / 2, 40, T(setupForLan_ ? "lan.create" : modeKey(setupMode_)), 3, rgba(250, 210, 90), Align::Center);
+            gfx.text(UI_W / 2, 40, T(setupForOnline_ ? "online.create" : setupForLan_ ? "lan.create" : modeKey(setupMode_)),
+                     3, rgba(250, 210, 90), Align::Center);
             auto maps = mapsFor(setupMode_);
             std::string mapName = maps.empty() ? "-" : T(content.find(maps[size_t(setupMap_) % maps.size()])->nameKey.c_str());
             std::vector<std::string> it, val;
-            if (setupForLan_) { it.push_back(T("setup.mode")); val.push_back(T(modeKey(setupMode_))); }
-            it.insert(it.end(), {T("setup.map"), T("setup.time"), T("setup.diff"), T("setup.class"), T(setupForLan_ ? "lan.create" : "setup.start"), T("menu.back")});
+            if (setupForLan_ || setupForOnline_) { it.push_back(T("setup.mode")); val.push_back(T(modeKey(setupMode_))); }
+            it.insert(it.end(), {T("setup.map"), T("setup.time"), T("setup.diff"), T("setup.class"),
+                                 T(setupForOnline_ ? "online.create" : setupForLan_ ? "lan.create" : "setup.start"), T("menu.back")});
             val.insert(val.end(), {mapName, timeLabel(kTimes[setupTime_]), T(kDiffKeys[setupDiff_]), T(kClassKeys[setupClass_]), "", ""});
-            drawList(it, sel_, UI_W / 2 - 230, 100, 460, &val);
-            int cy = 100 + int(it.size()) * 34 + 20;
-            gfx.icon(IC_CLASS0 + setupClass_, UI_W / 2 - 200, cy, 3);
-            gfx.text(UI_W / 2 - 140, cy + 6, T((std::string("classdesc.") + std::to_string(setupClass_)).c_str()), 1, rgba(230, 230, 240));
+            drawList(it, sel_, 40, 90, 290, &val);
+            gfx.panel(335, 86, 290, 270, rgba(18, 16, 34, 225), rgba(220, 200, 150));
+            Color accent = heroColor(setupClass_, 1);
+            if (gfx.portraits[setupClass_]) gfx.sprite(gfx.portraits[setupClass_], 0, 0, 96, 96, 350, 100, false, 255, Color{}, 0, 96, 96);
+            else gfx.icon(IC_HERO0 + setupClass_, 350, 100, 6);
+            int frame = HF_IDLE0 + (int(time_ * 3) % 2);
+            gfx.sprite(gfx.heroes, frame * 24, setupClass_ * 24, 24, 24, 456, 108, false, 255, accent, 0, 72, 72);
+            gfx.text(350, 204, T((std::string("hero.title.") + std::to_string(setupClass_)).c_str()), 2, accent);
+            gfx.text(350, 226, T(heroKey(setupClass_)), 1, rgba(230, 230, 240));
+            gfx.text(350, 244, T((std::string("hero.story.") + std::to_string(setupClass_)).c_str()), 1, rgba(210, 210, 230));
+            static const char* powerButtons[AB_COUNT] = {"B", "X", "Y", "R1", "R2"};
+            for (int a = 0; a < AB_COUNT; a++) {
+                int x = 350 + a * 52;
+                gfx.icon(IC_AB0 + setupClass_ * 5 + a, x, 268, 2);
+                gfx.text(x + 16, 302, powerButtons[a], 1, rgba(230, 230, 240), Align::Center);
+                gfx.text(x + 16, 318, T((std::string("hero.skill.") + std::to_string(setupClass_) + "." + std::to_string(a)).c_str()), 1, rgba(250, 220, 150), Align::Center);
+            }
+            for (int c = 0; c < CL_COUNT; c++)
+                gfx.icon(IC_HERO0 + c, 350 + c * 36, 332, 1, c == setupClass_ ? 255 : 80,
+                         c == setupClass_ ? heroColor(c, 1) : rgba(120, 120, 130));
             hint(TK("hint.setup"));
             break;
         }
@@ -463,6 +596,50 @@ void App::drawMenus() {
             hint(TK("hint.menu"));
             break;
         }
+        case Screen::Online: {
+            gfx.text(UI_W / 2, 28, T("menu.online"), 3, rgba(250, 210, 90), Align::Center);
+            std::string h; uint16_t p = PW_MASTER_PORT;
+            bool configured = onlineTarget(h, p);
+            std::string server = configured ? settings.onlineServer : T("online.not_set");
+            gfx.text(UI_W / 2, 56, std::string(T("online.server")) + ": " + server.substr(0, 70), 1, rgba(220, 220, 240), Align::Center);
+            gfx.panel(20, 74, UI_W - 40, 322);
+            gfx.text(32, 86, T("online.col_name"), 1, rgba(250, 210, 120));
+            gfx.text(182, 86, T("online.col_owner"), 1, rgba(250, 210, 120));
+            gfx.text(300, 86, T("online.col_mode"), 1, rgba(250, 210, 120));
+            gfx.text(390, 86, T("online.col_map"), 1, rgba(250, 210, 120));
+            gfx.text(462, 86, T("online.col_players"), 1, rgba(250, 210, 120));
+            gfx.text(526, 86, T("online.col_match"), 1, rgba(250, 210, 120));
+            gfx.text(618, 86, T("online.col_ping"), 1, rgba(250, 210, 120), Align::Right);
+            auto fit = [](const std::string& s, size_t n) { return s.size() > n ? s.substr(0, n - 1) + "." : s; };
+            if (!configured) gfx.text(UI_W / 2, 220, T("online.no_server"), 2, rgba(255, 190, 130), Align::Center);
+            else if (onlineOffline_) gfx.text(UI_W / 2, 220, T("online.offline"), 2, rgba(255, 140, 140), Align::Center);
+            else if (disc_.rooms.empty()) gfx.text(UI_W / 2, 220, T("online.empty"), 2, Color{}, Align::Center);
+            for (size_t i = 0; configured && !onlineOffline_ && i < disc_.rooms.size() && i < 8; i++) {
+                const RoomInfo& r = disc_.rooms[i];
+                int y = 110 + int(i) * 32;
+                bool s = int(i) == sel_;
+                if (s) gfx.fill(28, y - 6, UI_W - 56, 30, rgba(250, 200, 90, 220));
+                Color c = s ? rgba(30, 20, 30) : Color{};
+                const Map* mp = content.find(r.mapId);
+                gfx.text(32, y, fit(r.roomName, 24), 1, c, Align::Left, !s);
+                gfx.text(182, y, fit(r.hostName, 19), 1, c, Align::Left, !s);
+                gfx.text(300, y, fit(T(modeKey(GameMode(r.mode))), 14), 1, c, Align::Left, !s);
+                gfx.text(390, y, fit(mp ? T(mp->nameKey.c_str()) : r.mapId, 11), 1, c, Align::Left, !s);
+                gfx.text(462, y, std::to_string(r.players) + "/" + std::to_string(r.maxPlayers), 1, c, Align::Left, !s);
+                gfx.text(526, y, T(r.inMatch ? "online.yes" : "online.no"), 1, c, Align::Left, !s);
+                gfx.text(618, y, std::to_string(r.pingMs) + " ms", 1, c, Align::Right, !s);
+            }
+            hint(TK("hint.online"));
+            break;
+        }
+        case Screen::OnlineName:
+            vk_.draw(gfx);
+            hint(TK("hint.online_name"));
+            break;
+        case Screen::ServerEntry:
+            vk_.draw(gfx);
+            hint(TK("hint.server"));
+            break;
         case Screen::Browse: {
             gfx.text(UI_W / 2, 40, T("lan.browse"), 3, rgba(250, 210, 90), Align::Center);
             gfx.panel(40, 90, UI_W - 80, 300);
@@ -502,10 +679,13 @@ void App::drawMenus() {
             if (!session) break;
             const LobbyState& L = session->lobby;
             HostSession* h = host();
+            bool owner = session->isOwner();
             gfx.text(UI_W / 2, 18, L.roomName, 2, rgba(250, 210, 90), Align::Center);
             std::string ips;
             for (auto& ip : localIps_) ips += (ips.empty() ? "" : "  ") + ip;
             if (h) gfx.text(UI_W / 2, 40, std::string(T("lan.my_ip")) + ": " + (ips.empty() ? T("lan.no_network") : ips) + "  " + T("lan.port") + " " + std::to_string(h->port()), 1, rgba(220, 220, 240), Align::Center);
+            else if (L.owner < MAX_HEROES) gfx.text(UI_W / 2, 40, std::string(T("lobby.owner")) + ": " +
+                     (int(L.owner) == session->localSlot ? T("lobby.you") : L.slots[L.owner].name), 1, rgba(220, 220, 240), Align::Center);
             const Map* mp = content.find(L.mapId);
             std::vector<std::pair<std::string, std::string>> rows = {
                 {T("setup.mode"), T(modeKey(L.mode))}, {T("setup.map"), mp ? T(mp->nameKey.c_str()) : L.mapId},
@@ -513,25 +693,25 @@ void App::drawMenus() {
             gfx.panel(30, 58, UI_W - 60, 96);
             for (int i = 0; i < 4; i++) {
                 int x = 44 + (i % 2) * 290, y = 70 + (i / 2) * 40;
-                bool s = h && lobbySel_ == i;
+                bool s = owner && lobbySel_ == i;
                 if (s) gfx.fill(x - 6, y - 6, 280, 34, rgba(250, 200, 90, 220));
                 Color c = s ? rgba(30, 20, 30) : Color{};
                 gfx.text(x, y, rows[size_t(i)].first, 1, c, Align::Left, !s);
-                gfx.text(x, y + 12, (h ? "< " : "") + rows[size_t(i)].second + (h ? " >" : ""), 2, c, Align::Left, !s);
+                gfx.text(x, y + 12, (owner ? "< " : "") + rows[size_t(i)].second + (owner ? " >" : ""), 2, c, Align::Left, !s);
             }
             gfx.panel(30, 164, UI_W - 60, 200);
             for (int i = 0; i < MAX_HEROES; i++) {
                 const LobbySlot& sl = L.slots[i];
                 int y = 176 + i * 46;
-                bool s = h ? lobbySel_ == 4 + i : i == session->localSlot;
-                if (s) gfx.fill(40, y - 6, UI_W - 80, 42, rgba(250, 200, 90, h ? 220 : 90));
-                Color c = (s && h) ? rgba(30, 20, 30) : Color{};
+                bool s = owner ? lobbySel_ == 4 + i : i == session->localSlot;
+                if (s) gfx.fill(40, y - 6, UI_W - 80, 42, rgba(250, 200, 90, owner ? 220 : 90));
+                Color c = (s && owner) ? rgba(30, 20, 30) : Color{};
                 if (sl.kind == SlotKind::Closed) { gfx.text(56, y + 6, T("lobby.closed"), 2, rgba(140, 140, 150)); continue; }
                 if (sl.kind == SlotKind::Empty) { gfx.text(56, y + 6, T("lobby.empty"), 2, rgba(180, 180, 190)); continue; }
                 gfx.fill(46, y - 2, 6, 34, teamColor(sl.team));
-                gfx.icon(IC_CLASS0 + sl.cls, 58, y - 2, 2);
-                gfx.text(96, y, sl.name + (i == session->localSlot ? std::string(" (") + T("lobby.you") + ")" : ""), 2, c, Align::Left, !(s && h));
-                gfx.text(96, y + 18, std::string(T(kClassKeys[sl.cls])) + " - " + teamName(sl.team), 1, c, Align::Left, !(s && h));
+                gfx.icon(IC_HERO0 + sl.cls, 58, y - 2, 2, 255, heroColor(sl.cls, 1));
+                gfx.text(96, y, sl.name + (i == session->localSlot ? std::string(" (") + T("lobby.you") + ")" : ""), 2, c, Align::Left, !(s && owner));
+                gfx.text(96, y + 18, std::string(T(kClassKeys[sl.cls])) + " - " + teamName(sl.team), 1, c, Align::Left, !(s && owner));
                 if (sl.kind == SlotKind::Bot) gfx.icon(IC_BOT, UI_W - 150, y, 2);
                 else {
                     gfx.text(UI_W - 60, y + 4, sl.ready ? T("lobby.ready") : T("lobby.not_ready"), 1, sl.ready ? rgba(140, 255, 140) : rgba(255, 170, 120), Align::Right);
@@ -539,7 +719,7 @@ void App::drawMenus() {
                     if (!sl.connected) gfx.text(UI_W - 160, y + 18, T("lobby.dropped"), 1, rgba(255, 140, 140), Align::Right);
                 }
             }
-            if (h) {
+            if (owner) {
                 bool s = lobbySel_ == 8;
                 gfx.fill(UI_W / 2 - 120, 374, 240, 32, s ? rgba(250, 200, 90) : rgba(60, 54, 90));
                 gfx.text(UI_W / 2, 382, T("lobby.start"), 2, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
@@ -592,12 +772,12 @@ void App::drawMenus() {
             auto onoff = [](bool b) { return std::string(T(b ? "set.on" : "set.off")); };
             static const char* cosKeys[4] = {"cos.none", "cos.crown", "cos.cape", "cos.plume"};
             std::vector<std::string> it = {T("set.lang"), T("set.music"), T("set.sfx"), T("set.quality"), T("set.particles"), T("set.parallax"),
-                                           T("set.fps"), T("set.shake"), T("set.cosmetic"), T("set.controls"), T("menu.back")};
+                                           T("set.fps"), T("set.shake"), T("set.cosmetic"), T("set.online_server"), T("set.controls"), T("menu.back")};
             std::vector<std::string> val = {settings.lang == "pt_BR" ? "PortuguÃªs" : "English", std::to_string(settings.musicVol) + "%",
                                             std::to_string(settings.sfxVol) + "%", T(settings.lowQuality ? "set.low" : "set.normal"),
                                             onoff(settings.particles), onoff(settings.parallax), std::to_string(settings.fps), onoff(settings.shake),
-                                            T(cosKeys[settings.cosmetic]), "", ""};
-            drawList(it, sel_, UI_W / 2 - 240, 76, 480, &val);
+                                            T(cosKeys[settings.cosmetic]), settings.onlineServer.empty() ? T("online.not_set") : settings.onlineServer.substr(0, 26), "", ""};
+            drawList(it, sel_, UI_W / 2 - 240, 76, 480, &val, 28);
             hint(TK("hint.setup"));
             break;
         }
@@ -620,9 +800,11 @@ void App::drawMenus() {
         case Screen::Credits: {
             gfx.text(UI_W / 2, 30, T("menu.credits"), 3, rgba(250, 210, 90), Align::Center);
             gfx.panel(40, 80, UI_W - 80, 330);
-            const char* lines[] = {"cred.1", "cred.2", "cred.3", "cred.4", "cred.5", "cred.6", "cred.7", "cred.8", "cred.9"};
-            int y = 100;
-            for (auto* l : lines) { gfx.text(UI_W / 2, y, T(l), 1, Color{}, Align::Center); y += 34; }
+            const char* lines[] = {"cred.1", "cred.2", "cred.3", "cred.4", "cred.5", "cred.6", "cred.7",
+                                   "cred.lord.0", "cred.lord.1", "cred.lord.2", "cred.lord.3", "cred.lord.4", "cred.lord.5", "cred.lord.6",
+                                   "cred.8", "cred.9"};
+            int y = 94;
+            for (auto* l : lines) { gfx.text(UI_W / 2, y, T(l), 1, Color{}, Align::Center); y += 20; }
             hint(TK("hint.back"));
             break;
         }

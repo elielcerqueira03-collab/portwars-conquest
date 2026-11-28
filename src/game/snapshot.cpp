@@ -179,6 +179,7 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         std::string nm = r.str(15);
         std::strncpy(h.name, nm.c_str(), 15);
         if (h.team >= MAX_TEAMS || h.cls >= CL_COUNT || h.state > 2 || h.act >= AB_COUNT) return false;
+        if (h.pendingClass != 255 && h.pendingClass >= CL_COUNT) return false;
     }
     size_t nu = r.u8();
     if (nu > MAX_UNITS) return false;

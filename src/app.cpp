@@ -8,6 +8,7 @@
 #include "core/loc.h"
 #include "core/log.h"
 #include "net/net.h"
+#include "net/online.h"
 
 bool App::init(int argc, char** argv) {
     std::string dataArg, saveArg;
@@ -21,6 +22,14 @@ bool App::init(int argc, char** argv) {
         else if (a == "--windowed") wantFull = false;
         else if (a == "--screenshot") screenshotPath_ = val();
         else if (a == "--demo") autoMode_ = val();
+        else if (a == "--map") demoMap_ = val();
+        else if (a == "--screen") initialScreen_ = val();
+        else if (a == "--hero") {
+            std::string v = val();
+            int c = std::atoi(v.c_str());
+            if (c >= 0 && c < CL_COUNT) forcedHero_ = c;
+            else logWarn("heroi invalido em --hero: %s", v.c_str());
+        }
         else if (a == "--fps") showFps_ = true;
     }
     paths = resolvePaths(dataArg, saveArg);
@@ -41,7 +50,7 @@ bool App::init(int argc, char** argv) {
     std::string db = joinPath(paths.base, "gamecontrollerdb.txt");
     if (fileExists(db)) SDL_GameControllerAddMappingsFromFile(db.c_str());
     fullscreen_ = wantFull;
-    if (!gfx.init(paths.base, fullscreen_, true, err)) { logError("video: %s", err.c_str()); return false; }
+    if (!gfx.init(paths.base, fullscreen_, true, err, !screenshotPath_.empty())) { logError("video: %s", err.c_str()); return false; }
     SDL_ShowCursor(fullscreen_ ? SDL_DISABLE : SDL_ENABLE);
     audio.init(paths.base);
     input.init(&settings);
@@ -49,10 +58,33 @@ bool App::init(int argc, char** argv) {
     netInit();
     localIps_ = localAddresses();
     if (!fatal_.empty()) return true;
+    if (!initialScreen_.empty()) {
+        if (initialScreen_ == "title") go(Screen::Title);
+        else if (initialScreen_ == "main") go(Screen::Main);
+        else if (initialScreen_ == "play") go(Screen::Play);
+        else if (initialScreen_ == "setup") {
+            go(Screen::Setup);
+            if (forcedHero_ >= 0) setupClass_ = forcedHero_;
+            sel_ = 3;
+        } else if (initialScreen_ == "lan") go(Screen::Lan);
+        else if (initialScreen_ == "online") go(Screen::Online);
+        else if (initialScreen_ == "training") go(Screen::Training);
+        else if (initialScreen_ == "stats") go(Screen::Stats);
+        else if (initialScreen_ == "settings") go(Screen::Settings);
+        else if (initialScreen_ == "controls") go(Screen::Controls);
+        else if (initialScreen_ == "credits") go(Screen::Credits);
+        else logWarn("tela invalida em --screen: %s", initialScreen_.c_str());
+    }
     if (!autoMode_.empty()) {
         // modo demonstracao (capturas de tela e teste visual): partida local so com bots
         GameMode m = autoMode_ == "ffa" ? GameMode::FourKingdoms : GameMode::CastleWar;
-        startLocalMatch(m, m == GameMode::FourKingdoms ? "ruinas" : "vale", Difficulty::Normal, 15, 0, false);
+        std::string map = m == GameMode::FourKingdoms ? "ruinas" : "vale";
+        if (!demoMap_.empty()) {
+            if (content.find(demoMap_)) map = demoMap_;
+            else logWarn("mapa invalido em --map: %s", demoMap_.c_str());
+        }
+        int cls = forcedHero_ >= 0 ? forcedHero_ : CL_ELYEL;
+        startLocalMatch(m, map, Difficulty::Normal, 15, cls, false);
         if (host()) host()->sim.setBot(0, true);
     }
     return true;
@@ -97,10 +129,24 @@ void App::go(Screen s) {
     screen_ = s;
     screenTime_ = 0;
     sel_ = 0;
-    if (s == Screen::Browse) { disc_.start(uint16_t(settings.discoveryPort)); discPing_ = 0; }
+    if (s == Screen::Browse) { disc_.rooms.clear(); disc_.start(uint16_t(settings.discoveryPort)); discPing_ = 0; }
+    else if (s == Screen::Online) {
+        disc_.rooms.clear();
+        std::string h; uint16_t p = PW_MASTER_PORT;
+        if (onlineTarget(h, p)) { disc_.startTarget(h, p); discPing_ = 0; onlineOffline_ = false; }
+        else { disc_.stop(); onlineOffline_ = false; toast(T("online.no_server"), 4); }
+    }
     else disc_.stop();
     if (s == Screen::Game) audio.music("battle");
     else if (s != Screen::Results) audio.music("title");
+}
+
+bool App::onlineTarget(std::string& host, uint16_t& port) const {
+    if (settings.onlineServer.empty()) return false;
+    size_t sep = settings.onlineServer.rfind(':');
+    if (!parseHostPort(settings.onlineServer, host, port)) return false;
+    if (sep == std::string::npos) port = PW_MASTER_PORT;
+    return true;
 }
 
 void App::leaveSession() {
@@ -109,6 +155,7 @@ void App::leaveSession() {
         session.reset();
     }
     radialOpen_ = paused_ = false;
+    onlineFlow_ = false;
     wr.ghost.on = false;
 }
 

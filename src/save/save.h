@@ -15,6 +15,7 @@ struct Settings {
     bool lowQuality = false, particles = true, parallax = true, shake = true;
     int fps = 60;
     std::string lastIp = "192.168.0.2";
+    std::string onlineServer;
     int gamePort = 47820, discoveryPort = 47821;
     int buttons[GA_COUNT];          // botao do SDL_GameController para cada acao
     int prefMode = 0, prefMap = 0, prefTime = 15, prefDiff = 1, prefClass = 0;

@@ -7,7 +7,7 @@
 #include "../core/loc.h"
 #include "../core/log.h"
 
-static const char* kClassKeys[] = {"class.warrior", "class.archer", "class.mage", "class.engineer"};
+static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel"};
 static const char* kUnitKeys[] = {"unit.soldier", "unit.archer", "unit.spearman", "unit.knight", "unit.healer", "unit.siege"};
 static const char* kStructKeys[] = {"st.gate", "st.core", "st.tower", "st.turret", "st.barricade", "st.archer_tower", "st.magic_tower",
                                     "st.catapult", "st.ballista", "st.heal_post", "st.barracks", "st.reinforced_gate"};
@@ -391,7 +391,7 @@ void App::drawHud() {
     const Map& m = *session->map;
     // canto superior esquerdo: classe, nivel, vida, experiencia
     gfx.panel(6, 6, 200, 56, rgba(20, 18, 34, 200));
-    gfx.icon(IC_CLASS0 + h.cls, 10, 10, 3);
+    gfx.icon(IC_HERO0 + h.cls, 10, 10, 3);
     gfx.text(62, 12, h.name, 1, teamColor(h.team, 1));
     gfx.icon(IC_STAR, 160, 8, 1);
     gfx.text(196, 12, std::to_string(h.level), 1, rgba(255, 230, 120), Align::Right);
@@ -577,16 +577,20 @@ void App::drawRadial() {
 void App::drawRespawn() {
     const Snapshot& v = session->view();
     const SnapHero& h = v.heroes[session->localSlot];
-    gfx.panel(UI_W / 2 - 200, 110, 400, 210, rgba(20, 18, 34, 225));
-    gfx.text(UI_W / 2, 124, T("respawn.title"), 2, rgba(255, 150, 130), Align::Center);
-    gfx.text(UI_W / 2, 150, std::string(T("respawn.in")) + " " + std::to_string((h.respawn10 + 9) / 10) + " s", 3, Color{}, Align::Center);
+    gfx.panel(UI_W / 2 - 280, 96, 560, 260, rgba(20, 18, 34, 225));
+    gfx.text(UI_W / 2, 110, T("respawn.title"), 2, rgba(255, 150, 130), Align::Center);
+    gfx.text(UI_W / 2, 136, std::string(T("respawn.in")) + " " + std::to_string((h.respawn10 + 9) / 10) + " s", 3, Color{}, Align::Center);
     int pending = h.pendingClass < CL_COUNT ? h.pendingClass : h.cls;
     for (int c = 0; c < CL_COUNT; c++) {
-        int x = UI_W / 2 - 170 + c * 88, y = 192;
+        int row = c / 4, col = c % 4;
+        int rowCount = row == 0 ? 4 : CL_COUNT - 4;
+        int x = UI_W / 2 - rowCount * 44 + col * 88, y = 164 + row * 64;
         bool s = c == pending;
-        gfx.fill(x, y, 80, 70, s ? rgba(250, 200, 90, 230) : rgba(40, 36, 64, 220));
-        gfx.icon(IC_CLASS0 + c, x + 24, y + 4, 2);
-        gfx.text(x + 40, y + 44, T(kClassKeys[c]), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
+        gfx.fill(x, y, 80, 58, s ? rgba(250, 200, 90, 230) : rgba(40, 36, 64, 220));
+        gfx.icon(IC_HERO0 + c, x + 32, y + 2, 2, 255, heroColor(c, 1));
+        gfx.text(x + 40, y + 24, T((std::string("hero.title.") + std::to_string(c)).c_str()), 1,
+                 s ? rgba(60, 30, 20) : rgba(250, 220, 150), Align::Center, !s);
+        gfx.text(x + 40, y + 38, T(kClassKeys[c]), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
     }
     Vec2 opts[16];
     int n = snapRespawnOptions(v, *session->map, h.team, opts, 16);
@@ -597,8 +601,8 @@ void App::drawRespawn() {
         for (auto& st : v.structs) if (st.team == h.team && st.built && st.type == ST_BARRACKS) bars++;
         sp = idx <= bars ? std::string(T("st.barracks")) + " " + std::to_string(idx) : std::string(T("respawn.flag")) + " " + std::to_string(idx - bars);
     }
-    gfx.text(UI_W / 2, 278, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 220, 150), Align::Center);
-    gfx.text(UI_W / 2, 302, T("respawn.help"), 1, rgba(200, 200, 220), Align::Center);
+    gfx.text(UI_W / 2, 300, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 220, 150), Align::Center);
+    gfx.text(UI_W / 2, 324, T("respawn.help"), 1, rgba(200, 200, 220), Align::Center);
 }
 
 void App::drawScoreboard(bool full) {
@@ -625,7 +629,8 @@ void App::drawScoreboard(bool full) {
     for (auto& o : v.heroes) {
         if (!o.active) continue;
         gfx.fill(50, y - 2, 4, 14, teamColor(o.team));
-        gfx.text(cx[0], y, std::string(o.name) + " (" + T(kClassKeys[o.cls]) + " " + std::to_string(o.level) + ")", 1, o.slot == session->localSlot ? rgba(255, 230, 140) : Color{});
+        gfx.icon(IC_HERO0 + o.cls, 58, y - 3, 1, 255, heroColor(o.cls, 1));
+        gfx.text(cx[0] + 16, y, std::string(o.name) + " (" + T(kClassKeys[o.cls]) + " " + std::to_string(o.level) + ")", 1, o.slot == session->localSlot ? rgba(255, 230, 140) : Color{});
         int vals[] = {o.stats.kills, o.stats.deaths, o.stats.assists, o.stats.captures, o.stats.builds, int(o.stats.damage)};
         for (int c = 0; c < 6; c++) gfx.text(cx[c + 1], y, std::to_string(vals[c]), 1);
         if (o.flags & SH_BOT) gfx.icon(IC_BOT, 270, y - 4, 1);
@@ -673,8 +678,10 @@ void App::drawResults() {
         if (!o.active) continue;
         gfx.fill(26, y - 4, 4, 30, teamColor(o.team));
         if (o.slot == best) gfx.icon(IC_STAR, cx[0], y - 4, 1);
-        gfx.text(cx[0] + 18, y, o.name, 1, o.slot == session->localSlot ? rgba(255, 230, 140) : Color{});
-        gfx.text(cx[0] + 18, y + 12, std::string(T(kClassKeys[o.cls])) + " " + std::to_string(o.level), 1, rgba(190, 190, 210));
+        gfx.icon(IC_HERO0 + o.cls, cx[0] + 16, y + 8, 1, 255, heroColor(o.cls, 1));
+        gfx.text(cx[0] + 34, y, o.name, 1, o.slot == session->localSlot ? rgba(255, 230, 140) : Color{});
+        gfx.text(cx[0] + 34, y + 12, std::string(T((std::string("hero.title.") + std::to_string(o.cls)).c_str())) + " - " +
+                 std::string(T(kClassKeys[o.cls])) + " " + std::to_string(o.level), 1, rgba(190, 190, 210));
         int vals[] = {o.stats.kills, o.stats.deaths, o.stats.assists, o.stats.captures, int(o.stats.damage), int(o.stats.healing), o.stats.builds, o.stats.destroys, o.stats.score()};
         for (int c = 0; c < 9; c++) gfx.text(cx[c + 1], y + 4, std::to_string(vals[c]), 1);
         y += 46;

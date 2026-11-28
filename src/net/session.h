@@ -20,7 +20,7 @@ enum class SlotKind : uint8_t { Empty, Human, Bot, Closed };
 struct LobbySlot {
     SlotKind kind = SlotKind::Empty;
     std::string name;
-    uint8_t team = 0, cls = CL_WARRIOR, ready = 0, cosmetic = 0;
+    uint8_t team = 0, cls = CL_ELYEL, ready = 0, cosmetic = 0;
     uint16_t ping = 0;
     int peer = -1;          // apenas no host
     uint32_t token = 0;     // apenas no host
@@ -35,6 +35,7 @@ struct LobbyState {
     Difficulty difficulty = Difficulty::Normal;
     LobbySlot slots[MAX_HEROES];
     bool inMatch = false;
+    uint8_t owner = 0;
     int playerCount() const;
 };
 
@@ -56,6 +57,11 @@ public:
     virtual void setLobbyChoice(int team, int cls, bool ready) = 0;
     virtual bool isHost() const = 0;
     virtual bool networked() const = 0;
+    virtual bool isOwner() const = 0;
+    virtual void configureRoom(GameMode mode, const std::string& mapId, int timeLimit, Difficulty d) { (void)mode; (void)mapId; (void)timeLimit; (void)d; }
+    virtual void setSlotKindRequest(int slot, SlotKind kind) { (void)slot; (void)kind; }
+    virtual void requestStart() {}
+    virtual void kickPlayer(int slot) { (void)slot; }
 
     Phase phase = Phase::Lobby;
     std::string closeReason;      // chave de texto
@@ -82,7 +88,14 @@ public:
     void shutdown();   // fecha a sala (clientes sao avisados pela desconexao)
     bool init(const Content* c, const std::string& roomName, const std::string& hostName, uint8_t cosmetic,
               bool networked, uint16_t port, uint16_t discoveryPort, std::string& err);
+    bool initDedicated(const Content* c, const std::string& roomName, uint16_t port, uint16_t discoveryPort, std::string& err);
+    bool isDedicated() const { return dedicated_; }
+    int ownerSlot() const { return lobby.owner < MAX_HEROES ? int(lobby.owner) : -1; }
     void configure(GameMode mode, const std::string& mapId, int timeLimit, Difficulty d);
+    void configureRoom(GameMode mode, const std::string& mapId, int timeLimit, Difficulty d) override { configure(mode, mapId, timeLimit, d); }
+    void setSlotKindRequest(int slot, SlotKind kind) override { setSlotKind(slot, kind); }
+    void requestStart() override;
+    void kickPlayer(int slot) override;
     void setSlotKind(int slot, SlotKind k);
     void setSlotTeam(int slot, int team);
     void setSlotClass(int slot, int cls);
@@ -94,6 +107,7 @@ public:
     void setLobbyChoice(int team, int cls, bool ready) override;
     bool isHost() const override { return true; }
     bool networked() const override { return net_; }
+    bool isOwner() const override { return !dedicated_ || ownerSlot() == localSlot; }
     int maxPlayers() const;
     Sim sim;
     uint16_t port() const { return port_; }
@@ -105,14 +119,16 @@ private:
     void sendStart(int peer);
     void broadcastFeed(const std::vector<GameEvent>& evs);
     int slotOfPeer(int peer) const;
+    void transferOwnerIfNeeded(int leftSlot);
     std::string botName(int slot) const;
 
     NetServer server_;
     DiscoveryResponder disc_;
     bool net_ = false;
+    bool dedicated_ = false;
     uint16_t port_ = PW_DEFAULT_PORT;
     std::string hostName_;
-    double acc_ = 0, lobbyTimer_ = 0;
+    double acc_ = 0, lobbyTimer_ = 0, endTimer_ = -1;
     Snapshot prev_, cur_;
     std::vector<GameEvent> netEvents_;
     std::deque<InputCmd> inq_[MAX_HEROES];
@@ -137,6 +153,11 @@ public:
     void setLobbyChoice(int team, int cls, bool ready) override;
     bool isHost() const override { return false; }
     bool networked() const override { return true; }
+    bool isOwner() const override { return lobby.owner < MAX_HEROES && int(lobby.owner) == localSlot; }
+    void configureRoom(GameMode mode, const std::string& mapId, int timeLimit, Difficulty d) override;
+    void setSlotKindRequest(int slot, SlotKind kind) override;
+    void requestStart() override;
+    void kickPlayer(int slot) override;
     uint32_t token() const { return token_; }
     std::string hostAddr;
     uint16_t hostPort = PW_DEFAULT_PORT;

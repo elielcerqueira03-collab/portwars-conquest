@@ -20,6 +20,20 @@ Color teamColor(int team, int shade) {
     return tc[team][shade < 0 || shade > 2 ? 0 : shade];
 }
 
+Color heroColor(int cls, int shade) {
+    static const Color hc[CL_COUNT][3] = {
+        {{126, 86, 210, 255}, {182, 148, 255, 255}, {66, 42, 124, 255}},
+        {{110, 196, 236, 255}, {176, 232, 255, 255}, {54, 106, 150, 255}},
+        {{156, 168, 188, 255}, {210, 220, 232, 255}, {76, 84, 104, 255}},
+        {{238, 190, 62, 255}, {255, 232, 132, 255}, {150, 104, 22, 255}},
+        {{182, 104, 58, 255}, {230, 158, 96, 255}, {96, 48, 26, 255}},
+        {{78, 196, 126, 255}, {144, 240, 180, 255}, {30, 104, 66, 255}},
+        {{214, 148, 76, 255}, {250, 198, 124, 255}, {118, 72, 30, 255}},
+    };
+    if (cls < 0 || cls >= CL_COUNT) cls = 0;
+    return hc[cls][shade < 0 || shade > 2 ? 0 : shade];
+}
+
 int themeIndex(const std::string& t) {
     if (t == "forest") return 1;
     if (t == "ruins") return 2;
@@ -46,14 +60,14 @@ SDL_Texture* Gfx::load(const std::string& rel, std::string& err) {
     return t;
 }
 
-bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::string& err) {
+bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::string& err, bool fixedSize) {
     base_ = baseDir;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     Uint32 wf = SDL_WINDOW_SHOWN | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
     // janela 4:3 que cabe na area util do monitor (desconta barra de tarefas e bordas)
     int ww = UI_W, wh = UI_H;
     SDL_Rect usable;
-    if (!fullscreen && SDL_GetDisplayUsableBounds(0, &usable) == 0) {
+    if (!fullscreen && !fixedSize && SDL_GetDisplayUsableBounds(0, &usable) == 0) {
         int maxH = usable.h - 60, maxW = usable.w - 40;
         wh = std::max(UI_H / 2, std::min(maxH, maxW * 3 / 4));
         ww = wh * 4 / 3;
@@ -81,6 +95,20 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
         {&tiles, "tilesets/tiles.png"}, {&decor, "sprites/decor.png"}, {&flags, "sprites/flags.png"},
         {&proj, "sprites/projectiles.png"}, {&fx, "sprites/fx.png"}, {&icons, "sprites/icons.png"}, {&font, "fonts/font.png"}};
     for (auto& e : list) if (!(*e.t = load(e.p, err))) return false;
+    auto loadOptional = [&](const std::string& rel) -> SDL_Texture* {
+        std::string path = joinPath(base_, "assets/" + rel);
+        SDL_Surface* s = IMG_Load(path.c_str());
+        if (!s) { logWarn("arte opcional ausente: %s", path.c_str()); return nullptr; }
+        SDL_Texture* t = SDL_CreateTextureFromSurface(ren_, s);
+        SDL_FreeSurface(s);
+        if (t) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        return t;
+    };
+    for (int c = 0; c < CL_COUNT; c++) {
+        std::string key = classKey(c);
+        portraits[c] = loadOptional("heroes/" + key + "/portrait.png");
+        emblems[c] = loadOptional("heroes/" + key + "/emblem.png");
+    }
     static const char* themes[3] = {"valley", "forest", "ruins"};
     for (int t = 0; t < 3; t++)
         for (int l = 0; l < 4; l++)
@@ -102,6 +130,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
 void Gfx::shutdown() {
     SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
+    for (int c = 0; c < CL_COUNT; c++) {
+        if (portraits[c]) SDL_DestroyTexture(portraits[c]);
+        if (emblems[c]) SDL_DestroyTexture(emblems[c]);
+        portraits[c] = emblems[c] = nullptr;
+    }
     for (auto& row : bg) for (auto* t : row) if (t) SDL_DestroyTexture(t);
     if (ren_) SDL_DestroyRenderer(ren_);
     if (win_) SDL_DestroyWindow(win_);

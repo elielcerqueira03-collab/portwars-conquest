@@ -1,0 +1,74 @@
+{
+  "id": 5,
+  "key": "vithur",
+  "name": "Vithur",
+  "title": "A Lâmina Esmeralda",
+  "palette": [
+    "#172820",
+    "#295740",
+    "#42966C",
+    "#9ACBA2"
+  ],
+  "attributes": {
+    "role": "assassino",
+    "build": "ágil",
+    "weapon": "duas adagas curvas",
+    "sigil": "adagas cruzadas"
+  },
+  "skills": [
+    {
+      "name": "Adagas Gêmeas",
+      "description": "Dois cortes curtos e rápidos em sequência.",
+      "glyph": "daggers"
+    },
+    {
+      "name": "Véu Verde",
+      "description": "O capuz parece desaparecer, garantindo esquiva momentânea.",
+      "glyph": "veil"
+    },
+    {
+      "name": "Passo Sombrio",
+      "description": "Reposiciona-se atrás do alvo sem perder o ritmo.",
+      "glyph": "shadowstep"
+    },
+    {
+      "name": "Venal",
+      "description": "Unta as lâminas com veneno que corrói lentamente.",
+      "glyph": "venom"
+    },
+    {
+      "name": "Tempestade",
+      "description": "Redemoinho de adagas que atinge todos os corpos próximos.",
+      "glyph": "flurry"
+    }
+  ],
+  "icon_slot": 69,
+  "skill_slots": [
+    97,
+    98,
+    99,
+    100,
+    101
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

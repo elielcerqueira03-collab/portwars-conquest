@@ -1,0 +1,83 @@
+{
+  "hp": 165,
+  "attack": 22,
+  "speed": 72,
+  "defense": 40,
+  "jump": 300,
+  "buildSpeed": 1.1,
+  "buildCost": 1.0,
+  "abilities": {
+    "basic": {
+      "id": "iron_hammer",
+      "kind": "melee",
+      "cooldown": 0.18,
+      "startup": 0.10,
+      "active": 0.10,
+      "recovery": 0.20,
+      "damage": 1.15,
+      "hitW": 26,
+      "hitH": 24,
+      "hitX": 14,
+      "hitY": 10,
+      "knock": 120,
+      "knockUp": 45,
+      "stun": 0.22,
+      "combo": 2,
+      "moveMult": 0.25
+    },
+    "skill1": {
+      "id": "earthbreaker",
+      "kind": "slam",
+      "cooldown": 4.5,
+      "startup": 0.35,
+      "active": 0.14,
+      "recovery": 0.35,
+      "damage": 2.2,
+      "hitW": 34,
+      "hitH": 26,
+      "hitX": 16,
+      "hitY": 10,
+      "knock": 190,
+      "knockUp": 130,
+      "stun": 0.65,
+      "structMult": 1.8,
+      "moveMult": 0.05
+    },
+    "skill2": {
+      "id": "iron_bulwark",
+      "kind": "block",
+      "cooldown": 6.0,
+      "duration": 1.2,
+      "value": 2.2
+    },
+    "special": {
+      "id": "shield_charge",
+      "kind": "dash",
+      "cooldown": 12.0,
+      "startup": 0.16,
+      "active": 0.36,
+      "recovery": 0.26,
+      "damage": 1.6,
+      "hitW": 22,
+      "hitH": 24,
+      "hitX": 10,
+      "hitY": 10,
+      "knock": 210,
+      "knockUp": 70,
+      "stun": 0.5,
+      "dashSpeed": 230,
+      "structMult": 1.5
+    },
+    "defense": {
+      "id": "bastion",
+      "kind": "barrier",
+      "cooldown": 10.0,
+      "startup": 0.10,
+      "active": 0.20,
+      "recovery": 0.22,
+      "radius": 20,
+      "duration": 2.0,
+      "value": 2.0
+    }
+  }
+}

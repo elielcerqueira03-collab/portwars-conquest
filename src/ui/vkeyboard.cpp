@@ -4,6 +4,7 @@
 
 static const char* kRowsText[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZÇÃÉ-", "0123456789", "abcdefghij", "klmnopqrst", "uvwxyzçãé_"};
 static const char* kRowsIp[] = {"123", "456", "789", ".0:"};
+static const char* kRowsHost[] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ.:-", "0123456789", "abcdefghij", "klmnopqrst", "uvwxyz_"};
 
 static std::vector<std::string> splitUtf8(const std::string& s) {
     std::vector<std::string> out;
@@ -15,13 +16,13 @@ static std::vector<std::string> splitUtf8(const std::string& s) {
     return out;
 }
 
-void VKeyboard::open(const std::string& t, const std::string& initial, int maxL, bool ip) {
-    title = t; text = initial; maxLen = maxL; ipMode = ip; done = cancelled = false; row = col = 0;
+void VKeyboard::open(const std::string& t, const std::string& initial, int maxL, bool ip, bool host) {
+    title = t; text = initial; maxLen = maxL; ipMode = ip; hostMode = host && ip; done = cancelled = false; row = col = 0;
 }
 
 void VKeyboard::update(Input& in, Audio& au) {
-    int rows = ipMode ? 4 : 7;
-    int cols = ipMode ? 3 : 10;
+    int rows = hostMode ? 7 : ipMode ? 4 : 7;
+    int cols = hostMode ? 10 : ipMode ? 3 : 10;
     // linha extra de acoes: [apagar] [ok]
     if (in.repeat(P_UP)) { row = (row + rows) % (rows + 1); au.play("menu_move", 0.6f); }
     if (in.repeat(P_DOWN)) { row = (row + 1) % (rows + 1); au.play("menu_move", 0.6f); }
@@ -37,19 +38,19 @@ void VKeyboard::update(Input& in, Audio& au) {
             else done = true;
             au.play("menu_select", 0.8f);
         } else {
-            auto chars = splitUtf8(ipMode ? kRowsIp[row] : kRowsText[row]);
+            auto chars = splitUtf8(hostMode ? kRowsHost[row] : ipMode ? kRowsIp[row] : kRowsText[row]);
             if (col < int(chars.size()) && int(splitUtf8(text).size()) < maxLen) { text += chars[size_t(col)]; au.play("menu_move", 0.8f); }
         }
     }
     if (in.pressed(P_B)) { erase(); au.play("menu_back", 0.6f); }
-    if (in.pressed(P_X) && !ipMode && int(splitUtf8(text).size()) < maxLen) text += " ";
+    if (in.pressed(P_X) && !ipMode && !hostMode && int(splitUtf8(text).size()) < maxLen) text += " ";
     if (in.pressed(P_START)) { done = true; au.play("menu_select", 0.8f); }
     if (in.pressed(P_SELECT)) { cancelled = true; au.play("menu_back", 0.8f); }
 }
 
 void VKeyboard::draw(Gfx& g) const {
-    int rows = ipMode ? 4 : 7;
-    int cols = ipMode ? 3 : 10;
+    int rows = hostMode ? 7 : ipMode ? 4 : 7;
+    int cols = hostMode ? 10 : ipMode ? 3 : 10;
     int cw = 44, chh = 34;
     int w = cols * cw + 40, x0 = UI_W / 2 - w / 2, y0 = 70;
     g.panel(x0, y0 - 50, w, (rows + 1) * chh + 110);
@@ -68,7 +69,7 @@ void VKeyboard::draw(Gfx& g) const {
             }
             continue;
         }
-        auto chars = splitUtf8(ipMode ? kRowsIp[r] : kRowsText[r]);
+        auto chars = splitUtf8(hostMode ? kRowsHost[r] : ipMode ? kRowsIp[r] : kRowsText[r]);
         for (int c = 0; c < cols && c < int(chars.size()); c++) {
             int x = x0 + 20 + c * cw;
             bool s = r == row && c == col;
@@ -76,5 +77,5 @@ void VKeyboard::draw(Gfx& g) const {
             g.text(x + (cw - 6) / 2, y + 8, chars[size_t(c)], 2, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
         }
     }
-    g.text(UI_W / 2, y0 + (rows + 1) * chh + 44, T("vk.help"), 1, rgba(200, 200, 220), Align::Center);
+    g.text(UI_W / 2, y0 + (rows + 1) * chh + 44, T(hostMode ? "vk.help_host" : "vk.help"), 1, rgba(200, 200, 220), Align::Center);
 }

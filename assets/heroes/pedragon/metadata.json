@@ -1,0 +1,76 @@
+{
+  "id": 2,
+  "key": "pedragon",
+  "name": "Pedragon",
+  "title": "O Paladino de Runas",
+  "palette": [
+    "#444954",
+    "#9BA5AF",
+    "#D4AE55",
+    "#EDE3CE"
+  ],
+  "attributes": {
+    "role": "paladino protetor",
+    "build": "robusto",
+    "weapon": "martelo e escudo monumental",
+    "sigil": "escudo coroado",
+    "skin": "#EDE3CE",
+    "tattoos": "runas medievais nos antebraços"
+  },
+  "skills": [
+    {
+      "name": "Escudo Coroado",
+      "description": "Interpõe o escudo e absorve o impacto, protegendo aliados próximos.",
+      "glyph": "shield"
+    },
+    {
+      "name": "Martelo de Fé",
+      "description": "Martela o solo com peso, atordoando tropas e quebrando barricadas.",
+      "glyph": "hammer"
+    },
+    {
+      "name": "Runas de Aço",
+      "description": "Acende as runas dos antebraços, aumentando a resistência da tropa.",
+      "glyph": "rune"
+    },
+    {
+      "name": "Guarda Jurada",
+      "description": "Forma uma barreira dourada que intercepta projéteis.",
+      "glyph": "guard"
+    },
+    {
+      "name": "Julgamento",
+      "description": "Invoca o brasão coroado e esmaga a estrutura mais próxima.",
+      "glyph": "judgment"
+    }
+  ],
+  "icon_slot": 66,
+  "skill_slots": [
+    82,
+    83,
+    84,
+    85,
+    86
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

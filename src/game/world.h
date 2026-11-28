@@ -59,7 +59,7 @@ enum class HeroState : uint8_t { Alive, Dead, Eliminated };
 struct Hero {
     bool active = false;
     bool bot = false;
-    uint8_t slot = 0, team = 0, cls = CL_WARRIOR;
+    uint8_t slot = 0, team = 0, cls = CL_ELYEL;
     char name[16] = {0};
     uint8_t cosmetic = 0;
     Body body;
@@ -186,7 +186,7 @@ enum class MatchState : uint8_t { Playing, SuddenDeath, Ended };
 struct SlotConfig {
     bool used = false;
     bool bot = false;
-    uint8_t team = 0, cls = CL_WARRIOR;
+    uint8_t team = 0, cls = CL_ELYEL;
     std::string name;
     uint8_t cosmetic = 0;
 };

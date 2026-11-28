@@ -83,9 +83,10 @@ int heroFrameFor(const SnapHero& h, const Balance& b, float time) {
             case AbKind::Spin: return (int(t * 14) % 2) ? HF_ATK1 : HF_ATK2;
             case AbKind::Melee: case AbKind::Slam: case AbKind::Dash:
                 return t < a.startup ? HF_ATK0 : t < a.startup + a.active ? HF_ATK1 : HF_ATK2;
-            case AbKind::Projectile:
-                if (h.cls == CL_ARCHER) return t < a.startup ? HF_ATK0 : HF_ATK1;
-                return t < a.startup ? HF_CAST0 : HF_CAST1;
+            case AbKind::Projectile: {
+                bool physical = a.proj == PJ_ARROW || a.proj == PJ_CHARGED || a.proj == PJ_ROCK || a.proj == PJ_BALLISTA;
+                return physical ? (t < a.startup ? HF_ATK0 : HF_ATK1) : (t < a.startup ? HF_CAST0 : HF_CAST1);
+            }
             default:
                 return t < a.startup ? HF_CAST0 : HF_CAST1;
         }
@@ -260,16 +261,20 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             Uint8 a = 255;
             if ((h.flags & SH_INVULN) && f != HF_ROLL && int(time * 16) % 2) a = 110;
             Color tint = (h.flags & SH_FROZEN) ? rgba(140, 210, 255) : Color{};
-            int sy = (h.team * 4 + h.cls) * 24;
+            int sy = (h.team * CL_COUNT + h.cls) * 24;
             g.sprite(g.heroes, f * 24, sy, 24, 24, x, y, h.facing < 0, a, tint);
+            Color accent = heroColor(h.cls, 1);
             if (h.flags & SH_BARRIER) {
-                g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 + int(std::cos(time * 6) * 9), y + 8 + int(std::sin(time * 6) * 9), false, 200, rgba(150, 230, 255));
-                g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 - int(std::cos(time * 6) * 9), y + 8 - int(std::sin(time * 6) * 9), false, 200, rgba(150, 230, 255));
+                g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 + int(std::cos(time * 6) * 9), y + 8 + int(std::sin(time * 6) * 9), false, 200, accent);
+                g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 - int(std::cos(time * 6) * 9), y + 8 - int(std::sin(time * 6) * 9), false, 200, accent);
             }
-            if (h.cosmetic > 0 && h.state == uint8_t(HeroState::Alive) && f != HF_ROLL) {
-                static const int cic[4] = {0, IC_CROWN, IC_CAPE, IC_PLUME};
-                int icx = h.facing < 0 ? x + 9 : x + 7;
-                g.sprite(g.icons, (cic[h.cosmetic] % 16) * 16, (cic[h.cosmetic] / 16) * 16, 16, 16, icx, y - 4 + (h.cls == CL_MAGE ? -4 : 0), h.facing < 0, 255, Color{}, 0, 8, 8);
+            if (h.state == uint8_t(HeroState::Alive) && f != HF_ROLL) {
+                g.fill(x + 8, y + 21, 8, 1, accent);
+                if (h.cosmetic > 0) {
+                    static const int cic[4] = {0, IC_CROWN, IC_CAPE, IC_PLUME};
+                    int icx = h.facing < 0 ? x + 9 : x + 7;
+                    g.sprite(g.icons, (cic[h.cosmetic] % 16) * 16, (cic[h.cosmetic] / 16) * 16, 16, 16, icx, y - 4, h.facing < 0, 255, accent, 0, 8, 8);
+                }
             }
             if (h.slot == localSlot && h.state == uint8_t(HeroState::Alive)) {
                 int bob = int(std::sin(time * 6) * 1.5f);

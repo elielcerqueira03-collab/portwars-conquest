@@ -36,7 +36,7 @@ ENET = os.path.join(TP, "enet-1.3.18")
 CORE = ["src/core/json.cpp", "src/core/log.cpp", "src/core/paths.cpp", "src/core/loc.cpp",
         "src/game/balance.cpp", "src/game/map.cpp", "src/game/physics.cpp", "src/game/combat.cpp", "src/game/units.cpp",
         "src/game/structures.cpp", "src/game/bot.cpp", "src/game/sim.cpp", "src/game/snapshot.cpp",
-        "src/net/net.cpp", "src/net/session.cpp", "src/save/save.cpp", "src/headless.cpp"]
+        "src/net/net.cpp", "src/net/session.cpp", "src/net/online.cpp", "src/server/server.cpp", "src/save/save.cpp", "src/headless.cpp"]
 GAME = ["src/main.cpp", "src/app.cpp", "src/rendering/gfx.cpp", "src/rendering/world_render.cpp", "src/rendering/particles.cpp",
         "src/input/input.cpp", "src/audio/audio.cpp", "src/ui/menus.cpp", "src/ui/hud.cpp", "src/ui/vkeyboard.cpp"]
 ENET_SRC = ["callbacks.c", "compress.c", "host.c", "list.c", "packet.c", "peer.c", "protocol.c", "unix.c"]
@@ -171,6 +171,11 @@ def main():
     enet_objs = [o for o in objs if os.path.basename(o).startswith("enet_")]
     core_only = [os.path.join(objdir, s.replace("/", "_") + ".o") for s in CORE]
     run([ZIG, "c++", "-target", triple, "-o", os.path.join(bdir, "portwars_headless"), hl_obj] + core_only + enet_objs + ["-lpthread", "-lm", "-s"])
+    # servidor dedicado (sem SDL)
+    sv_src = os.path.join(ROOT, "src", "server", "main.cpp")
+    sv_obj = os.path.join(objdir, "server_main.o")
+    compile_one((sv_src, sv_obj, [ZIG, "c++"] + common + ["-std=c++17", "-I", os.path.join(ROOT, "src"), "-I", os.path.join(ROOT, "include"), "-I", inc, "-I", os.path.join(ENET, "include"), "-c", sv_src, "-o", sv_obj]))
+    run([ZIG, "c++", "-target", triple, "-o", os.path.join(bdir, "portwars_server"), sv_obj] + core_only + enet_objs + ["-lpthread", "-lm", "-s"])
     print("OK:", os.path.relpath(out, ROOT), "%.1f MB" % (os.path.getsize(out) / 1e6))
     return 0
 

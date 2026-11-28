@@ -16,13 +16,24 @@ static BotParams paramsFor(Difficulty d) {
     }
 }
 
+static uint16_t buttonForAbility(int slot) {
+    switch (slot) {
+        case AB_BASIC: return BTN_ATTACK;
+        case AB_SKILL1: return BTN_SKILL1;
+        case AB_SKILL2: return BTN_SKILL2;
+        case AB_SPECIAL: return BTN_SPECIAL;
+        default: return BTN_DEFEND;
+    }
+}
+
 static int chooseRecruit(World& w, const Hero& h, const BotParams& p) {
     const Balance& b = *w.bal;
+    const ClassDef& cd = b.classes[h.cls];
     int have[UT_COUNT] = {0};
     for (auto& u : w.units) if (u.active && u.team == h.team) have[u.type]++;
     float g = h.gold;
     if (!p.smartRecruit) {
-        if (g >= b.units[UT_ARCHER].cost && w.rng.chance(0.4f)) return UT_ARCHER;
+        if (g >= b.units[UT_ARCHER].cost && (cd.attack < 18 || w.rng.chance(0.4f))) return UT_ARCHER;
         return g >= b.units[UT_SOLDIER].cost ? UT_SOLDIER : -1;
     }
     int et = enemyTargetTeam(w, h.team, h.body.pos.x);
@@ -33,14 +44,15 @@ static int chooseRecruit(World& w, const Hero& h, const BotParams& p) {
     }
     // em vantagem (ou partida avancada) guarda ouro para maquinas de cerco
     bool ahead = et >= 0 && w.teams[h.team].flags > w.teams[et].flags;
-    if ((nearGate || ahead || w.time > 300) && have[UT_SIEGE] < 2) {
+    bool siegeReady = cd.buildSpeed > 1.5f || cd.attack < 16.f;
+    if ((nearGate || ahead || w.time > 300) && have[UT_SIEGE] < 2 && siegeReady) {
         if (g >= b.units[UT_SIEGE].cost) return UT_SIEGE;
         if (ahead || nearGate) return -1;
     }
     int total = 0; for (int t = 0; t < UT_COUNT; t++) total += have[t];
     if (total >= 4 && have[UT_HEALER] == 0 && g >= b.units[UT_HEALER].cost) return UT_HEALER;
-    if (g >= b.units[UT_KNIGHT].cost && w.rng.chance(0.45f)) return UT_KNIGHT;
-    if (have[UT_ARCHER] * 2 < total + 1 && g >= b.units[UT_ARCHER].cost) return UT_ARCHER;
+    if (g >= b.units[UT_KNIGHT].cost && (cd.defense > 30 || cd.attack > 22 || w.rng.chance(0.45f))) return UT_KNIGHT;
+    if (have[UT_ARCHER] * 2 < total + 1 && g >= b.units[UT_ARCHER].cost && (cd.attack < 15 || cd.speed > 95 || w.rng.chance(0.5f))) return UT_ARCHER;
     if (g >= b.units[UT_SPEAR].cost && w.rng.chance(0.5f)) return UT_SPEAR;
     if (g >= b.units[UT_SOLDIER].cost) return UT_SOLDIER;
     return -1;
@@ -132,7 +144,10 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         br.buildCheck = 1.5f + w.rng.range(0, 1.f);
         int spot = nearestSpot(w, pos.x, pos.y, 30);
         if (spot >= 0 && spotStructure(w, spot) < 0 && spotUsable(w, spot, h.team)) {
-            float chance = h.cls == CL_ENGINEER ? 0.9f : (diff == Difficulty::Easy ? 0.25f : 0.55f);
+            float chance = 0.35f + 0.22f * b.classes[h.cls].buildSpeed;
+            if (diff == Difficulty::Easy) chance -= 0.2f;
+            if (chance > 0.95f) chance = 0.95f;
+            if (chance < 0.1f) chance = 0.1f;
             if (w.rng.chance(chance)) {
                 int st = chooseBuild(w, h, spot);
                 if (st >= 0) acts.push_back({ActionType::Build, uint8_t(st), 0});
@@ -203,8 +218,8 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             }
             if (found) offer(s, 3, et, tx, ty);
         }
-        // engenheiro repara estruturas danificadas
-        if (h.cls == CL_ENGINEER) {
+        const ClassDef& repairCd = b.classes[h.cls];
+        if (repairCd.ab[AB_SKILL1].kind == AbKind::Repair || repairCd.buildSpeed > 1.5f) {
             for (auto& st : w.structs) {
                 if (!st.active || st.team != h.team || st.hp > st.maxHp * 0.7f || !st.built) continue;
                 float d = absf(st.pos.x - pos.x);
@@ -251,12 +266,15 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     if (br.targetHero >= 0) { tp = w.heroes[br.targetHero].body.pos; haveTarget = true; }
     else if (br.targetUnit >= 0) { tp = w.units[br.targetUnit].body.pos; haveTarget = true; tHalf = w.units[br.targetUnit].body.w * 0.5f; }
     else if (br.targetStruct >= 0) { tp = w.structs[br.targetStruct].pos; haveTarget = true; tHalf = w.structs[br.targetStruct].w * 0.5f; }
+    const AbilityDef& basicMove = b.classes[h.cls].ab[AB_BASIC];
     float engage = 14;
-    switch (h.cls) {
-        case CL_ARCHER: engage = 105; break;
-        case CL_MAGE: engage = 90; break;
-        default: engage = 12; break;
-    }
+    if (basicMove.kind == AbKind::Projectile || basicMove.kind == AbKind::Rain || basicMove.kind == AbKind::Explosion)
+        engage = (basicMove.proj == PJ_ARROW || basicMove.proj == PJ_CHARGED) ? 105.f : 90.f;
+    else if (basicMove.kind == AbKind::Melee || basicMove.kind == AbKind::Slam)
+        engage = b.classes[h.cls].speed > 90 ? 16.f : 12.f;
+    else if (basicMove.kind == AbKind::Dash || basicMove.kind == AbKind::Spin || basicMove.kind == AbKind::Dodge)
+        engage = 18.f;
+    else engage = 40.f;
     int mx = 0; bool wantJump = false, wantDown = false;
     if (h.body.onGround && h.body.vel.y >= 0) br.airX = -1;  // pousou
     if (haveTarget && !retreating) {
@@ -315,59 +333,86 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             Hero& o = w.heroes[br.targetHero];
             if (o.act >= 0 && adx < 40 && ady < 24 && (pos.x - o.body.pos.x) * o.facing > 0 && w.rng.chance(P.abilityRate * 0.8f)) {
                 if (b.classes[h.cls].ab[AB_DEFENSE].kind == AbKind::Block) br.blockHold = 0.45f;
-                else if (h.cd[AB_DEFENSE] <= 0 && h.cls != CL_MAGE) { out.mx = int8_t(-face); press(BTN_DEFEND); }
+                else if (h.cd[AB_DEFENSE] <= 0 && b.classes[h.cls].ab[AB_DEFENSE].kind != AbKind::Repair) { out.mx = int8_t(-face); press(BTN_DEFEND); }
                 br.react = P.react + 0.3f;
             } else if (o.act >= 0) {
                 br.react = P.react;
             }
         }
         if (facingOk && br.blockHold <= 0) {
-            float basicRange = (h.cls == CL_ARCHER || h.cls == CL_MAGE) ? 170.f : 26.f + tHalf;
+            const AbilityDef& basicAtk = b.classes[h.cls].ab[AB_BASIC];
+            float basicRange = (basicAtk.kind == AbKind::Projectile || basicAtk.kind == AbKind::Rain || basicAtk.kind == AbKind::Explosion)
+                                   ? 150.f + basicAtk.speed * 0.06f : 26.f + tHalf;
             if (adx < basicRange && ady < (basicRange > 60 ? 26.f : 22.f) && (w.tick + slot) % 3 == 0) press(BTN_ATTACK);
             if (br.abilityTimer <= 0) {
                 br.abilityTimer = 0.3f;
                 if (w.rng.chance(P.abilityRate)) {
+                    const ClassDef& cd = b.classes[h.cls];
                     int nearEnemies = 0;
                     for (auto& u : w.units) if (u.active && w.isEnemy(u.team, h.team) && absf(u.body.pos.x - pos.x) < 45 && absf(u.body.pos.y - pos.y) < 30) nearEnemies++;
                     for (auto& o : w.heroes) if (o.active && o.state == HeroState::Alive && w.isEnemy(o.team, h.team) && absf(o.body.pos.x - pos.x) < 45 && absf(o.body.pos.y - pos.y) < 30) nearEnemies += 2;
-                    switch (h.cls) {
-                        case CL_WARRIOR:
-                            if (nearEnemies >= 3 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
-                            else if (adx < 30 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
-                            else if (adx > 40 && adx < 90 && ady < 16 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
-                            break;
-                        case CL_ARCHER:
-                            if (nearEnemies >= 2 && h.cd[AB_DEFENSE] <= 0 && adx < 30) { out.mx = int8_t(-face); press(BTN_DEFEND); }
-                            else if ((br.targetStruct >= 0 || nearEnemies >= 3) && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
-                            else if (adx > 60 && adx < 170 && ady < 20 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
-                            else if (adx < 120 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
-                            break;
-                        case CL_MAGE:
-                            if (nearEnemies >= 2 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
-                            else if (hpR < 0.6f && adx < 60 && h.cd[AB_DEFENSE] <= 0) press(BTN_DEFEND);
-                            else if (adx < 70 && br.targetHero >= 0 && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
-                            else if (adx < 160 && ady < 24 && h.cd[AB_SKILL1] <= 0) press(BTN_SKILL1);
-                            break;
-                        case CL_ENGINEER: {
-                            int allies = 0;
-                            for (auto& u : w.units) if (u.active && u.team == h.team && absf(u.body.pos.x - pos.x) < 80) allies++;
-                            if (allies >= 2 && h.cd[AB_SPECIAL] <= 0) press(BTN_SPECIAL);
-                            else if (adx < 120 && h.body.onGround && h.cd[AB_SKILL2] <= 0) press(BTN_SKILL2);
-                            break;
+                    int allies = 0;
+                    for (auto& u : w.units) if (u.active && u.team == h.team && absf(u.body.pos.x - pos.x) < 80) allies++;
+                    bool used = false;
+                    for (int s = AB_SPECIAL; s >= AB_SKILL1 && !used; s--) {
+                        if (h.cd[s] > 0) continue;
+                        const AbilityDef& a = cd.ab[s];
+                        switch (a.kind) {
+                            case AbKind::Repair: {
+                                bool damaged = false;
+                                for (auto& st : w.structs)
+                                    if (st.active && st.team == h.team && (!st.built || st.hp < st.maxHp * 0.9f) && absf(st.pos.x - pos.x) < 60) damaged = true;
+                                if (damaged && !haveTarget) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            }
+                            case AbKind::Turret:
+                                if (h.body.onGround && adx < 130) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::SiegeBoost:
+                                if (allies >= 2 || br.targetStruct >= 0) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Barrier:
+                                if (hpR < 0.55f || nearEnemies >= 2) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Dodge:
+                                if (adx < 32 || nearEnemies >= 2) {
+                                    if (s == AB_DEFENSE) out.mx = int8_t(-face);
+                                    press(buttonForAbility(s)); used = true;
+                                }
+                                break;
+                            case AbKind::Spin:
+                            case AbKind::Slam:
+                            case AbKind::Explosion:
+                                if (nearEnemies >= 2 || (br.targetStruct >= 0 && a.structMult > 1.3f)) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Rain:
+                                if (adx < 160 || br.targetStruct >= 0) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Projectile:
+                            case AbKind::Melee:
+                                if (adx > 40 && adx < 200 && ady < 28) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Dash:
+                                if (adx > 35 && adx < 150 && ady < 24) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            case AbKind::Block:
+                                if (hpR < 0.4f && a.value > 1.4f) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            default: break;
                         }
-                        default: break;
                     }
                 }
             }
         }
     }
-    // engenheiro: reparo ativo e segurar interacao perto de estruturas aliadas
+    const ClassDef& supportCd = b.classes[h.cls];
+    bool canRepair = supportCd.ab[AB_SKILL1].kind == AbKind::Repair || supportCd.buildSpeed > 1.5f;
     for (auto& st : w.structs) {
         if (!st.active || st.team != h.team) continue;
         if (absf(st.pos.x - pos.x) > 28 || absf(st.pos.y - pos.y) > 40) continue;
         if (!st.built || st.hp < st.maxHp * 0.9f) {
             out.buttons |= BTN_INTERACT;
-            if (h.cls == CL_ENGINEER && h.cd[AB_SKILL1] <= 0 && !haveTarget) press(BTN_SKILL1);
+            if (canRepair && h.cd[AB_SKILL1] <= 0 && !haveTarget) press(BTN_SKILL1);
             break;
         }
     }

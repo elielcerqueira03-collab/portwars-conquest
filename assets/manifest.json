@@ -19,6 +19,10 @@
   "dead1",
   "roll"
  ],
+ "heroRows": [
+  "equipe*7+heroi",
+  7
+ ],
  "unitFrames": [
   "idle0",
   "idle1",
@@ -112,7 +116,77 @@
   "crown",
   "cape",
   "plume",
-  "shield"
+  "shield",
+  "blank0",
+  "blank1",
+  "blank2",
+  "blank3",
+  "blank4",
+  "blank5",
+  "hero_elyel",
+  "hero_yohann",
+  "hero_pedragon",
+  "hero_leonhart",
+  "hero_brunor",
+  "hero_vithur",
+  "hero_danyel",
+  "blank6",
+  "ab_elyel_0",
+  "ab_elyel_1",
+  "ab_elyel_2",
+  "ab_elyel_3",
+  "ab_elyel_4",
+  "ab_yohann_0",
+  "ab_yohann_1",
+  "ab_yohann_2",
+  "ab_yohann_3",
+  "ab_yohann_4",
+  "ab_pedragon_0",
+  "ab_pedragon_1",
+  "ab_pedragon_2",
+  "ab_pedragon_3",
+  "ab_pedragon_4",
+  "ab_leonhart_0",
+  "ab_leonhart_1",
+  "ab_leonhart_2",
+  "ab_leonhart_3",
+  "ab_leonhart_4",
+  "ab_brunor_0",
+  "ab_brunor_1",
+  "ab_brunor_2",
+  "ab_brunor_3",
+  "ab_brunor_4",
+  "ab_vithur_0",
+  "ab_vithur_1",
+  "ab_vithur_2",
+  "ab_vithur_3",
+  "ab_vithur_4",
+  "ab_danyel_0",
+  "ab_danyel_1",
+  "ab_danyel_2",
+  "ab_danyel_3",
+  "ab_danyel_4",
+  "blank7",
+  "blank8",
+  "blank9",
+  "blank10",
+  "blank11",
+  "blank12",
+  "blank13",
+  "blank14",
+  "blank15",
+  "blank16",
+  "blank17",
+  "blank18",
+  "blank19",
+  "blank20",
+  "blank21",
+  "blank22",
+  "blank23",
+  "blank24",
+  "blank25",
+  "blank26",
+  "blank27"
  ],
  "tiles": [
   "dirt_top",
@@ -130,5 +204,66 @@
   "valley",
   "forest",
   "ruins"
+ ],
+ "iconColumns": 16,
+ "portraitSlots": [
+  64,
+  65,
+  66,
+  67,
+  68,
+  69,
+  70
+ ],
+ "skillSlots": [
+  [
+   72,
+   73,
+   74,
+   75,
+   76
+  ],
+  [
+   77,
+   78,
+   79,
+   80,
+   81
+  ],
+  [
+   82,
+   83,
+   84,
+   85,
+   86
+  ],
+  [
+   87,
+   88,
+   89,
+   90,
+   91
+  ],
+  [
+   92,
+   93,
+   94,
+   95,
+   96
+  ],
+  [
+   97,
+   98,
+   99,
+   100,
+   101
+  ],
+  [
+   102,
+   103,
+   104,
+   105,
+   106
+  ]
  ]
 }

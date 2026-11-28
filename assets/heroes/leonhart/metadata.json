@@ -1,0 +1,75 @@
+{
+  "id": 3,
+  "key": "leonhart",
+  "name": "Leonhart",
+  "title": "O Espadachim Real",
+  "palette": [
+    "#794B20",
+    "#E1AF45",
+    "#A52F38",
+    "#F4DB8B"
+  ],
+  "attributes": {
+    "role": "espadachim real",
+    "build": "ágil",
+    "weapon": "espada ornamentada",
+    "sigil": "leão",
+    "appearance": "provisória"
+  },
+  "skills": [
+    {
+      "name": "Garras de Ouro",
+      "description": "Ataque rápido com ombreiras de leão, cortando duas vezes.",
+      "glyph": "lion"
+    },
+    {
+      "name": "Estocada Real",
+      "description": "Avança em linha reta com a ponta da espada luminosa.",
+      "glyph": "lunge"
+    },
+    {
+      "name": "Tornado de Aço",
+      "description": "Gira a espada em arco completo, atingindo todos ao redor.",
+      "glyph": "flurry"
+    },
+    {
+      "name": "Brasão Real",
+      "description": "Exibe o brasão e concede ímpeto breve aos aliados.",
+      "glyph": "crown"
+    },
+    {
+      "name": "Rugido",
+      "description": "Grita de guerra que desorganiza a linha inimiga.",
+      "glyph": "roar"
+    }
+  ],
+  "icon_slot": 67,
+  "skill_slots": [
+    87,
+    88,
+    89,
+    90,
+    91
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

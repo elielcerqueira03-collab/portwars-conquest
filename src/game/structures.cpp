@@ -125,7 +125,9 @@ void repairNearby(World& w, Hero& h, float dt) {
         if (!s.active || s.team != h.team || !s.built || s.hp >= s.maxHp) continue;
         Rect r = s.rect();
         if (absf(r.cx() - h.body.pos.x) > r.w * 0.5f + 20 || absf(r.cy() - (h.body.pos.y - 10)) > r.h * 0.5f + 24) continue;
-        float rate = b.repairRate * (h.cls == CL_ENGINEER ? 1.6f : 1.f);
+        const ClassDef& cd = b.classes[h.cls];
+        float rate = b.repairRate * (0.7f + 0.45f * cd.buildSpeed);
+        if (cd.ab[AB_SKILL1].kind == AbKind::Repair && h.cd[AB_SKILL1] <= 0) rate *= 1.35f;
         float amount = std::min(rate * dt, s.maxHp - s.hp);
         float cost = amount * b.repairCostPerHp;
         if (ts.supplies < cost) return;

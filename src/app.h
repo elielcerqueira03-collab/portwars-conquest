@@ -12,16 +12,16 @@
 #include "rendering/world_render.h"
 #include "save/save.h"
 
-enum class Screen { Title, Main, Play, Setup, Lan, Browse, IpEntry, NameEntry, Lobby, Connecting, Game, Results, Training, Stats,
-                    Settings, Controls, Credits };
+enum class Screen { Title, Main, Play, Setup, Lan, Online, Browse, IpEntry, NameEntry, OnlineName, ServerEntry,
+                    Lobby, Connecting, Game, Results, Training, Stats, Settings, Controls, Credits };
 
-// Teclado virtual navegavel pelo direcional (nome do jogador e IP)
+// Teclado virtual navegavel pelo direcional (nome do jogador, IP e endereco do servidor)
 struct VKeyboard {
     std::string text, title;
     int maxLen = 15;
-    bool ipMode = false, done = false, cancelled = false;
+    bool ipMode = false, hostMode = false, done = false, cancelled = false;
     int row = 0, col = 0;
-    void open(const std::string& title, const std::string& initial, int maxLen, bool ip);
+    void open(const std::string& title, const std::string& initial, int maxLen, bool ip, bool host = false);
     void update(Input& in, Audio& au);
     void draw(Gfx& g) const;
 };
@@ -64,10 +64,12 @@ private:
     void drawMenus();
     void drawBackdrop(float dt);
     bool listNav(int& sel, int count);
-    void drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values = nullptr);
+    void drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values = nullptr, int rowH = 34);
     void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
     void createLanRoom();
-    void joinRoom(const std::string& hostAddr, uint16_t port);
+    bool onlineTarget(std::string& host, uint16_t& port) const;
+    void createOnlineRoom();
+    bool joinRoom(const std::string& hostAddr, uint16_t port);
     std::vector<std::string> mapsFor(GameMode m) const;
     void hint(const std::string& s);
 
@@ -99,13 +101,16 @@ private:
     bool fullscreen_ = false;
     std::string screenshotPath_;
     int screenshotFrames_ = -1;
-    std::string autoMode_;
+    std::string autoMode_, demoMap_, initialScreen_;
+    int forcedHero_ = -1;
 
     // menus
     int sel_ = 0;
     GameMode setupMode_ = GameMode::CastleWar;
     int setupMap_ = 0, setupTime_ = 3, setupDiff_ = 1, setupClass_ = 0;
-    bool setupForLan_ = false;
+    bool setupForLan_ = false, setupForOnline_ = false;
+    bool onlineFlow_ = false, onlineOffline_ = false;
+    std::string onlineRoomName_;
     VKeyboard vk_;
     DiscoveryClient disc_;
     double discPing_ = 0;

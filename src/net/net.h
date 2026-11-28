@@ -5,7 +5,8 @@
 #include <vector>
 
 constexpr uint32_t PW_MAGIC = 0x31515750u;     // "PWQ1"
-constexpr uint16_t PW_PROTOCOL = 1;            // incrementar a cada mudanca incompatível
+constexpr uint16_t PW_PROTOCOL = 2;            // incrementar a cada mudanca incompatível
+constexpr uint8_t PW_NO_OWNER = 255;
 constexpr uint16_t PW_DEFAULT_PORT = 47820;    // partida (ENet/UDP)
 constexpr uint16_t PW_DISCOVERY_PORT = 47821;  // descoberta (UDP broadcast)
 constexpr size_t PW_MAX_PACKET = 16384;
@@ -14,7 +15,8 @@ enum NetChannel : uint8_t { CH_RELIABLE = 0, CH_UNRELIABLE = 1, CH_COUNT = 2 };
 
 enum MsgType : uint8_t {
     MSG_HELLO = 1, MSG_WELCOME, MSG_REJECT, MSG_LOBBY, MSG_LOBBY_SET, MSG_START, MSG_INPUT, MSG_ACTION,
-    MSG_SNAPSHOT, MSG_FEED, MSG_END, MSG_TO_LOBBY, MSG_PLAYER_STATUS, MSG_CHAT
+    MSG_SNAPSHOT, MSG_FEED, MSG_END, MSG_TO_LOBBY, MSG_PLAYER_STATUS, MSG_CHAT,
+    MSG_ROOM_CONFIG, MSG_SLOT_KIND, MSG_START_REQUEST, MSG_KICK
 };
 
 enum RejectReason : uint8_t { RJ_FULL = 1, RJ_VERSION, RJ_DATA, RJ_IN_MATCH, RJ_BAD };
@@ -90,12 +92,14 @@ class DiscoveryClient {
 public:
     ~DiscoveryClient();
     bool start(uint16_t discoveryPort);
+    bool startTarget(const std::string& host, uint16_t port);
     void stop();
-    void ping();      // envia pedido (broadcast + localhost)
+    void ping();      // envia pedido (broadcast + localhost, ou unicast quando ha alvo)
     void poll();
     std::vector<RoomInfo> rooms;
 private:
     intptr_t sock_ = -1;
+    std::string targetHost_;
     uint16_t port_ = PW_DISCOVERY_PORT;
     double lastPing_ = 0;
 };

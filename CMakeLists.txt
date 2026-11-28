@@ -52,7 +52,7 @@ set(CORE_SRC
   src/core/json.cpp src/core/log.cpp src/core/paths.cpp src/core/loc.cpp
   src/game/balance.cpp src/game/map.cpp src/game/physics.cpp src/game/combat.cpp src/game/units.cpp
   src/game/structures.cpp src/game/bot.cpp src/game/sim.cpp src/game/snapshot.cpp
-  src/net/net.cpp src/net/session.cpp src/save/save.cpp src/headless.cpp)
+  src/net/net.cpp src/net/session.cpp src/net/online.cpp src/server/server.cpp src/save/save.cpp src/headless.cpp)
 add_library(pwcore STATIC ${CORE_SRC})
 target_include_directories(pwcore PUBLIC src include)
 target_link_libraries(pwcore PUBLIC enet)
@@ -65,6 +65,9 @@ endif()
 
 add_executable(portwars_headless src/headless_main.cpp)
 target_link_libraries(portwars_headless PRIVATE pwcore)
+
+add_executable(portwars_server src/server/main.cpp)
+target_link_libraries(portwars_server PRIVATE pwcore)
 
 # ---------------------------------------------------------------- jogo
 if(PW_BUILD_GAME)

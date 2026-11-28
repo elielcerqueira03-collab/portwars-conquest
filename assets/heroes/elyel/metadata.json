@@ -1,0 +1,74 @@
+{
+  "id": 0,
+  "key": "elyel",
+  "name": "Elyel",
+  "title": "O Cavaleiro do Eclipse",
+  "palette": [
+    "#181620",
+    "#373143",
+    "#7137A4",
+    "#C18AEE"
+  ],
+  "attributes": {
+    "role": "cavaleiro sombrio",
+    "build": "robusto",
+    "weapon": "espada de duas mãos",
+    "sigil": "eclipse lunar"
+  },
+  "skills": [
+    {
+      "name": "Eclipse",
+      "description": "Abre um corte violeta que cega e desestabiliza o primeiro alvo.",
+      "glyph": "eclipse"
+    },
+    {
+      "name": "Lamina Umbria",
+      "description": "Golpe pesado de duas mãos com antecipação curta e alto impacto.",
+      "glyph": "cleave"
+    },
+    {
+      "name": "Muralha Negra",
+      "description": "Ergue a guarda, reduzindo dano frontal e devolvendo parte do impacto.",
+      "glyph": "guard"
+    },
+    {
+      "name": "Fenda de Sombra",
+      "description": "Avança pelo campo deixando um rastro de energia violeta.",
+      "glyph": "rift"
+    },
+    {
+      "name": "Juramento da Lua",
+      "description": "Jura de sangue que aumenta a pressão sobre estruturas próximas.",
+      "glyph": "oath"
+    }
+  ],
+  "icon_slot": 64,
+  "skill_slots": [
+    72,
+    73,
+    74,
+    75,
+    76
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

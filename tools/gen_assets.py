@@ -842,10 +842,18 @@ def gen_fx():
     sheet.save(os.path.join(A, "sprites", "fx.png"))
 
 
+HERO_KEYS = ["elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel"]
+HERO_COLORS = [
+    (126, 86, 210, 255), (110, 196, 236, 255), (156, 168, 188, 255), (238, 190, 62, 255),
+    (182, 104, 58, 255), (78, 196, 126, 255), (214, 148, 76, 255),
+]
+
 ICONS = (["gold", "supplies", "heart", "skull", "sword", "flag", "castle", "clock"] +
          ["cls%d" % c for c in range(4)] + ["ab%d_%d" % (c, s) for c in range(4) for s in range(5)] +
          ["unit%d" % u for u in range(6)] + ["st%d" % s for s in range(4, 12)] +
-         ["cmd_attack", "cmd_defend", "cmd_follow", "cmd_regroup", "lock", "star", "wifi", "bot", "crown", "cape", "plume", "shield"])
+         ["cmd_attack", "cmd_defend", "cmd_follow", "cmd_regroup", "lock", "star", "wifi", "bot", "crown", "cape", "plume", "shield"] +
+         ["blank%d" % i for i in range(6)] + ["hero_%s" % k for k in HERO_KEYS] + ["blank6"] +
+         ["ab_%s_%d" % (k, s) for k in HERO_KEYS for s in range(5)] + ["blank%d" % i for i in range(7, 28)])
 
 
 def icon(name):
@@ -870,6 +878,30 @@ def icon(name):
         P.rect(7, 9, 8, 13, (50, 40, 50, 255))
     elif name == "clock":
         P.disc(8, 8, 5.5, WHITE); P.line(8, 8, 8, 4, EYE); P.line(8, 8, 11, 9, EYE)
+    elif name.startswith("hero_"):
+        key = name[5:]
+        c = HERO_KEYS.index(key) if key in HERO_KEYS else 0
+        col = HERO_COLORS[c]
+        P.disc(8, 8, 6, shade(col, 0.45)); P.rect(6, 4, 10, 13, shade(col, 0.8))
+        P.rect(5, 11, 11, 13, shade(col, 0.35)); P.disc(8, 7, 2, EYE)
+        return outline(P.im)
+    elif name.startswith("ab_"):
+        parts = name.split("_")
+        key = parts[1] if len(parts) > 1 else HERO_KEYS[0]
+        c = HERO_KEYS.index(key) if key in HERO_KEYS else 0
+        s = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        col = HERO_COLORS[c]
+        P.disc(8, 8, 6.5, shade(col, 0.45)); P.disc(8, 8, 5.5, shade(col, 0.75))
+        if s == 0:
+            P.line(4, 12, 12, 4, STEEL_L, 2); P.line(3, 9, 7, 13, GOLD_D)
+        elif s == 1:
+            P.disc(8, 8, 3, WHITE); P.line(8, 8, 12, 6, GOLD, 2)
+        elif s == 2:
+            P.ellipse(8, 8, 5, 6, shade(col, 0.9)); P.ellipse(8, 8, 2.5, 4, shade(col, 0.5))
+        elif s == 3:
+            P.tri([(8, 2), (4, 9), (12, 9)], GOLD); P.rect(7, 9, 9, 13, GOLD)
+        else:
+            P.line(3, 12, 13, 12, WHITE, 2); P.line(4, 9, 12, 9, shade(col, 0.9), 2)
     elif name.startswith("cls"):
         c = int(name[3:])
         f = hero_frame(c, t, "idle0").crop((4, 0, 20, 16))
@@ -1214,20 +1246,31 @@ def gen_port_art():
     ic.save(os.path.join(d, "icon.png"))
 
 
+def gen_manifest():
+    manifest = {
+        "heroFrames": HERO_FRAMES,
+        "heroRows": ["equipe*7+heroi", len(HERO_KEYS)],
+        "unitFrames": UNIT_FRAMES,
+        "decor": DECOR,
+        "icons": ICONS,
+        "tiles": TILE_COLS,
+        "themes": list(THEMES.keys()),
+        "iconColumns": 16,
+        "portraitSlots": [64 + i for i in range(len(HERO_KEYS))],
+        "skillSlots": [[72 + i * 5 + s for s in range(5)] for i in range(len(HERO_KEYS))],
+    }
+    with open(os.path.join(A, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=1)
+
+
 def main():
     for sub in ("sprites", "tilesets", "backgrounds", "fonts", "sfx", "music"):
         os.makedirs(os.path.join(A, sub), exist_ok=True)
-    steps = [("herois", gen_heroes), ("tropas", gen_units), ("estruturas", gen_structures), ("tiles", gen_tiles),
-             ("fundos", gen_backgrounds), ("decoracao", gen_decor), ("bandeiras", gen_flags), ("projeteis", gen_projectiles),
-             ("efeitos", gen_fx), ("icones", gen_icons), ("fonte", gen_font), ("sons", gen_sfx), ("musica", gen_music),
-             ("arte do port", gen_port_art)]
+    steps = [("sons", gen_sfx), ("musica", gen_music)]
     for name, fn in steps:
         fn()
         print("ok:", name)
-    manifest = {"heroFrames": HERO_FRAMES, "unitFrames": UNIT_FRAMES, "decor": DECOR, "icons": ICONS,
-                "tiles": TILE_COLS, "themes": list(THEMES.keys())}
-    with open(os.path.join(A, "manifest.json"), "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=1)
+    gen_manifest()
     return 0
 
 

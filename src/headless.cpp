@@ -10,16 +10,18 @@
 #include "core/json.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "net/online.h"
 #include "net/session.h"
 
 namespace {
 
 struct Args {
     std::string role, mode = "castle", map = "vale", connect = "127.0.0.1", name = "Bot", result, data, difficulty = "normal";
+    std::string online, roomCreate, roomJoin;
     int port = PW_DEFAULT_PORT, discPort = PW_DISCOVERY_PORT, wait = 0, timeLimit = 15;
     double maxSeconds = 0, quitAfter = 0, startDelay = 0;
     uint32_t seed = 1234, token = 0;
-    bool autoplay = true, discover = false, trace = false;
+    bool autoplay = true, discover = false, trace = false, ownerStart = false;
 };
 
 const char* argVal(int& i, int argc, char** argv) { return i + 1 < argc ? argv[++i] : ""; }
@@ -35,6 +37,33 @@ Difficulty parseDiff(const std::string& s) {
     if (s == "easy") return Difficulty::Easy;
     if (s == "hard") return Difficulty::Hard;
     return Difficulty::Normal;
+}
+
+bool masterTarget(const std::string& s, std::string& host, uint16_t& port) {
+    size_t sep = s.rfind(':');
+    if (!parseHostPort(s, host, port)) return false;
+    if (sep == std::string::npos) port = PW_MASTER_PORT;
+    return true;
+}
+
+Json statusJson(const MasterStatus& st) {
+    Json j = Json::object();
+    j.set("version", Json::string(st.version));
+    j.set("motd", Json::string(st.motd));
+    j.set("rooms", Json::number(st.rooms));
+    j.set("players", Json::number(st.players));
+    return j;
+}
+
+Json roomJson(const RoomInfo& r) {
+    Json j = Json::object();
+    j.set("address", Json::string(r.address)); j.set("port", Json::number(r.port));
+    j.set("roomName", Json::string(r.roomName)); j.set("hostName", Json::string(r.hostName));
+    j.set("mapId", Json::string(r.mapId)); j.set("mode", Json::number(r.mode));
+    j.set("players", Json::number(r.players)); j.set("maxPlayers", Json::number(r.maxPlayers));
+    j.set("inMatch", Json::boolean(r.inMatch != 0)); j.set("protocol", Json::number(r.protocol));
+    j.set("pingMs", Json::number(r.pingMs));
+    return j;
 }
 
 // Piloto automatico simples baseado apenas no que o cliente enxerga (retrato)
@@ -302,7 +331,7 @@ int runClient(const Args& a, const Content& content) {
     AutoPilot pilot;
     pilot.rng = Rng(uint32_t(std::hash<std::string>()(a.name)));
     double last = nowSeconds(), t0 = last, matchStart = 0;
-    bool readySent = false, sawEnd = false;
+    bool readySent = false, sawEnd = false, startRequested = false;
     int heroesSeen = 0, samples = 0, pingMax = 0;
     double lastSample = 0, pingSum = 0, errSum = 0, errMax = 0;
     while (true) {
@@ -313,7 +342,12 @@ int runClient(const Args& a, const Content& content) {
             const LobbySlot& me = cl.lobby.slots[cl.localSlot];
             if (me.kind == SlotKind::Human) { cl.setLobbyChoice(me.team, (cl.localSlot + 1) % CL_COUNT, true); readySent = true; }
         }
-        if (cl.backToLobby) { cl.backToLobby = false; readySent = false; }
+        if (cl.phase == Session::Phase::Lobby && a.ownerStart && cl.isOwner() && !startRequested && now - t0 >= a.startDelay) {
+            bool allReady = true;
+            for (auto& sl : cl.lobby.slots) if (sl.kind == SlotKind::Human && !sl.ready) allReady = false;
+            if (allReady) { cl.requestStart(); startRequested = true; }
+        }
+        if (cl.backToLobby) { cl.backToLobby = false; readySent = false; startRequested = false; }
         if (a.autoplay) pilot.drive(cl, in, dt);
         cl.update(dt, in);
         if (cl.matchStarted) { cl.matchStarted = false; matchStart = now; }
@@ -360,6 +394,86 @@ int runClient(const Args& a, const Content& content) {
     return 0;
 }
 
+int runOnline(const Args& a, const Content& content) {
+    std::string host; uint16_t port = PW_MASTER_PORT;
+    if (!masterTarget(a.online, host, port)) {
+        logError("online: endereco invalido: %s", a.online.c_str());
+        Json j = Json::object();
+        j.set("role", Json::string("online_list")); j.set("ok", Json::boolean(false));
+        j.set("error", Json::string("invalid address"));
+        writeResult(a, j);
+        return 2;
+    }
+    if (!netInit()) { logError("online: falha ao iniciar a rede"); return 5; }
+    MasterClient mc;
+    MasterStatus st;
+    std::string err;
+    bool statusOk = mc.status(host, port, PW_PROTOCOL, st, err, 1.0);
+    std::vector<RoomInfo> listed;
+    if (statusOk) {
+        DiscoveryClient dc;
+        dc.startTarget(host, port);
+        double t0 = nowSeconds();
+        while (nowSeconds() - t0 < 2.0) {
+            dc.ping();
+            for (int k = 0; k < 20 && nowSeconds() - t0 < 2.0; k++) { dc.poll(); sleepMs(25); }
+            if (!dc.rooms.empty()) break;
+        }
+        dc.poll();
+        listed = dc.rooms;
+        dc.stop();
+    }
+    Json j = Json::object();
+    j.set("role", Json::string("online_list"));
+    j.set("status", statusJson(st));
+    Json rooms = Json::array();
+    for (auto& r : listed) rooms.push(roomJson(r));
+    j.set("rooms", rooms);
+    j.set("ok", Json::boolean(statusOk));
+    if (!statusOk) {
+        if (err.empty()) err = "server offline";
+        j.set("error", Json::string(err));
+        logWarn("online: %s", err.c_str());
+        writeResult(a, j);
+        return 7;
+    }
+    writeResult(a, j);
+    if (!a.roomCreate.empty()) {
+        RoomInfo out;
+        uint8_t reason = 0;
+        std::string msg, createErr;
+        bool ok = mc.createRoom(host, port, PW_PROTOCOL, a.roomCreate, a.name, uint8_t(parseMode(a.mode)), a.map,
+                                uint8_t(a.timeLimit), uint8_t(parseDiff(a.difficulty)), out, reason, msg, createErr);
+        if (!ok) {
+            Json e = Json::object();
+            e.set("role", Json::string("online_create")); e.set("ok", Json::boolean(false));
+            e.set("reason", Json::number(reason)); e.set("message", Json::string(msg)); e.set("error", Json::string(createErr));
+            writeResult(a, e);
+            return 9;
+        }
+        Args ca = a;
+        ca.connect = out.address + ":" + std::to_string(out.port);
+        ca.discover = false;
+        return runClient(ca, content);
+    }
+    if (!a.roomJoin.empty()) {
+        const RoomInfo* found = nullptr;
+        for (auto& r : listed) if (r.roomName == a.roomJoin) { found = &r; break; }
+        if (!found || found->inMatch) {
+            Json e = Json::object();
+            e.set("role", Json::string("online_join")); e.set("ok", Json::boolean(false));
+            e.set("error", Json::string(!found ? "room not found" : "room in match"));
+            writeResult(a, e);
+            return 8;
+        }
+        Args ca = a;
+        ca.connect = found->address + ":" + std::to_string(found->port);
+        ca.discover = false;
+        return runClient(ca, content);
+    }
+    return 0;
+}
+
 }  // namespace
 
 int runHeadless(int argc, char** argv) {
@@ -369,6 +483,10 @@ int runHeadless(int argc, char** argv) {
         if (k == "--headless-host") a.role = "host";
         else if (k == "--headless-client") a.role = "client";
         else if (k == "--headless-local") a.role = "local";
+        else if (k == "--online") { a.online = argVal(i, argc, argv); if (a.role.empty()) a.role = "online"; }
+        else if (k == "--create-room") { a.roomCreate = argVal(i, argc, argv); if (a.role.empty()) a.role = "online"; }
+        else if (k == "--join-room") { a.roomJoin = argVal(i, argc, argv); if (a.role.empty()) a.role = "online"; }
+        else if (k == "--owner-start") { a.ownerStart = true; if (a.role.empty()) a.role = "online"; }
         else if (k == "--mode") a.mode = argVal(i, argc, argv);
         else if (k == "--map") a.map = argVal(i, argc, argv);
         else if (k == "--port") a.port = std::atoi(argVal(i, argc, argv));
@@ -396,5 +514,6 @@ int runHeadless(int argc, char** argv) {
     if (!content.load(p.base, err)) { logError("dados: %s", err.c_str()); return 2; }
     if (a.role == "local") return runLocal(a, content);
     if (a.role == "host") return runHost(a, content);
+    if (a.role == "online" || !a.online.empty() || !a.roomCreate.empty() || !a.roomJoin.empty()) return runOnline(a, content);
     return runClient(a, content);
 }

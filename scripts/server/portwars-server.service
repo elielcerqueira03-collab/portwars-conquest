@@ -1,0 +1,15 @@
+﻿[Unit]
+Description=PortWars: Conquest Dedicated Server
+After=network.target
+
+[Service]
+Type=simple
+User=portwars
+WorkingDirectory=/opt/portwars
+ExecStart=/opt/portwars/portwars_server --data /opt/portwars/data --config /opt/portwars/data/server/server.json
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

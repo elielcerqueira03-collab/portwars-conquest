@@ -1,0 +1,74 @@
+{
+  "id": 6,
+  "key": "danyel",
+  "name": "Danyel",
+  "title": "O Inventor de Campo",
+  "palette": [
+    "#49372C",
+    "#956440",
+    "#BB8050",
+    "#C8BC89"
+  ],
+  "attributes": {
+    "role": "engenheiro medieval",
+    "build": "técnico",
+    "weapon": "besta estilizada",
+    "sigil": "engrenagem com martelo"
+  },
+  "skills": [
+    {
+      "name": "Engrenagem",
+      "description": "Carrega a besta e aumenta a cadência de tiro.",
+      "glyph": "gear"
+    },
+    {
+      "name": "Virote Perfurante",
+      "description": "Dispara um virote com ponta reforçada contra armaduras.",
+      "glyph": "bolt"
+    },
+    {
+      "name": "Torre Portátil",
+      "description": "Arma uma pequena torre mecânica que atira por instantes.",
+      "glyph": "turret"
+    },
+    {
+      "name": "Óculos de Campo",
+      "description": "Ajusta as lentes e revela pontos fracos de estruturas.",
+      "glyph": "goggles"
+    },
+    {
+      "name": "Conserto",
+      "description": "Recupera estrutura próxima com ferramentas da mochila.",
+      "glyph": "repair"
+    }
+  ],
+  "icon_slot": 70,
+  "skill_slots": [
+    102,
+    103,
+    104,
+    105,
+    106
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}

@@ -139,7 +139,7 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
         h.active = true;
         h.bot = sc.bot;
         h.team = sc.team;
-        h.cls = sc.cls < CL_COUNT ? sc.cls : CL_WARRIOR;
+        h.cls = sc.cls < CL_COUNT ? sc.cls : CL_ELYEL;
         h.cosmetic = sc.cosmetic;
         std::strncpy(h.name, sc.name.c_str(), sizeof h.name - 1);
         h.level = 1;

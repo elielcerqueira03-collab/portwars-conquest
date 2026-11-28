@@ -4,6 +4,7 @@
   PortWars-Conquest-R36S-ARM64.zip    (estrutura PortMaster: ports/PortWars Conquest.sh + ports/portwarsconquest/)
   PortWars-Conquest-Windows-x64.zip
   PortWars-Conquest-Linux-x64.tar.gz
+  PortWars-Server-ARM64.tar.gz        (servidor dedicado Linux ARM64, quando builds/r36s/portwars_server existir)
   PortWars-Conquest-Source.zip
 
 Pre-requisitos: builds/windows (scripts/build_windows.ps1), builds/r36s e builds/linux (scripts/build_cross.py).
@@ -35,8 +36,10 @@ def common_files(dst):
     for f in ("README.md", "LICENSE", "CHANGELOG.md"):
         shutil.copy(os.path.join(ROOT, f), dst)
     os.makedirs(os.path.join(dst, "docs"), exist_ok=True)
-    for f in ("INSTALACAO.md", "CONTROLES.md"):
-        shutil.copy(os.path.join(ROOT, "docs", f), os.path.join(dst, "docs", f))
+    for f in ("INSTALACAO.md", "CONTROLES.md", "SERVIDOR_ONLINE.md"):
+        src = os.path.join(ROOT, "docs", f)
+        if os.path.exists(src):
+            shutil.copy(src, os.path.join(dst, "docs", f))
 
 
 def zipdir(src_dir, zip_path, arc_root=""):
@@ -59,6 +62,9 @@ def pkg_r36s():
     os.makedirs(game)
     shutil.copy(os.path.join(ROOT, "builds", "r36s", "portwarsconquest"), game)
     shutil.copy(os.path.join(ROOT, "builds", "r36s", "portwars_headless"), game)
+    srv = os.path.join(ROOT, "builds", "r36s", "portwars_server")
+    if os.path.exists(srv):
+        shutil.copy(srv, game)
     common_files(game)
     os.makedirs(os.path.join(game, "conf"), exist_ok=True)
     open(os.path.join(game, "conf", ".keep"), "w").close()
@@ -102,6 +108,8 @@ def pkg_windows():
         if f.endswith((".exe", ".dll")) and f != "pwtests.exe":
             shutil.copy(os.path.join(b, f), stage)
     common_files(stage)
+    if os.path.exists(os.path.join(ROOT, "docs", "SERVIDOR_ONLINE.md")):
+        shutil.copy(os.path.join(ROOT, "docs", "SERVIDOR_ONLINE.md"), os.path.join(stage, "docs", "SERVIDOR_ONLINE.md"))
     out = os.path.join(DIST, "PortWars-Conquest-Windows-x64.zip")
     zipdir(os.path.join(DIST, "windows"), out)
     return out
@@ -111,9 +119,13 @@ def pkg_linux():
     stage = os.path.join(DIST, "linux", "portwarsconquest")
     shutil.rmtree(os.path.join(DIST, "linux"), ignore_errors=True)
     os.makedirs(stage)
-    for f in ("portwarsconquest", "portwars_headless"):
-        shutil.copy(os.path.join(ROOT, "builds", "linux", f), stage)
+    for f in ("portwarsconquest", "portwars_headless", "portwars_server"):
+        p = os.path.join(ROOT, "builds", "linux", f)
+        if os.path.exists(p):
+            shutil.copy(p, stage)
     common_files(stage)
+    if os.path.exists(os.path.join(ROOT, "docs", "SERVIDOR_ONLINE.md")):
+        shutil.copy(os.path.join(ROOT, "docs", "SERVIDOR_ONLINE.md"), os.path.join(stage, "docs", "SERVIDOR_ONLINE.md"))
     with open(os.path.join(stage, "portwarsconquest.sh"), "w", newline="\n") as f:
         f.write('#!/bin/sh\n# requer libsdl2-2.0-0, libsdl2-image-2.0-0 e libsdl2-mixer-2.0-0\ncd "$(dirname "$0")"\nexec ./portwarsconquest "$@"\n')
     out = os.path.join(DIST, "PortWars-Conquest-Linux-x64.tar.gz")
@@ -144,11 +156,35 @@ def pkg_source():
     return out
 
 
+def pkg_server_arm64():
+    stage = os.path.join(DIST, "server-arm64", "portwars-server")
+    shutil.rmtree(os.path.join(DIST, "server-arm64"), ignore_errors=True)
+    os.makedirs(stage)
+    shutil.copy(os.path.join(ROOT, "builds", "r36s", "portwars_server"), stage)
+    copytree("data", os.path.join(stage, "data"))
+    copytree("scripts/server", os.path.join(stage, "scripts", "server"))
+    os.makedirs(os.path.join(stage, "docs"), exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "docs", "SERVIDOR_ONLINE.md"), os.path.join(stage, "docs", "SERVIDOR_ONLINE.md"))
+    for f in ("README.md", "LICENSE", "CHANGELOG.md"):
+        p = os.path.join(ROOT, f)
+        if os.path.exists(p):
+            shutil.copy(p, stage)
+    out = os.path.join(DIST, "PortWars-Server-ARM64.tar.gz")
+    with tarfile.open(out, "w:gz") as t:
+        def mode(ti):
+            if ti.name.endswith(("portwars_server", ".sh")):
+                ti.mode = 0o755
+            return ti
+        t.add(stage, arcname="portwars-server", filter=mode)
+    return out
+
+
 def main():
     os.makedirs(DIST, exist_ok=True)
     made = []
     for name, fn, need in (("R36S", pkg_r36s, "builds/r36s/portwarsconquest"), ("Windows", pkg_windows, "builds/windows/portwarsconquest.exe"),
-                           ("Linux", pkg_linux, "builds/linux/portwarsconquest"), ("Fonte", pkg_source, "src")):
+                           ("Linux", pkg_linux, "builds/linux/portwarsconquest"), ("Servidor ARM64", pkg_server_arm64, "builds/r36s/portwars_server"),
+                           ("Fonte", pkg_source, "src")):
         if not os.path.exists(os.path.join(ROOT, need)):
             print("pulado (%s ausente): %s" % (need, name))
             continue

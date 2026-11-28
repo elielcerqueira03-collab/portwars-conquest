@@ -1,0 +1,2 @@
+﻿# Lista simples de palavras bloqueadas em nomes de sala/jogador.
+# Uma entrada por linha, comparação sem diferenciar maiúsculas/minúsculas.

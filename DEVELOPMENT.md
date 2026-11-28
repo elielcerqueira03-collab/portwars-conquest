@@ -1,6 +1,7 @@
 # DEVELOPMENT: etapas, decisões e estado real
 
-Última atualização: 2026-11-28, versão 0.9.0.
+Última atualização: 2026-11-28, versão 0.10.0 (servidor online dedicado).
+
 
 ## Ambiente usado
 
@@ -9,7 +10,7 @@
 | Windows 11, Visual Studio 2019 Build Tools (MSVC 14.29), CMake 3.20 + Ninja | build Windows x64 |
 | Zig 0.13.0 | compilação cruzada aarch64 e x86_64 Linux, glibc 2.28 |
 | SDL2 2.32.10, SDL2_image 2.8.12, SDL2_mixer 2.8.2 (pacotes VC oficiais), ENet 1.3.18 (fonte) | bibliotecas |
-| Python 3.14 + Pillow | geradores de assets e mapas, proxy de rede, scripts de teste e empacotamento |
+| Python + Pillow + NumPy | geradores de arte e mapas, proxy de rede, scripts de teste e empacotamento |
 
 **Não havia R36S, WSL nem Docker disponíveis.** O executável ARM64 foi compilado e inspecionado (ELF aarch64, glibc ≤ 2.27, dependências SDL2 do sistema), mas **não foi executado em aparelho físico**.
 
@@ -21,29 +22,35 @@
 2. **Rede (feita junto com a simulação, sem adiar):**
    - ENet com servidor autoritativo, lobby, descoberta por broadcast e IP manual;
    - snapshots a 15 Hz, entradas com sequência, predição, reconciliação e interpolação;
-   - reconexão por token e aviso de queda do host.
+   - reconexão por token e aviso de queda do host;
+   - porta mestre online para status/criação de salas e servidor dedicado com até 32 salas.
+
 3. **Jogabilidade:**
-   - física de plataforma com coyote time e jump buffer, 4 classes com 5 ações cada;
+   - física de plataforma com coyote time e jump buffer, 7 heróis com 5 ações cada;
    - dano, bloqueio, crítico, atordoamento com imunidade, morte e renascimento com troca de classe e escolha de ponto;
    - captura de bandeiras, castelos (portão, torres, núcleo) e vitória por núcleo, por pontos ou por morte súbita.
 4. **Estratégia:** economia de ouro e suprimentos com mecanismos para quem está atrás, 6 tropas com IA por função, 4 ordens, 8 fortificações com regras de território, reparo, cerco e bots com 3 dificuldades.
 5. **Conteúdo:**
-   - `tools/gen_assets.py`: sprites de 4 classes × 4 equipes × 18 quadros, 6 tropas, 12 estruturas × 3 estados, tiles de 3 temas, fundos em 4 camadas, decoração, ícones, fonte com acentos, 30 sons e 2 trilhas;
+   - `tools/art/generate_art.py`: sprites de 7 heróis × 4 equipes × 18 quadros, retratos, emblemas, 35 ícones de habilidade, 6 tropas, 12 estruturas × 3 estados, tiles de 3 temas, fundos em 4 camadas e decoração;
+   - `tools/gen_assets.py`: fonte com acentos, 30 sons e 2 trilhas;
    - `tools/make_maps.py`: 3 mapas;
    - textos em pt_BR e en.
 6. **Cliente:**
    - telas de título, menus, configuração de partida, LAN (criar, buscar, IP, nome), lobby, partida, resultados, treino, tutorial, estatísticas, configurações, remapeamento e créditos;
    - HUD, menu radial, placar e mapa tático.
-7. **Portabilidade:** Windows (MSVC), Linux x64 e ARM64 (Zig com stubs das SDL2) e pacote PortMaster (`scripts/package.py`).
-8. **Qualidade:** 34 testes automatizados, 9 cenários de rede com processos reais e proxy de latência e perda, medições de desempenho e RAM. Veja `docs/TESTES.md`.
+7. **Portabilidade:** Windows (MSVC), Linux x64 e ARM64 (Zig com stubs das SDL2), pacote PortMaster (`scripts/package.py`) e pacote do servidor ARM64 (`scripts/server/package_server.py`).
+8. **Qualidade:** 38 testes automatizados, 9 cenários de LAN com processos reais e proxy de latência e perda, 2 cenários online com servidor + 3 clientes, medições de desempenho e RAM. Veja `docs/TESTES.md`.
+
 
 ## Decisões principais
 
 - **Motor próprio em C++17 + SDL2**, como pede a especificação. Fica leve (binário de 0,8 MB) e tem controle total do laço de 30 Hz. Engines genéricas foram descartadas pelo peso no RK3326.
 - **Host também no modo offline.** Partida local e LAN usam o mesmo código (`HostSession`), o que reduz a quantidade de bugs que só aparecem em rede.
+- **Servidor online sem SDL reaproveita o host.** `portwars_server` cria vários `HostSession` dedicados (`localSlot=-1`) e usa a mesma simulação/lobby do cliente; a sala sobrevive à saída do criador e transfere a propriedade para outro humano.
+
 - **Snapshot completo em vez de delta.** O tamanho medido fica entre 0,7 e 1,5 KB a 15 Hz (no máximo uns 25 KB/s por cliente), suficiente para Wi-Fi e muito mais simples e robusto contra perda. A compressão por delta fica como otimização futura.
 - **Stubs das SDL2 para linkar sem sysroot.** O binário usa as SDL2 do firmware, que o ArkOS e o PortMaster já trazem. A libc++ vai embutida, sem conflito com a libstdc++ do sistema.
-- **Assets por código (CC0):** nenhuma API de imagem nem asset de terceiros, e tudo é reproduzível com `python tools/gen_assets.py`.
+- **Assets por código (CC0):** nenhuma API de imagem nem asset de terceiros; arte visual reproduzível com `python tools/art/generate_art.py` e áudio/música com `python tools/gen_assets.py`.
 - **Renascimento avançado ligado nos 3 mapas** (renascer em bandeira própria). Sem isso, os atacantes caminhavam 25 s até a frente e nenhuma partida terminava por núcleo.
 
 ## Balanceamento: observações reais
@@ -63,7 +70,10 @@ Medido em partidas só de bots (`portwars_headless --headless-local`), 15 min, s
   - áudio;
   - Wi-Fi com adaptador USB.
 - O build Linux x64 também **não foi executado**, pois não havia Linux disponível.
-- **Migração de host** não foi implementada: se o anfitrião sair, todos voltam ao menu, como a especificação aceita.
+- O `portwars_server` foi validado em loopback no Windows; o deploy na Oracle Cloud (VM, systemd, firewall e teste externo) ainda não foi executado por falta de acesso/credenciais.
+
+- **Migração de host na LAN comum** não foi implementada: se o anfitrião jogador sair, os clientes voltam ao menu, como a especificação aceita. No servidor dedicado, a propriedade da sala é transferida e o `HostSession` continua rodando.
+
 - **Visibilidade:** a regra "sem revelar inimigos" vale só para o minimapa. Na tela principal, tudo que está no campo de visão aparece.
 - Os nomes dos botões (A/B/X/Y) seguem a convenção posicional do SDL GameController e podem aparecer trocados em alguns firmwares. Basta remapear em Configurações → Controles.
 - A trilha sonora tem 2 temas curtos em loop (título e batalha); vitória e derrota são jingles.
@@ -74,6 +84,8 @@ Medido em partidas só de bots (`portwars_headless --headless-local`), 15 min, s
 1. Testar no R36S: instalar o zip, abrir com `--fps` (ou ligar no código) e anotar o FPS em partidas de 4 jogadores com 48 tropas.
 2. Testar a LAN entre dois R36S: `portwars_headless --headless-host --wait 1` em um e `--headless-client --discover` no outro, depois pelo jogo normal.
 3. Ajustar o balanceamento com pessoas em `data/`.
+4. Provisionar a VM na Oracle Cloud, instalar `dist/PortWars-Server-ARM64.tar.gz`, liberar UDP `47900-47932` e testar o menu **Online** de fora da rede local.
+
 
 ## Atualização 2026-11-28 (tarde)
 
@@ -83,3 +95,21 @@ Medido em partidas só de bots (`portwars_headless --headless-local`), 15 min, s
 - Janela do Windows ajustada à área útil do monitor.
 - Dano reduzido: bots 45/65/85% conforme dificuldade; tropas causam 45% em heróis (data/balance.json: botDamage, unitVsHero).
 - Medição bot x bot, 20 min, 15 partidas: 3 a 4 terminam por núcleo (6 a 11 min); as demais por pontos. Calibrar com pessoas.
+
+## Revisão de arte e 7 heróis (2026-11-28)
+
+- Os 4 heróis antigos foram substituídos por 7 identidades fixas: Elyel, Yohann, Pedragon, Leonhart, Brunor, Vithur e Danyel. O limite continua sendo 4 jogadores e 4 equipes por partida.
+- Cada herói tem 18 quadros de animação em `assets/sprites/heroes.png`, retrato 96x96, emblema 32x32, 5 habilidades com ícone próprio, textos em pt_BR/en e arquivo em `data/classes/`.
+- A arte foi redesenhada com Python/Pillow/NumPy, sem copiar arquivos dos sites de referência. Direção, layout e licenças estão em `docs/ART_DIRECTION.md` e `docs/ASSET_LICENSES.md`.
+- `tools/gen_assets.py` não sobrescreve mais PNGs nem o manifesto de arte; ele gera apenas sons e música. O validador não destrutivo é `python tools/art/validate_assets.py`.
+- Capturas de antes/depois e pranchas ficam em `art_review/`. A validação estética final ainda depende de revisão humana; o ambiente desta sessão não permitiu abrir o navegador para referência visual.
+- Flags de captura adicionadas: `--hero 0..6` força o herói, `--screen setup` abre a seleção com retrato, `--demo castle|ffa --map vale|floresta|ruinas` escolhe o cenário da demonstração e `--screenshot` força a janela lógica a `640x480` para imagem pixel-perfect.
+
+## Servidor online (2026-11-28)
+
+- O protocolo da porta mestre passou para a versão 2: `PWQD` consulta salas, `PWQC` cria sala, `PWQS` consulta status, `PWQR` devolve sala, `PWQX` devolve erro e `PWQA` devolve versão/motd/contadores.
+- `portwars_server` abre a porta mestre `47900`, cria salas em `47901..47932`, aplica limites por IP, filtra nomes e encerra salas vazias em 60 s.
+- O cliente persistiu `onlineServer` em `config.json`; o menu **Online** usa `MasterClient` e conecta o ENet na porta devolvida pelo servidor.
+- No lobby, `MSG_ROOM_CONFIG`, `MSG_SLOT_KIND`, `MSG_START_REQUEST` e `MSG_KICK` são aceitos apenas do dono (`LobbyState::owner`); na ausência de dono, `PW_NO_OWNER` é usado.
+- O headless ganhou `--online`, `--create-room`, `--join-room`, `--owner-start` e `--start-delay`, permitindo testar o fluxo completo sem interface.
+- `python scripts\test_online.py` validou os cenários `status` e `match` com servidor + 3 clientes: versão `0.10.0`, criação no slot 0, 115 a 120 snapshots por cliente, 3 heróis vistos e erro médio de predição zero; o relatório fica em `builds/test_online_report.json`.

@@ -3,19 +3,23 @@
 ## Visão geral
 
 ```
-                      +-------------------- pwcore (sem SDL) --------------------+
- entrada -> LocalInput -> Session ----------> Sim (30 Hz, autoritativa) -> Snapshot |
-                      |   HostSession (offline ou LAN)  |  ClientSession (LAN)     |
-                      |   ENet + descoberta UDP         |  predição/interpolação   |
-                      +---------------------------------------------------------- +
-                                         | Snapshot interpolado + eventos
-                                         v
-                   WorldRenderer (320x240 -> 640x480) + HUD/menus (640x480) + Audio
+                       +------------------------ pwcore (sem SDL) ------------------------+
+  entrada -> LocalInput -> Session --------------> Sim (30 Hz, autoritativa) -> Snapshot |
+                       |   HostSession (offline, LAN ou sala dedicada) |  ClientSession  |
+                       |   ENet + descoberta UDP + MasterClient        |  predição/interp |
+                       +---------------------------------------------------------------- +
+                                             | Snapshot interpolado + eventos
+                                             v
+                    WorldRenderer (320x240 -> 640x480) + HUD/menus (640x480) + Audio
+
+  portwars_server (sem SDL) -> RoomServer -> HostSession dedicados -> salas UDP próprias
 ```
+
 
 - **A lógica do jogo não depende do SDL.** A biblioteca `pwcore` (simulação, rede, sessões, dados, salvamento) é usada pelo jogo, pelos testes (`pwtests`) e pelo executável sem vídeo (`portwars_headless`).
 - **Simulação de passo fixo:** 30 Hz, separada da renderização, que roda a 60 ou 30 FPS. O renderizador interpola entre dois snapshots.
 - **Um só caminho de código:** offline também usa `HostSession`, apenas sem rede. Por isso o modo local e o LAN se comportam igual.
+- **Online reaproveita esse caminho:** o servidor dedicado cria vários `HostSession` sem jogador local (`localSlot=-1`) e o cliente só troca a descoberta por `MasterClient`.
 
 ## Módulos (`src/`)
 
@@ -23,11 +27,20 @@
 |---|---|
 | `core/` | matemática e RNG determinístico, JSON (leitura/escrita, tolerante a BOM), serialização binária com limites, log, caminhos, idiomas |
 | `game/` | `balance` (dados), `map` (tiles + grafo de navegação), `world` (estado), `sim` (laço), `physics`, `combat`, `units`, `structures`, `bot`, `snapshot` |
-| `net/` | `net` (ENet servidor/cliente, descoberta por broadcast), `session` (host, cliente, lobby, conteúdo) |
+| `net/` | `net` (ENet servidor/cliente, descoberta por broadcast), `online` (porta mestre, status/criação, nomes), `session` (host, cliente, lobby, conteúdo) |
+| `server/` | `server` (`RoomServer`, limites por IP, salas dedicadas, log) e `main` (CLI do `portwars_server`) |
 | `rendering/` | `gfx` (SDL_Renderer, fonte UTF-8, sprites), `world_render` (parallax, tiles, entidades, eventos e efeitos), `particles` |
 | `ui/` | `menus`, `hud` (partida, radial, placar, renascimento, resultados, tutorial), `vkeyboard` |
 | `input/`, `audio/`, `save/` | controle/teclado com remapeamento, SDL2_mixer, configurações/estatísticas versionadas |
 | `app.cpp`, `main.cpp` | máquina de telas e laço principal; `headless.cpp` cuida dos modos de teste |
+
+## Servidor online
+
+- `RoomServer` escuta a porta mestre UDP `47900` e responde `PWQD` (lista), `PWQC` (criar) e `PWQS` (status). O cliente usa `MasterClient` e, com a `RoomInfo` recebida, conecta o ENet na porta da sala.
+- Cada sala é um `HostSession` dedicado com `localSlot=-1`. O nome do anfitrião exibido na lista vem do criador (`ServerRoom::creator`), não de um slot local.
+- Operações de lobby passam a depender de `LobbyState::owner`: configuração (`MSG_ROOM_CONFIG`), tipo de vaga (`MSG_SLOT_KIND`), início (`MSG_START_REQUEST`) e expulsão (`MSG_KICK`). Se o dono sai, `transferOwnerIfNeeded` escolhe outro humano.
+- Após o fim da partida, a sala dedicada volta automaticamente ao lobby em 20 s; salas vazias são fechadas em 60 s e salas fixas podem ser recriadas.
+- O servidor não usa SDL: `pwcore` fornece simulação, sessão, ENet, JSON, log e caminhos. Os scripts em `scripts/server/` instalam o binário como serviço systemd.
 
 ## Simulação (`Sim::step`)
 
@@ -71,10 +84,12 @@ Ordem de cada tick:
 | Arquivo | Conteúdo |
 |---|---|
 | `balance.json` | física, combate, captura, economia, progressão, castelo, tropas |
-| `classes/*.json` | atributos e habilidades das 4 classes |
+| `classes/*.json` | atributos e cinco habilidades dos 7 heróis |
 | `units/units.json`, `structures/structures.json` | tropas e estruturas |
 | `maps/*.json` | linhas de tiles + castelos, bandeiras, pontos de construção e decoração |
 | `localization/*.json` | textos em pt_BR e en |
+| `server/server.json` | porta mestre, faixa de portas das salas, motd, log, salas fixas e arquivo de palavras bloqueadas |
+| `server/badwords.txt` | palavras bloqueadas em nomes de jogador/sala |
 
 Os mapas são gerados por `tools/make_maps.py` e validados por `tools/map_tool.py validate`. Também podem ser editados à mão sem recompilar o jogo.
 

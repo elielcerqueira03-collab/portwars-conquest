@@ -4,6 +4,7 @@
 
 #include "../core/json.h"
 #include "../core/paths.h"
+#include "../game/balance.h"
 
 // valores de SDL_GameControllerButton (mantidos aqui para o nucleo nao depender do SDL)
 enum { GCB_A = 0, GCB_B = 1, GCB_X = 2, GCB_Y = 3, GCB_BACK = 4, GCB_START = 6, GCB_LSHOULDER = 9, GCB_RSHOULDER = 10,
@@ -62,6 +63,7 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.shake = j.flag("shake", st.shake);
             st.fps = int(j.num("fps", st.fps)) == 30 ? 30 : 60;
             st.lastIp = j.str("lastIp", st.lastIp).substr(0, 40);
+            st.onlineServer = j.str("onlineServer", "").substr(0, 128);
             st.gamePort = int(j.num("gamePort", st.gamePort));
             st.discoveryPort = int(j.num("discoveryPort", st.discoveryPort));
             st.prefMode = int(j.num("prefMode", 0)); st.prefMap = int(j.num("prefMap", 0));
@@ -77,7 +79,7 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             auto clampv = [](int& v, int lo, int hi) { if (v < lo) v = lo; if (v > hi) v = hi; };
             clampv(st.musicVol, 0, 100); clampv(st.sfxVol, 0, 100);
             clampv(st.gamePort, 1024, 65535); clampv(st.discoveryPort, 1024, 65535);
-            clampv(st.prefMode, 0, 4); clampv(st.prefDiff, 0, 2); clampv(st.prefClass, 0, 3); clampv(st.cosmetic, 0, 3);
+            clampv(st.prefMode, 0, 4); clampv(st.prefDiff, 0, 2); clampv(st.prefClass, 0, CL_COUNT - 1); clampv(st.cosmetic, 0, 3);
         } else {
             warn = "config.json corrompido; usando padroes (" + err + ")";
             backupCorrupt(cfg);
@@ -114,6 +116,7 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("shake", Json::boolean(st.shake));
     j.set("fps", Json::number(st.fps));
     j.set("lastIp", Json::string(st.lastIp));
+    j.set("onlineServer", Json::string(st.onlineServer));
     j.set("gamePort", Json::number(st.gamePort));
     j.set("discoveryPort", Json::number(st.discoveryPort));
     j.set("prefMode", Json::number(st.prefMode));

@@ -1,8 +1,10 @@
 // PortWars: Conquest - testes automatizados (unidade + integracao, incluindo rede real em loopback)
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <thread>
@@ -13,8 +15,10 @@
 #include "core/paths.h"
 #include "game/sim.h"
 #include "game/snapshot.h"
+#include "net/online.h"
 #include "net/session.h"
 #include "save/save.h"
+#include "server/server.h"
 
 static int gPass = 0, gFail = 0;
 static std::string gCurrent;
@@ -85,13 +89,42 @@ TEST(json_roundtrip) {
 TEST(balance_loaded) {
     bool ok = true;
     const Balance& b = gContent.bal;
-    CHECK(b.classes[CL_WARRIOR].hp == 150 && b.classes[CL_WARRIOR].attack == 20);
-    CHECK(b.classes[CL_ARCHER].hp == 90 && b.classes[CL_MAGE].hp == 80 && b.classes[CL_ENGINEER].hp == 115);
+    CHECK(CL_COUNT == 7);
+    CHECK(b.classes[CL_ELYEL].hp == 150 && b.classes[CL_ELYEL].attack == 22);
+    CHECK(b.classes[CL_YOHANN].hp == 80 && b.classes[CL_PEDRAGON].hp == 165 && b.classes[CL_LEONHART].hp == 120);
+    CHECK(b.classes[CL_BRUNOR].hp == 145 && b.classes[CL_VITHUR].hp == 90 && b.classes[CL_DANYEL].hp == 105);
+    for (int c = 0; c < CL_COUNT; c++) {
+        CHECK(std::string(heroKey(c)).rfind("class.", 0) == 0);
+        CHECK(!b.classes[c].id.empty());
+        for (int a = 0; a < AB_COUNT; a++) CHECK(!b.classes[c].ab[a].id.empty());
+    }
+    CHECK(b.classes[CL_DANYEL].buildSpeed > 2.f && b.classes[CL_BRUNOR].buildSpeed < 1.f);
+    CHECK(b.classes[CL_YOHANN].ab[AB_BASIC].kind == AbKind::Projectile);
+    CHECK(b.classes[CL_DANYEL].ab[AB_SKILL1].kind == AbKind::Repair);
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
     CHECK(b.structs[ST_GATE].hp == 1500 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 500);
     CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 12);
     CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
     CHECK(b.hash != 0);
+    return ok;
+}
+
+TEST(hero_asset_layout) {
+    bool ok = true;
+    std::ifstream f(joinPath(gBase, "assets/manifest.json"), std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    Json m;
+    std::string err;
+    CHECK(Json::parse(text, m, err));
+    CHECK(m["heroFrames"].size() == 18);
+    CHECK(m["icons"].size() == 128);
+    CHECK(m["icons"].at(64).asString() == "hero_elyel");
+    CHECK(m["icons"].at(70).asString() == "hero_danyel");
+    CHECK(m["icons"].at(72).asString() == "ab_elyel_0");
+    CHECK(m["icons"].at(106).asString() == "ab_danyel_4");
+    CHECK(m["icons"].at(8).asString() == "cls0");
+    CHECK(m["icons"].at(57).asString() == "shield");
+    CHECK(MAX_TEAMS == 4 && CL_COUNT == 7);
     return ok;
 }
 
@@ -166,27 +199,27 @@ TEST(coyote_time_and_jump_buffer) {
     const Map* m = gContent.find("vale");
     const Balance& b = gContent.bal;
     std::vector<Blocker> bl;
-    Hero h; h.active = true; h.cls = CL_WARRIOR; h.body.w = 10; h.body.h = 20;
+    Hero h; h.active = true; h.cls = CL_ELYEL; h.body.w = 10; h.body.h = 20;
     // borda da plataforma em (41..45, linha 16)
     h.body.pos = Vec2(45 * TILE + 14.f, 16 * TILE);
     h.body.onGround = true;
     h.input.mx = 1;
-    simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, nullptr);
+    simx::heroMove(h, b.classes[CL_ELYEL], b, *m, bl, SIM_DT, 1.f, nullptr);
     h.prevInput = h.input;
-    for (int i = 0; i < 3 && h.body.onGround; i++) { simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, nullptr); h.prevInput = h.input; }
+    for (int i = 0; i < 3 && h.body.onGround; i++) { simx::heroMove(h, b.classes[CL_ELYEL], b, *m, bl, SIM_DT, 1.f, nullptr); h.prevInput = h.input; }
     CHECK(!h.body.onGround);
     // ainda dentro do coyote time: o pulo deve sair
     h.input.buttons = BTN_JUMP;
     bool jumped = false;
-    simx::heroMove(h, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &jumped);
+    simx::heroMove(h, b.classes[CL_ELYEL], b, *m, bl, SIM_DT, 1.f, &jumped);
     CHECK(jumped);
     // jump buffer: apertar pouco antes de tocar o chao
     Hero g = h; g.body.pos = Vec2(30 * TILE, 18 * TILE - 6.f); g.body.vel = Vec2(0, 200); g.body.onGround = false; g.body.coyote = 0;
     g.input = InputCmd(); g.input.buttons = BTN_JUMP; g.prevInput = InputCmd();
     bool j2 = false;
-    simx::heroMove(g, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &j2);
+    simx::heroMove(g, b.classes[CL_ELYEL], b, *m, bl, SIM_DT, 1.f, &j2);
     g.prevInput = g.input;
-    for (int i = 0; i < 3 && !j2; i++) simx::heroMove(g, b.classes[CL_WARRIOR], b, *m, bl, SIM_DT, 1.f, &j2);
+    for (int i = 0; i < 3 && !j2; i++) simx::heroMove(g, b.classes[CL_ELYEL], b, *m, bl, SIM_DT, 1.f, &j2);
     CHECK(j2);
     return ok;
 }
@@ -222,8 +255,8 @@ TEST(melee_damage_knockback_and_block) {
     for (auto& h : s.w.heroes) h.invuln = 0;
     Hero& a = s.w.heroes[0];
     Hero& d = s.w.heroes[2];
-    a.cls = CL_WARRIOR;
-    d.cls = CL_WARRIOR;
+    a.cls = CL_ELYEL;
+    d.cls = CL_ELYEL;
     a.body.pos = Vec2(60 * TILE, 20 * TILE); a.facing = 1;
     d.body.pos = Vec2(60 * TILE + 14, 20 * TILE); d.facing = -1;
     stepN(s, 2);
@@ -293,10 +326,10 @@ TEST(death_respawn_and_class_change) {
     CHECK(h.respawn > 6.5f && h.respawn <= 7.01f);
     CHECK(int(s.w.heroes[2].gold) >= killerGold + 50);
     CHECK(s.w.heroes[2].stats.kills == 1);
-    s.action(1, {ActionType::ChangeClass, CL_MAGE, 0});
+    s.action(1, {ActionType::ChangeClass, CL_DANYEL, 0});
     stepN(s, int(7.2f * SIM_HZ));
     CHECK(h.state == HeroState::Alive);
-    CHECK(h.cls == CL_MAGE);
+    CHECK(h.cls == CL_DANYEL);
     CHECK(h.hp == h.maxHp);
     CHECK(h.invuln > 0);
     return ok;
@@ -468,7 +501,7 @@ TEST(build_rules_and_completion) {
     CHECK(s.w.structs[si].built);
     CHECK(h.stats.builds == 1);
     // engenheiro constroi mais rapido
-    h.cls = CL_ENGINEER;
+    h.cls = CL_DANYEL;
     h.body.pos = m.spots[size_t(castleSpot)].pos;
     CHECK(simx::buildAt(s.w, 0, ST_REINFGATE, &fail));
     int ri = simx::spotStructure(s.w, castleSpot);
@@ -664,6 +697,18 @@ TEST(snapshot_rejects_garbage) {
         Snapshot s;
         CHECK(!readSnapshot(r, s));
     }
+    if (w.size() > 68) {
+        auto badCls = w.buf;
+        badCls[23] = uint8_t(CL_COUNT);
+        ByteReader rc(badCls.data(), badCls.size());
+        Snapshot sc;
+        CHECK(!readSnapshot(rc, sc));
+        auto badPending = w.buf;
+        badPending[66] = uint8_t(CL_COUNT);
+        ByteReader rp(badPending.data(), badPending.size());
+        Snapshot sp;
+        CHECK(!readSnapshot(rp, sp));
+    }
     return ok;
 }
 
@@ -683,6 +728,209 @@ TEST(settings_lobby_serialization) {
     w2.buf[w2.buf.size() - 7] = 9;  // equipe invalida no ultimo slot
     LobbyState l3; ByteReader r3(w2.buf.data(), w2.buf.size());
     CHECK(!readLobby(r3, l3));
+    return ok;
+}
+
+// ------------------------------------------------------------------ online (mestre + sala dedicada)
+
+TEST(online_master_packets) {
+    bool ok = true;
+    const uint32_t nonce = 0x12345678u;
+
+    ByteWriter ask;
+    CHECK(masterWriteDiscover(ask, PW_PROTOCOL, nonce));
+    ByteReader ra(ask.buf.data(), ask.buf.size());
+    CHECK(ra.u32() == 0x44515750u);
+    CHECK(ra.u16() == PW_PROTOCOL);
+    CHECK(ra.u32() == nonce);
+    CHECK(ra.ok && ra.atEnd());
+
+    ByteWriter cr;
+    CHECK(masterWriteCreate(cr, PW_PROTOCOL, nonce, "Sala Online", "Ana", uint8_t(GameMode::CastleWar), "vale", 15, 1));
+    ByteReader rc(cr.buf.data(), cr.buf.size());
+    CHECK(rc.u32() == 0x43515750u);
+    CHECK(rc.u16() == PW_PROTOCOL);
+    CHECK(rc.u32() == nonce);
+    CHECK(rc.str(32) == "Sala Online");
+    CHECK(rc.str(32) == "Ana");
+    CHECK(rc.u8() == uint8_t(GameMode::CastleWar));
+    CHECK(rc.str(32) == "vale");
+    CHECK(rc.u8() == 15);
+    CHECK(rc.u8() == 1);
+    CHECK(rc.ok && rc.atEnd());
+
+    ByteWriter rep;
+    rep.u32(0x52515750u); rep.u16(PW_PROTOCOL); rep.u32(nonce);
+    rep.str("Sala Online"); rep.str("Ana"); rep.str("vale");
+    rep.u8(2); rep.u8(4); rep.u8(uint8_t(GameMode::CastleWar)); rep.u8(0); rep.u16(48201);
+    RoomInfo info;
+    CHECK(masterParseReply(rep.buf.data(), rep.buf.size(), info, PW_PROTOCOL));
+    CHECK(info.roomName == "Sala Online" && info.hostName == "Ana" && info.mapId == "vale");
+    CHECK(info.players == 2 && info.maxPlayers == 4 && info.port == 48201 && info.inMatch == 0);
+    std::vector<uint8_t> trunc(rep.buf.begin(), rep.buf.end() - 1);
+    RoomInfo badInfo;
+    CHECK(!masterParseReply(trunc.data(), trunc.size(), badInfo, PW_PROTOCOL));
+    CHECK(!masterParseReply(rep.buf.data(), rep.buf.size(), badInfo, PW_PROTOCOL + 1));
+
+    ByteWriter er;
+    er.u32(0x58515750u); er.u16(PW_PROTOCOL); er.u32(nonce); er.u8(ME_FULL); er.str("servidor cheio");
+    uint8_t reason = 0; std::string msg;
+    CHECK(masterParseError(er.buf.data(), er.buf.size(), reason, msg));
+    CHECK(reason == ME_FULL && msg == "servidor cheio");
+    trunc.assign(er.buf.begin(), er.buf.end() - 1);
+    CHECK(!masterParseError(trunc.data(), trunc.size(), reason, msg));
+
+    ByteWriter stat;
+    stat.u32(0x41515750u); stat.u16(PW_PROTOCOL); stat.u32(nonce);
+    stat.str(PW_SERVER_VERSION); stat.u16(3); stat.u16(7); stat.str("Servidor de teste");
+    MasterStatus st;
+    CHECK(masterParseStatus(stat.buf.data(), stat.buf.size(), st));
+    CHECK(st.version == PW_SERVER_VERSION && st.rooms == 3 && st.players == 7 && st.motd == "Servidor de teste");
+    trunc.assign(stat.buf.begin(), stat.buf.end() - 1);
+    CHECK(!masterParseStatus(trunc.data(), trunc.size(), st));
+
+    std::vector<std::string> badWords = {"palavra"};
+    CHECK(sanitizeName("  Sala Limpa ", badWords) == "Sala Limpa");
+    CHECK(sanitizeName("PALAVRA ruim", badWords).empty());
+    CHECK(sanitizeName(std::string(40, 'x'), badWords).size() == 20);
+    return ok;
+}
+
+TEST(online_server_create_list_and_limit) {
+    bool ok = true;
+    std::string logPath = joinPath(gBase, "builds/test_online_server.log");
+    makeDirs(joinPath(gBase, "builds"));
+    std::remove(logPath.c_str());
+
+    ServerConfig cfg;
+    cfg.masterPort = 48200;
+    cfg.firstRoomPort = 48201;
+    cfg.maxRooms = 4;
+    cfg.motd = "Servidor de teste";
+    cfg.logFile = logPath;
+    RoomServer server;
+    std::string err;
+    CHECK(server.init(gBase, cfg, err));
+    if (!server.roomCount()) return ok;
+
+    MasterClient mc;
+    RoomInfo room;
+    uint8_t reason = 0;
+    std::string msg, netErr;
+    CHECK(mc.createRoom("127.0.0.1", cfg.masterPort, PW_PROTOCOL, "Sala Online", "Ana",
+                        uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
+    CHECK(room.port == cfg.firstRoomPort && room.roomName == "Sala Online" && room.hostName == "Ana");
+    CHECK(server.roomCount() == 1);
+    CHECK(server.playerCount() == 0);
+
+    CHECK(!mc.createRoom("127.0.0.1", cfg.masterPort, PW_PROTOCOL, "", "Ana",
+                         uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
+    CHECK(reason == ME_NAME);
+
+    DiscoveryClient dc;
+    CHECK(dc.startTarget("127.0.0.1", cfg.masterPort));
+    bool listed = false;
+    for (int i = 0; i < 30 && !listed; i++) {
+        if (i % 10 == 0) dc.ping();
+        server.poll();
+        dc.poll();
+        for (auto& r : dc.rooms) if (r.roomName == "Sala Online" && r.port == cfg.firstRoomPort) listed = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(listed);
+
+    MasterStatus st;
+    CHECK(mc.status("127.0.0.1", cfg.masterPort, PW_PROTOCOL, st, netErr, 1.0));
+    CHECK(st.version == PW_SERVER_VERSION && st.rooms == 1 && st.motd == "Servidor de teste");
+
+    for (int i = 0; i < 2; i++) {
+        std::string name = "Sala " + std::to_string(i + 2);
+        CHECK(mc.createRoom("127.0.0.1", cfg.masterPort, PW_PROTOCOL, name, "Ana",
+                            uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
+    }
+    CHECK(server.roomCount() == 3);
+    CHECK(!mc.createRoom("127.0.0.1", cfg.masterPort, PW_PROTOCOL, "Quarta Sala", "Ana",
+                         uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
+    CHECK(reason == ME_LIMIT);
+    CHECK(!mc.createRoom("127.0.0.1", cfg.masterPort, PW_PROTOCOL + 1, "Sala Versao", "Ana",
+                         uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
+    CHECK(reason == ME_VERSION);
+    server.shutdown();
+    return ok;
+}
+
+TEST(online_dedicated_owner_and_return) {
+    bool ok = true;
+    HostSession host;
+    std::string err;
+    CHECK(host.initDedicated(&gContent, "Sala Online", 48220, 0, err));
+    CHECK(host.localSlot == -1 && host.ownerSlot() == -1);
+
+    LocalInput empty;
+    auto a = std::make_unique<ClientSession>();
+    auto b = std::make_unique<ClientSession>();
+    std::unique_ptr<ClientSession> c;
+    CHECK(a->connect(&gContent, "127.0.0.1", 48220, "Ana", 0, 0, err));
+    CHECK(b->connect(&gContent, "127.0.0.1", 48220, "Bruno", 0, 0, err));
+    auto pump = [&](double sec) {
+        double t = 0;
+        while (t < sec) {
+            host.update(0.01, empty);
+            if (a) a->update(0.01, empty);
+            if (b) b->update(0.01, empty);
+            if (c) c->update(0.01, empty);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            t += 0.01;
+        }
+    };
+    pump(1.5);
+    CHECK(host.lobby.playerCount() == 2);
+    CHECK(host.ownerSlot() == 0);
+    CHECK(a->isOwner() && !b->isOwner());
+
+    a.reset();
+    pump(2.0);
+    CHECK(host.ownerSlot() == 1);
+    CHECK(b->isOwner());
+
+    c = std::make_unique<ClientSession>();
+    CHECK(c->connect(&gContent, "127.0.0.1", 48220, "Carlos", 0, 0, err));
+    pump(1.0);
+    CHECK(host.lobby.playerCount() == 2);
+    CHECK(c->localSlot == 0);
+
+    c->configureRoom(GameMode::CastleWar, "vale", 20, Difficulty::Hard);
+    pump(0.5);
+    CHECK(host.lobby.timeLimit == 15);
+    b->configureRoom(GameMode::CastleWar, "vale", 10, Difficulty::Easy);
+    pump(0.5);
+    CHECK(host.lobby.timeLimit == 10 && host.lobby.difficulty == Difficulty::Easy);
+
+    int cslot = c->localSlot;
+    b->kickPlayer(cslot);
+    pump(1.0);
+    CHECK(host.lobby.slots[cslot].kind == SlotKind::Empty);
+
+    b->setSlotKindRequest(0, SlotKind::Bot);
+    b->setLobbyChoice(1, CL_YOHANN, true);
+    pump(0.8);
+    std::string why;
+    CHECK(host.canStart(why));
+    b->requestStart();
+    pump(1.0);
+    CHECK(host.phase == Session::Phase::Match && b->phase == Session::Phase::Match);
+
+    host.sim.w.state = MatchState::Ended;
+    for (int i = 0; i < 45; i++) {
+        host.update(0.5, empty);
+        b->update(0.5, empty);
+    }
+    CHECK(host.phase == Session::Phase::Lobby);
+    CHECK(b->backToLobby || b->phase == Session::Phase::Lobby);
+    CHECK(host.lobby.slots[0].kind == SlotKind::Bot);
+    CHECK(host.lobby.slots[1].ready == 0);
+
+    host.shutdown();
     return ok;
 }
 
@@ -746,7 +994,7 @@ TEST(lan_four_players_loopback) {
     for (auto& c : rig.clients) {
         CHECK(c->phase == Session::Phase::Lobby);
         const LobbySlot& me = c->lobby.slots[c->localSlot];
-        c->setLobbyChoice(me.team, CL_ARCHER, true);
+        c->setLobbyChoice(me.team, CL_YOHANN, true);
     }
     rig.pump(0.8);
     std::string why;
@@ -768,7 +1016,7 @@ TEST(lan_four_players_loopback) {
         int seen = 0;
         for (auto& h : c->view().heroes) seen += h.active;
         CHECK(seen == 4);
-        CHECK(c->view().heroes[slot].cls == CL_ARCHER);
+        CHECK(c->view().heroes[slot].cls == CL_YOHANN);
     }
     // acao confiavel (recrutar) chega ao host
     int before = rig.host.sim.w.teamUnits(rig.clients[0]->lobby.slots[rig.clients[0]->localSlot].team);

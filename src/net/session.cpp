@@ -59,8 +59,9 @@ bool readSettings(ByteReader& r, MatchSettings& s) {
 }
 
 void writeLobby(const LobbyState& l, ByteWriter& w) {
-    w.str(l.roomName); w.u8(uint8_t(l.mode)); w.str(l.mapId); w.u8(uint8_t(l.timeLimit)); w.u8(uint8_t(l.difficulty));
+    w.str(l.roomName); w.u8(uint8_t(l.mode)); w.str(l.mapId); w.u8(uint8_t(l.timeLimit));     w.u8(uint8_t(l.difficulty));
     w.u8(l.inMatch ? 1 : 0);
+    w.u8(l.owner);
     for (auto& s : l.slots) {
         w.u8(uint8_t(s.kind)); w.str(s.name); w.u8(s.team); w.u8(s.cls); w.u8(s.ready); w.u8(s.cosmetic); w.u16(s.ping);
         w.u8(s.connected ? 1 : 0);
@@ -76,6 +77,9 @@ bool readLobby(ByteReader& r, LobbyState& l) {
     if (d > 2) return false;
     l.difficulty = Difficulty(d);
     l.inMatch = r.u8() != 0;
+    uint8_t owner = r.u8();
+    if (owner >= MAX_HEROES && owner != PW_NO_OWNER) return false;
+    l.owner = owner;
     for (auto& s : l.slots) {
         uint8_t k = r.u8();
         if (k > uint8_t(SlotKind::Closed)) return false;
@@ -135,6 +139,26 @@ bool HostSession::init(const Content* c, const std::string& roomName, const std:
     return true;
 }
 
+bool HostSession::initDedicated(const Content* c, const std::string& roomName, uint16_t port, uint16_t discoveryPort, std::string& err) {
+    content = c;
+    dedicated_ = true;
+    net_ = true;
+    port_ = port;
+    hostName_ = "Servidor";
+    phase = Phase::Lobby;
+    lobby = LobbyState();
+    lobby.roomName = roomName;
+    lobby.owner = PW_NO_OWNER;
+    localSlot = -1;
+    seed_ = uint32_t(nowSeconds() * 1000.0) ^ 0x5A5Au;
+    if (!netInit()) { err = "net.init_failed"; return false; }
+    if (!server_.start(port, MAX_HEROES + 4, err)) { netShutdown(); net_ = false; return false; }
+    if (discoveryPort != 0) disc_.start(discoveryPort);
+    configure(GameMode::CastleWar, "vale", 15, Difficulty::Normal);
+    logInfo("host dedicado: sala '%s' na porta %u", roomName.c_str(), unsigned(port));
+    return true;
+}
+
 int HostSession::maxPlayers() const {
     return lobby.mode == GameMode::Duel ? 2 : MAX_HEROES;
 }
@@ -152,7 +176,12 @@ void HostSession::configure(GameMode mode, const std::string& mapId, int timeLim
             s.kind = SlotKind::Closed;
             continue;
         }
-        if (s.kind == SlotKind::Closed || s.kind == SlotKind::Empty) { s.kind = SlotKind::Bot; s.name = botName(i); s.cls = uint8_t((i + 1) % CL_COUNT); }
+        if (dedicated_) {
+            if (s.kind == SlotKind::Human && s.peer < 0) { s.kind = SlotKind::Empty; s.name.clear(); s.ready = 0; s.token = 0; }
+            if (s.kind == SlotKind::Closed) { s.kind = SlotKind::Empty; s.name.clear(); s.ready = 0; }
+        } else if (s.kind == SlotKind::Closed || s.kind == SlotKind::Empty) {
+            s.kind = SlotKind::Bot; s.name = botName(i); s.cls = uint8_t((i + 1) % CL_COUNT);
+        }
         switch (mode) {
             case GameMode::CastleWar: case GameMode::Training: s.team = uint8_t(i < 2 ? 0 : 1); break;
             case GameMode::Duel: s.team = uint8_t(i); break;
@@ -160,13 +189,15 @@ void HostSession::configure(GameMode mode, const std::string& mapId, int timeLim
             case GameMode::Coop: s.team = uint8_t(s.kind == SlotKind::Human ? 0 : (i < 2 ? 0 : 1)); break;
         }
         if (s.kind == SlotKind::Bot) s.ready = 1;
+        else if (dedicated_ && s.kind != SlotKind::Human) s.ready = 0;
     }
     if (mode == GameMode::Coop) for (auto& s : lobby.slots) if (s.kind == SlotKind::Human) s.team = 0;
     lobbyTimer_ = 0;
 }
 
 void HostSession::setSlotKind(int slot, SlotKind k) {
-    if (slot <= 0 || slot >= MAX_HEROES) return;
+    if ((dedicated_ ? slot < 0 : slot <= 0) || slot >= maxPlayers()) return;
+    if (dedicated_ && slot == ownerSlot()) return;
     LobbySlot& s = lobby.slots[slot];
     if (s.kind == SlotKind::Closed || s.kind == SlotKind::Human) return;
     s.kind = k;
@@ -190,6 +221,7 @@ void HostSession::setSlotClass(int slot, int cls) {
 }
 
 void HostSession::setLobbyChoice(int team, int cls, bool ready) {
+    if (localSlot < 0) return;
     setSlotTeam(localSlot, team);
     setSlotClass(localSlot, cls);
     lobby.slots[localSlot].ready = ready ? 1 : 0;
@@ -235,6 +267,7 @@ bool HostSession::startMatch(uint32_t seed, std::string& err) {
     tickCount_ = 0;
     netEvents_.clear();
     endBroadcast_ = false;
+    endTimer_ = -1;
     buildSnapshot(sim.w, cur_, false);
     prev_ = cur_;
     view_ = cur_;
@@ -253,13 +286,21 @@ bool HostSession::startMatch(uint32_t seed, std::string& err) {
 void HostSession::returnToLobby() {
     phase = Phase::Lobby;
     lobby.inMatch = false;
+    endTimer_ = -1;
     for (auto& s : lobby.slots) if (s.kind == SlotKind::Human) s.ready = 0;
-    lobby.slots[localSlot].ready = 1;
+    if (localSlot >= 0 && lobby.slots[localSlot].kind == SlotKind::Human) lobby.slots[localSlot].ready = 1;
     // quem caiu durante a partida libera a vaga
-    for (int i = 0; i < MAX_HEROES; i++)
-        if (lobby.slots[i].kind == SlotKind::Human && lobby.slots[i].peer < 0 && i != localSlot) {
+    for (int i = 0; i < MAX_HEROES; i++) {
+        if (lobby.slots[i].kind != SlotKind::Human) continue;
+        if (lobby.slots[i].peer >= 0 || i == localSlot) continue;
+        if (dedicated_) {
+            lobby.slots[i].kind = SlotKind::Empty; lobby.slots[i].name.clear(); lobby.slots[i].ready = 0;
+            lobby.slots[i].token = 0; lobby.slots[i].connected = false;
+        } else {
             lobby.slots[i].kind = SlotKind::Bot; lobby.slots[i].name = botName(i); lobby.slots[i].ready = 1; lobby.slots[i].connected = true;
         }
+    }
+    transferOwnerIfNeeded(-1);
     if (net_) {
         ByteWriter w; w.u8(MSG_TO_LOBBY);
         server_.broadcast(CH_RELIABLE, w.buf, true);
@@ -270,6 +311,41 @@ void HostSession::returnToLobby() {
 int HostSession::slotOfPeer(int peer) const {
     for (int i = 0; i < MAX_HEROES; i++) if (lobby.slots[i].peer == peer && lobby.slots[i].kind == SlotKind::Human) return i;
     return -1;
+}
+
+void HostSession::transferOwnerIfNeeded(int leftSlot) {
+    if (!dedicated_) return;
+    int owner = ownerSlot();
+    if (owner >= 0 && owner != leftSlot && lobby.slots[owner].kind == SlotKind::Human &&
+        lobby.slots[owner].peer >= 0 && lobby.slots[owner].connected) return;
+    int next = -1;
+    for (int i = 0; i < MAX_HEROES; i++) {
+        const LobbySlot& s = lobby.slots[i];
+        if (s.kind == SlotKind::Human && s.peer >= 0 && s.connected) { next = i; break; }
+    }
+    lobby.owner = next < 0 ? uint8_t(PW_NO_OWNER) : uint8_t(next);
+    if (next >= 0) logInfo("host dedicado: novo dono '%s' no slot %d", lobby.slots[next].name.c_str(), next);
+    lobbyTimer_ = 0;
+}
+
+void HostSession::requestStart() {
+    if (!dedicated_ || phase != Phase::Lobby || ownerSlot() != localSlot) return;
+    std::string err;
+    startMatch(uint32_t(nowSeconds() * 1000.0) ^ 0x1357u, err);
+}
+
+void HostSession::kickPlayer(int slot) {
+    if (!dedicated_ || phase != Phase::Lobby || slot < 0 || slot >= MAX_HEROES) return;
+    if (slot == ownerSlot()) return;
+    LobbySlot& s = lobby.slots[slot];
+    if (s.kind != SlotKind::Human || s.peer < 0) return;
+    server_.disconnect(s.peer);
+    s.peer = -1;
+    s.kind = SlotKind::Empty;
+    s.name.clear();
+    s.ready = 0;
+    s.token = 0;
+    sendLobby();
 }
 
 void HostSession::sendLobby() {
@@ -309,9 +385,12 @@ void HostSession::handle(NetEvent& ev) {
             GameEvent fe; fe.type = EV_PLAYER_LEFT; fe.a = uint8_t(s);
             feed.push_back(fe);
             broadcastFeed({fe});
+        } else if (dedicated_) {
+            sl.kind = SlotKind::Empty; sl.name.clear(); sl.ready = 0; sl.token = 0; sl.connected = false;
         } else {
             sl.kind = SlotKind::Bot; sl.name = botName(s); sl.ready = 1; sl.token = 0;
         }
+        transferOwnerIfNeeded(s);
         sendLobby();
         return;
     }
@@ -345,8 +424,9 @@ void HostSession::handle(NetEvent& ev) {
                     if (lobby.slots[i].kind == SlotKind::Human && lobby.slots[i].token == token && lobby.slots[i].peer < 0) { target = i; reconnect = true; }
             if (target < 0) {
                 if (phase == Phase::Match) { reject(RJ_IN_MATCH); return; }
-                for (int i = 1; i < maxPlayers() && target < 0; i++) if (lobby.slots[i].kind == SlotKind::Empty) target = i;
-                for (int i = 1; i < maxPlayers() && target < 0; i++) if (lobby.slots[i].kind == SlotKind::Bot) target = i;
+                int first = dedicated_ ? 0 : 1;
+                for (int i = first; i < maxPlayers() && target < 0; i++) if (lobby.slots[i].kind == SlotKind::Empty) target = i;
+                for (int i = first; i < maxPlayers() && target < 0; i++) if (lobby.slots[i].kind == SlotKind::Bot) target = i;
             }
             if (target < 0) { reject(RJ_FULL); return; }
             LobbySlot& sl = lobby.slots[target];
@@ -357,6 +437,7 @@ void HostSession::handle(NetEvent& ev) {
             sl.connected = true;
             if (!reconnect) { sl.ready = 0; sl.token = (tokenGen_ = tokenGen_ * 1103515245u + 12345u + uint32_t(target)) | 1u; }
             if (lobby.mode == GameMode::Coop) sl.team = 0;
+            if (dedicated_ && ownerSlot() < 0) lobby.owner = uint8_t(target);
             ByteWriter w;
             w.u8(MSG_WELCOME); w.u8(uint8_t(target)); w.u32(sl.token); w.u8(reconnect ? 1 : 0);
             server_.send(ev.peer, CH_RELIABLE, w.buf, true);
@@ -409,6 +490,38 @@ void HostSession::handle(NetEvent& ev) {
             sim.action(slot, a);
             break;
         }
+        case MSG_ROOM_CONFIG: {
+            if (!dedicated_ || phase != Phase::Lobby || slot != ownerSlot()) return;
+            uint8_t mode = r.u8(), time = r.u8(), diff = r.u8();
+            std::string mapId = r.str(32);
+            if (!r.ok || !r.atEnd() || mode > uint8_t(GameMode::Training) || diff > 2) return;
+            if (!(time == 0 || (time >= 5 && time <= 20))) return;
+            if (!content || !content->find(mapId)) return;
+            configure(GameMode(mode), mapId, time, Difficulty(diff));
+            sendLobby();
+            break;
+        }
+        case MSG_SLOT_KIND: {
+            if (!dedicated_ || phase != Phase::Lobby || slot != ownerSlot()) return;
+            uint8_t target = r.u8(), kind = r.u8();
+            if (!r.ok || !r.atEnd() || kind > uint8_t(SlotKind::Closed)) return;
+            setSlotKind(target, SlotKind(kind));
+            sendLobby();
+            break;
+        }
+        case MSG_START_REQUEST: {
+            if (!dedicated_ || phase != Phase::Lobby || slot != ownerSlot() || !r.atEnd()) return;
+            std::string err;
+            startMatch(uint32_t(nowSeconds() * 1000.0) ^ 0x2468u, err);
+            break;
+        }
+        case MSG_KICK: {
+            if (!dedicated_ || phase != Phase::Lobby || slot != ownerSlot()) return;
+            uint8_t target = r.u8();
+            if (!r.ok || !r.atEnd()) return;
+            kickPlayer(target);
+            break;
+        }
         default: break;
     }
 }
@@ -433,13 +546,20 @@ void HostSession::update(double dt, LocalInput& in) {
         }
     }
     if (phase != Phase::Match) return;
+    if (dedicated_ && sim.ended()) {
+        if (endTimer_ < 0) endTimer_ = 20.0;
+        endTimer_ -= dt;
+        if (endTimer_ <= 0) { returnToLobby(); return; }
+    }
     acc_ += dt;
     if (acc_ > 0.25) acc_ = 0.25;  // evita espiral se o aparelho travar
     while (acc_ >= SIM_DT) {
         acc_ -= SIM_DT;
-        Hero& lh = sim.w.heroes[localSlot];
-        if (lh.active && !lh.bot) sim.setInput(localSlot, in.take(++seqLocal_));
-        else in.latched = 0;
+        if (!dedicated_ && localSlot >= 0) {
+            Hero& lh = sim.w.heroes[localSlot];
+            if (lh.active && !lh.bot) sim.setInput(localSlot, in.take(++seqLocal_));
+            else in.latched = 0;
+        } else in.latched = 0;
         for (int i = 0; i < MAX_HEROES; i++) {
             if (i == localSlot || lobby.slots[i].kind != SlotKind::Human || lobby.slots[i].peer < 0) continue;
             auto& q = inq_[i];
@@ -511,6 +631,30 @@ void ClientSession::sendAction(const ActionCmd& a) {
 void ClientSession::setLobbyChoice(int team, int cls, bool ready) {
     ByteWriter w;
     w.u8(MSG_LOBBY_SET); w.u8(uint8_t(team)); w.u8(uint8_t(cls)); w.u8(ready ? 1 : 0);
+    client_.send(CH_RELIABLE, w.buf, true);
+}
+
+void ClientSession::configureRoom(GameMode mode, const std::string& mapId, int timeLimit, Difficulty d) {
+    ByteWriter w;
+    w.u8(MSG_ROOM_CONFIG); w.u8(uint8_t(mode)); w.u8(uint8_t(timeLimit)); w.u8(uint8_t(d)); w.str(mapId);
+    client_.send(CH_RELIABLE, w.buf, true);
+}
+
+void ClientSession::setSlotKindRequest(int slot, SlotKind kind) {
+    ByteWriter w;
+    w.u8(MSG_SLOT_KIND); w.u8(uint8_t(slot)); w.u8(uint8_t(kind));
+    client_.send(CH_RELIABLE, w.buf, true);
+}
+
+void ClientSession::requestStart() {
+    ByteWriter w;
+    w.u8(MSG_START_REQUEST);
+    client_.send(CH_RELIABLE, w.buf, true);
+}
+
+void ClientSession::kickPlayer(int slot) {
+    ByteWriter w;
+    w.u8(MSG_KICK); w.u8(uint8_t(slot));
     client_.send(CH_RELIABLE, w.buf, true);
 }
 

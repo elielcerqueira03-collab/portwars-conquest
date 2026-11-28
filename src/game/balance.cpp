@@ -3,12 +3,17 @@
 #include "../core/json.h"
 #include "../core/paths.h"
 
-static const char* kClassIds[CL_COUNT] = {"warrior", "archer", "mage", "engineer"};
+static const char* kClassIds[CL_COUNT] = {"elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel"};
 static const char* kUnitIds[UT_COUNT] = {"soldier", "archer", "spearman", "knight", "healer", "siege"};
 static const char* kStructIds[ST_COUNT] = {"gate", "core", "castle_tower", "turret", "barricade", "archer_tower",
                                            "magic_tower", "catapult", "ballista", "heal_post", "barracks", "reinforced_gate"};
 
 const char* classKey(int c) { return (c >= 0 && c < CL_COUNT) ? kClassIds[c] : "?"; }
+const char* heroKey(int c) {
+    static const char* keys[CL_COUNT] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart",
+                                         "class.brunor", "class.vithur", "class.danyel"};
+    return (c >= 0 && c < CL_COUNT) ? keys[c] : "?";
+}
 const char* unitKey(int u) { return (u >= 0 && u < UT_COUNT) ? kUnitIds[u] : "?"; }
 const char* structKey(int s) { return (s >= 0 && s < ST_COUNT) ? kStructIds[s] : "?"; }
 

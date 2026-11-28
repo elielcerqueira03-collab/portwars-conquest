@@ -1,0 +1,75 @@
+{
+  "id": 4,
+  "key": "brunor",
+  "name": "Brunor",
+  "title": "O Senhor dos Dois Machados",
+  "palette": [
+    "#4D3025",
+    "#805032",
+    "#B87938",
+    "#EA8840"
+  ],
+  "attributes": {
+    "role": "batedor de linha",
+    "build": "musculoso",
+    "weapon": "dois machados pesados",
+    "sigil": "machados cruzados",
+    "skin": "#4D3025"
+  },
+  "skills": [
+    {
+      "name": "Machados Cruzados",
+      "description": "Cruzada dupla que abre brecha na formação inimiga.",
+      "glyph": "axes"
+    },
+    {
+      "name": "Fenda Bruta",
+      "description": "Golpe descendente com os dois machados, alto dano em estruturas.",
+      "glyph": "cleave"
+    },
+    {
+      "name": "Tremor",
+      "description": "Bate os pés e faz o chão estremecer, derrubando tropas leves.",
+      "glyph": "quake"
+    },
+    {
+      "name": "Grito de Guerra",
+      "description": "Encoraja tropas próximas e quebra o medo.",
+      "glyph": "warcry"
+    },
+    {
+      "name": "Arremesso",
+      "description": "Lança um machado girando contra alvos distantes.",
+      "glyph": "toss"
+    }
+  ],
+  "icon_slot": 68,
+  "skill_slots": [
+    92,
+    93,
+    94,
+    95,
+    96
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}
