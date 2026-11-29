@@ -38,6 +38,8 @@ namespace simx {
 // fisica
 void collectBlockers(const World& w, std::vector<Blocker>& out);
 void moveBody(Body& b, const Map& m, const std::vector<Blocker>& blockers, int team, float dt, bool allowStep);
+void nudgeBody(Body& b, const Map& m, float dx);   // empurrao lateral que respeita paredes (separacao de corpos)
+void separateBodies(World& w);                      // tropas e herois nao se atravessam nem se empilham
 void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, const std::vector<Blocker>& blockers,
               float dt, float extraMoveMult, bool* jumped);
 float heroSpeedMult(const Hero& h, const ClassDef& cd);
@@ -57,6 +59,8 @@ struct DmgInfo {
     bool canCrit = false;
     bool projectile = false;
     bool fromUnit = false;
+    uint8_t fx = 0;          // ImpactFx (efeito visual do acerto)
+    float hitstop = 0;       // parada de impacto aplicada na vitima (0 = automatica)
 };
 bool damageHero(World& w, int slot, DmgInfo d);
 void killHero(World& w, int slot, int killer);

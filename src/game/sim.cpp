@@ -446,6 +446,8 @@ void Sim::step() {
         Hero& h = w.heroes[i];
         if (!h.active) continue;
         const ClassDef& cd = b.classes[h.cls];
+        // borda de CIMA calculada antes de prevInput ser atualizado (usada pelos portais em updateJungle)
+        h.upPressed = h.input.my < 0 && h.prevInput.my >= 0;
         if (h.invuln > 0) h.invuln -= SIM_DT;
         if (h.stun > 0) h.stun -= SIM_DT;
         if (h.freeze > 0) h.freeze -= SIM_DT;
@@ -457,7 +459,13 @@ void Sim::step() {
         if (h.state == HeroState::Dead) {
             h.respawn -= SIM_DT;
             if (h.respawn <= 0 && !w.teams[h.team].eliminated) doRespawn(w, h);
+        } else if (h.state == HeroState::Alive && h.hitstop > 0) {
+            // parada de impacto: congela acao e movimento; a entrada fica guardada para depois
+            h.hitstop -= SIM_DT;
+            if (h.hurtFlash > 0) h.hurtFlash -= SIM_DT;
+            continue;
         } else if (h.state == HeroState::Alive) {
+            if (h.hurtFlash > 0) h.hurtFlash -= SIM_DT;
             updateHeroActions(w, h);
             bool jumped = false;
             heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, w.teams[h.team].abyssBuff > 0 ? b.abyssSpeed : 1.f, &jumped);

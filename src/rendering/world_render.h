@@ -45,6 +45,11 @@ private:
     void drawGadgets(Gfx& g, const Snapshot& s, float time);
     void drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal, float time);
     void drawSanctFront(Gfx& g, const Snapshot& s, float time);
+    // estado visual por heroi: deformacao ao pousar/pular, rastro fantasma no dash
+    struct Ghost { float x = 0, y = 0, age = 9; int frame = 0; bool flip = false; };
+    struct HeroFx { bool wasGround = true; float lastVy = 0, land = 0, ghostT = 0, lastT = 0, deadT = 0; int lastHp = -1; Ghost ghosts[6]; int gi = 0; };
+    HeroFx hfx_[MAX_HEROES];
+    void impact(float x, float y, int type, float scale, bool crit);
     std::vector<uint8_t> depth_, dark_;
     std::vector<int8_t> decorIdx_;
     std::vector<float> padFx_;
@@ -57,3 +62,5 @@ private:
 };
 
 int heroFrameFor(const SnapHero& h, const Balance& b, float time);
+// quadro na folha heroes32 (deadT = segundos desde a morte, landing = acabou de pousar)
+int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bool landing);

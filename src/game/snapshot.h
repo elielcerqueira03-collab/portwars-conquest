@@ -20,6 +20,7 @@ struct SnapHero {
     uint8_t cd[AB_COUNT] = {0, 0, 0, 0, 0};   // fracao restante 0..255
     uint8_t respawn10 = 0;                    // segundos * 10
     uint8_t buffEmber = 0, buffSap = 0, launch = 0;   // segundos (launch em 1/60 s)
+    uint8_t fxFlags = 0;                      // 1 ferido agora, 2 em parada de impacto, 4 agarrado na parede, 8 parede a direita
     uint8_t comboStep = 0, pendingClass = 255, spawnChoice = 0;
     uint32_t lastSeq = 0;
     HeroStats stats;

@@ -111,6 +111,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     creatures = loadOptional("sprites/creatures.png");
     gadgets = loadOptional("sprites/gadgets.png");
     light = loadOptional("sprites/light.png");
+    heroes32 = loadOptional("sprites/heroes32.png");
+    hudIcons = loadOptional("sprites/hud_icons.png");
+    vfx = loadOptional("sprites/vfx.png");
+    vfxAdd = loadOptional("sprites/vfx.png");
+    if (vfxAdd) SDL_SetTextureBlendMode(vfxAdd, SDL_BLENDMODE_ADD);
     if (light) SDL_SetTextureBlendMode(light, SDL_BLENDMODE_ADD);
     for (int c = 0; c < CL_COUNT; c++) {
         std::string key = classKey(c);
@@ -140,7 +145,7 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
 }
 
 void Gfx::shutdown() {
-    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light};
+    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
@@ -252,6 +257,29 @@ int Gfx::text(int x, int y, const std::string& s, int scale, Color c, Align a, b
 
 void Gfx::icon(int idx, int x, int y, int scale, Uint8 alpha, Color tint) {
     sprite(icons, (idx % 16) * 16, (idx / 16) * 16, 16, 16, x, y, false, alpha, tint, 0, 16 * scale, 16 * scale);
+}
+
+void Gfx::skewBar(int x, int y, int w, int h, int skew, Color c) {
+    if (w <= 0 || h <= 0) return;
+    for (int r = 0; r < h; r++) {
+        int off = h > 1 ? skew * (h - 1 - r) / (h - 1) : 0;
+        fill(x + off, y + r, w, 1, c);
+    }
+}
+
+int Gfx::textOutline(int x, int y, const std::string& s, int scale, Color c, Align a, Color ol) {
+    static const int d[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+    for (auto& o : d) text(x + o[0], y + o[1], s, scale, ol, a, false);
+    return text(x, y, s, scale, c, a, false);
+}
+
+void Gfx::hudIcon(int idx, int x, int y, int size, Uint8 alpha, Color tint) {
+    if (hudIcons) sprite(hudIcons, (idx % 8) * 24, (idx / 8) * 24, 24, 24, x, y, false, alpha, tint, 0, size, size);
+    else fill(x + size / 4, y + size / 4, size / 2, size / 2, tint);
+}
+
+void Gfx::glow(int cx, int cy, int r, Color c, Uint8 alpha) {
+    if (light) sprite(light, 0, 0, 64, 64, cx - r, cy - r, false, alpha, c, 0, r * 2, r * 2);
 }
 
 void Gfx::panel(int x, int y, int w, int h, Color f, Color b) {

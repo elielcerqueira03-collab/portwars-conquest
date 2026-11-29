@@ -104,6 +104,45 @@ void moveBody(Body& b, const Map& m, const std::vector<Blocker>& bl, int team, f
     if (b.pos.y > m.pixelH() + 64) { b.pos.y = m.pixelH() + 64; b.vel.y = 0; }
 }
 
+void nudgeBody(Body& b, const Map& m, float dx) {
+    while (absf(dx) > 0.01f) {
+        float step = dx > 0 ? std::min(dx, 1.f) : std::max(dx, -1.f);
+        Rect r = b.rect();
+        r.x += step;
+        if (hitsSolid(m, r)) return;
+        // nao empurra para fora da borda de uma plataforma
+        if (b.onGround) {
+            Body t = b; t.pos.x += step;
+            if (!supportUnder(m, t, true, nullptr)) return;
+        }
+        b.pos.x += step; dx -= step;
+    }
+}
+
+void separateBodies(World& w) {
+    struct Ref { Body* b; uint8_t team; bool hero; };
+    Ref list[MAX_UNITS + MAX_HEROES];
+    int n = 0;
+    for (auto& u : w.units) if (u.active) list[n++] = {&u.body, u.team, false};
+    for (auto& h : w.heroes) if (h.active && h.state == HeroState::Alive) list[n++] = {&h.body, h.team, true};
+    for (int i = 0; i < n; i++)
+        for (int j = i + 1; j < n; j++) {
+            Body& a = *list[i].b; Body& c = *list[j].b;
+            if (absf(a.pos.y - c.pos.y) > 10.f) continue;
+            float minD = (a.w + c.w) * 0.5f;
+            float dx = c.pos.x - a.pos.x;
+            float ov = minD - absf(dx);
+            if (ov <= 0) continue;
+            bool same = list[i].team == list[j].team;
+            if (same && list[i].hero != list[j].hero) continue;    // heroi passa pelas proprias tropas
+            float k = same ? 0.25f : 0.5f;                        // aliados se espalham; inimigos se bloqueiam
+            float push = std::min(ov * k, same ? 0.6f : 1.5f);
+            float dir = dx > 0 ? 1.f : dx < 0 ? -1.f : ((i + j) % 2 ? 1.f : -1.f);
+            nudgeBody(a, *w.map, -dir * push);
+            nudgeBody(c, *w.map, dir * push);
+        }
+}
+
 float heroSpeedMult(const Hero& h, const ClassDef& cd) {
     if (h.freeze > 0) return 0.f;
     float m = 1.f;
@@ -122,6 +161,9 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     bool jumpPress = (in.buttons & BTN_JUMP) && !(h.prevInput.buttons & BTN_JUMP);
     bool jumpHeld = (in.buttons & BTN_JUMP) != 0;
     float mult = heroSpeedMult(h, cd) * extraMult;
+    // golpe no ar mantem o embalo: o redutor de movimento das habilidades vale so para golpes comecados no chao
+    // (no ar e depois de pousar, a corrida continua na mesma velocidade)
+    if (h.act >= 0 && (!b.onGround || h.actAir) && h.freeze <= 0 && !h.blocking) mult = std::max(mult, extraMult);
     bool dashing = false;
     if (h.act >= 0) {
         const AbilityDef& a = cd.ab[h.act];
@@ -141,7 +183,9 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
             float acc = b.onGround ? bal.groundAccel : bal.airAccel;
             if (in.mx != 0 && mult > 0) b.vel.x = approach(b.vel.x, target, acc * dt);
             else b.vel.x = approach(b.vel.x, 0, (b.onGround ? bal.friction : bal.airAccel * 0.5f) * dt);
-            if (in.mx != 0 && h.act < 0 && !h.blocking) h.facing = int8_t(in.mx > 0 ? 1 : -1);
+            // vira livremente fora de golpes e tambem na recuperacao (depois que o golpe ja saiu)
+            bool canTurn = h.act < 0 || h.actTime >= cd.ab[h.act].startup + cd.ab[h.act].active;
+            if (in.mx != 0 && canTurn && !h.blocking) h.facing = int8_t(in.mx > 0 ? 1 : -1);
         } else {
             b.vel.x = approach(b.vel.x, 0, (b.onGround ? bal.friction * 0.6f : 220.f) * dt);
         }
@@ -159,9 +203,36 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
             if (jumped) *jumped = true;
         }
     }
-    if (!jumpHeld && b.jumpHeld && b.vel.y < 0) b.vel.y *= bal.jumpCut;
+    // parede (estilo TowerFall): segurando contra a parede no ar, o heroi gruda por um instante,
+    // depois escorrega devagar; pular dali lanca para o lado oposto
+    int touch = 0;
+    if (alive && !b.onGround && !dashing) {
+        Rect probe = b.rect();
+        for (int side = -1; side <= 1; side += 2) {
+            Rect r = probe; r.x += float(side) * 1.5f;
+            if (hitsSolid(m, r)) { touch = side; break; }
+        }
+    }
+    bool clinging = control && touch != 0 && in.mx == touch && b.vel.y > -60.f && b.launch <= 0;
+    if (b.onGround) { b.wallTime = 0; b.wallCoyote = 0; b.wallDir = 0; }
+    if (clinging) {
+        b.wallDir = int8_t(touch);
+        b.wallCoyote = 0.12f;
+        b.wallTime += dt;
+        if (h.act < 0) h.facing = int8_t(-touch);   // olha para fora da parede
+    } else if (b.wallCoyote > 0) b.wallCoyote -= dt;
+    if (control && !dashing && !b.onGround && b.coyote <= 0 && b.jumpBuffer > 0 && b.wallCoyote > 0 && b.wallDir != 0 && mult > 0.2f) {
+        b.vel.y = -cd.jump * 0.95f;
+        b.vel.x = -float(b.wallDir) * 165.f;
+        b.launch = 0.16f;            // impulso para longe da parede antes de devolver o controle
+        h.facing = int8_t(-b.wallDir);
+        b.jumpBuffer = 0; b.wallCoyote = 0; b.wallTime = 0.35f;   // o proximo agarrao e mais curto
+        if (jumped) *jumped = true;
+    }
+    if (!jumpHeld && b.jumpHeld && b.vel.y < 0 && b.launch <= 0) b.vel.y *= bal.jumpCut;
     b.jumpHeld = jumpHeld;
     b.vel.y = std::min(b.vel.y + bal.gravity * dt, bal.maxFall);
+    if (clinging && b.vel.y > 0) b.vel.y = std::min(b.vel.y, b.wallTime < 0.7f ? 8.f : 55.f);
     moveBody(b, m, bl, h.team, dt, true);
     if (b.onGround) b.launch = 0;
 }

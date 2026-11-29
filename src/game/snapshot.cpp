@@ -40,6 +40,8 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         o.respawn10 = uint8_t(clampf(h.respawn * 10.f, 0, 255));
         o.buffEmber = uint8_t(clampf(h.buffEmber + 0.99f, 0, 255)); o.buffSap = uint8_t(clampf(h.buffSap + 0.99f, 0, 255));
         o.launch = uint8_t(clampf(h.body.launch * 60.f, 0, 255));
+        bool cling = !h.body.onGround && h.body.wallDir != 0 && h.body.wallCoyote >= 0.11f;
+        o.fxFlags = uint8_t((h.hurtFlash > 0 ? 1 : 0) | (h.hitstop > 0 ? 2 : 0) | (cling ? 4 : 0) | (h.body.wallDir > 0 ? 8 : 0) | (h.actAir ? 16 : 0));
         o.comboStep = uint8_t(h.comboStep);
         o.pendingClass = h.pendingClass; o.spawnChoice = h.spawnChoice;
         o.lastSeq = h.lastSeq;
@@ -52,7 +54,8 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         if (!u.active) continue;
         SnapUnit su;
         su.id = u.id; su.type = u.type; su.team = u.team; su.anim = u.anim;
-        su.flags = uint8_t((u.freeze > 0 ? 1 : 0) | (u.stun > 0 ? 2 : 0) | (u.boost > 0 ? 4 : 0) | (u.windup > 0 ? 8 : 0));
+        su.flags = uint8_t((u.freeze > 0 ? 1 : 0) | (u.stun > 0 ? 2 : 0) | (u.boost > 0 ? 4 : 0) | (u.windup > 0 ? 8 : 0) |
+                           (u.hurtFlash > 0 ? 16 : 0) | (u.hitstop > 0 ? 32 : 0));
         su.hpPct = pct(u.hp, u.maxHp);
         su.facing = u.facing; su.owner = u.owner;
         su.x = u.body.pos.x; su.y = u.body.pos.y;
@@ -146,7 +149,7 @@ void writeSnapshot(const Snapshot& s, ByteWriter& o) {
         o.u16(h.hp); o.u16(h.maxHp); o.u16(h.gold); o.u16(h.xp);
         for (int a = 0; a < AB_COUNT; a++) o.u8(h.cd[a]);
         o.u8(h.respawn10); o.u8(h.comboStep); o.u8(h.pendingClass); o.u8(h.spawnChoice);
-        o.u8(h.buffEmber); o.u8(h.buffSap); o.u8(h.launch);
+        o.u8(h.buffEmber); o.u8(h.buffSap); o.u8(h.launch); o.u8(h.fxFlags);
         o.u32(h.lastSeq);
         o.u16(h.stats.kills); o.u16(h.stats.deaths); o.u16(h.stats.assists); o.u16(h.stats.captures);
         o.u16(h.stats.builds); o.u16(h.stats.destroys); o.u16(h.stats.unitKills);
@@ -225,7 +228,7 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         h.hp = r.u16(); h.maxHp = r.u16(); h.gold = r.u16(); h.xp = r.u16();
         for (int a = 0; a < AB_COUNT; a++) h.cd[a] = r.u8();
         h.respawn10 = r.u8(); h.comboStep = r.u8(); h.pendingClass = r.u8(); h.spawnChoice = r.u8();
-        h.buffEmber = r.u8(); h.buffSap = r.u8(); h.launch = r.u8();
+        h.buffEmber = r.u8(); h.buffSap = r.u8(); h.launch = r.u8(); h.fxFlags = r.u8();
         h.lastSeq = r.u32();
         h.stats.kills = r.u16(); h.stats.deaths = r.u16(); h.stats.assists = r.u16(); h.stats.captures = r.u16();
         h.stats.builds = r.u16(); h.stats.destroys = r.u16(); h.stats.unitKills = r.u16();
@@ -343,6 +346,7 @@ void heroFromSnap(const SnapHero& sh, Hero& h) {
     h.body.coyote = sh.coyote; h.body.jumpBuffer = sh.jumpBuffer; h.body.dropTimer = sh.dropTimer;
     h.body.launch = sh.launch / 60.f;
     h.buffEmber = sh.buffEmber; h.buffSap = sh.buffSap;
+    h.actAir = (sh.fxFlags & 16) != 0;
     h.blocking = (sh.flags & SH_BLOCK) != 0;
     h.stun = (sh.flags & SH_STUN) ? 0.1f : 0.f;
     h.freeze = (sh.flags & SH_FROZEN) ? 0.1f : 0.f;

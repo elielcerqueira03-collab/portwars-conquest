@@ -132,7 +132,9 @@ bool damageHero(World& w, int slot, DmgInfo d) {
         h.act = -1;
         w.emit(EV_FREEZE, h.body.pos.x, h.body.pos.y - 10, h.slot);
     }
-    w.emit(crit ? EV_CRIT : EV_HIT, h.body.pos.x, h.body.pos.y - 12, blocked ? 1 : 0, 1, uint16_t(amt));
+    h.hurtFlash = 0.1f;
+    h.hitstop = std::max(h.hitstop, d.hitstop > 0 ? d.hitstop : clampf(0.035f + amt * 0.0025f, 0.035f, 0.12f) * (blocked ? 0.5f : 1.f));
+    w.emit(crit ? EV_CRIT : EV_HIT, h.body.pos.x, h.body.pos.y - 12, blocked ? 1 : 0, 1, uint16_t(amt), uint8_t(d.fx + 1));
     if (h.hp <= 0) heroDie(w, h, d.srcHero);
     return true;
 }
@@ -171,7 +173,9 @@ bool damageUnit(World& w, int idx, DmgInfo d) {
     if (d.knockY > 0 && ud.role != UnitRole::Siege) { u.body.vel.y = -d.knockY * km; u.body.onGround = false; }
     if (d.stun > 0) u.stun = std::min(d.stun * km, 0.8f);
     if (d.freeze > 0) { u.freeze = d.freeze; w.emit(EV_FREEZE, u.body.pos.x, u.body.pos.y - 8, 0); }
-    w.emit(EV_HIT, u.body.pos.x, u.body.pos.y - 8, 0, 2, uint16_t(amt));
+    u.hurtFlash = 0.1f;
+    if (!d.fromUnit) u.hitstop = std::max(u.hitstop, 0.05f);
+    w.emit(EV_HIT, u.body.pos.x, u.body.pos.y - 8, 0, 2, uint16_t(amt), uint8_t(d.fx + 1));
     if (u.hp <= 0) unitDie(w, u, d.srcHero);
     return true;
 }
@@ -190,7 +194,7 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     s.hp -= amt;
     s.hurtFlash = 0.15f;
     if (d.srcHero >= 0 && d.srcHero < MAX_HEROES) w.heroes[d.srcHero].stats.damage += uint32_t(amt);
-    w.emit(EV_HIT, d.srcX, s.pos.y - s.h * 0.5f, 0, 3, uint16_t(amt));
+    w.emit(EV_HIT, d.srcX, s.pos.y - s.h * 0.5f, 0, 3, uint16_t(amt), uint8_t(IFX_BLUNT + 1));
     if (s.type == ST_CORE || s.type == ST_GATE) {
         TeamState& ts = w.teams[s.team];
         if (ts.coreAlarm <= 0) { w.emit(EV_CORE_ALARM, s.pos.x, s.pos.y, s.team, s.type); ts.coreAlarm = 8.f; }
@@ -330,7 +334,9 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
     d.team = h.team; d.srcHero = h.slot; d.srcX = h.body.pos.x;
     d.knockX = h.facing * a.knock; d.knockY = a.knockUp; d.stun = a.stun;
     d.structMult = a.structMult; d.canCrit = true;
+    d.fx = (a.kind == AbKind::Slam || a.dmg >= 1.5f) ? IFX_BLUNT : IFX_CUT;
     if (a.kind == AbKind::Spin) d.knockX = 0;
+    int hitsBefore = h.hitCount;
     for (int i = 0; i < MAX_HEROES; i++) {
         Hero& o = w.heroes[i];
         if (!o.active || o.state != HeroState::Alive || o.team == h.team) continue;
@@ -359,6 +365,7 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         damageCreature(w, i, dd);
     }
     hitLevers(w, box);
+    if (h.hitCount > hitsBefore) h.hitstop = std::max(h.hitstop, a.kind == AbKind::Slam || a.dmg >= 1.5f ? 0.08f : 0.05f);
     for (int i = 0; i < MAX_STRUCTS; i++) {
         Structure& s = w.structs[i];
         if (!s.active || s.team == h.team || !s.rect().overlaps(box)) continue;
@@ -377,6 +384,9 @@ static void startAction(World& w, Hero& h, int slot) {
         h.comboStep = 0;
     }
     h.act = slot;
+    h.actAir = !h.body.onGround;
+    // o golpe sai para o lado que o jogador esta segurando (virar no meio da briga)
+    if (h.input.mx != 0 && !h.blocking) h.facing = int8_t(h.input.mx > 0 ? 1 : -1);
     h.actTime = 0;
     h.actFired = false;
     h.hitCount = 0;
@@ -534,6 +544,11 @@ void updateHeroActions(World& w, Hero& h) {
     if (!h.actFired && t1 >= s) {
         h.actFired = true;
         fireAbility(w, h, a);
+        if (a.kind == AbKind::Melee || a.kind == AbKind::Slam || a.kind == AbKind::Dash || a.kind == AbKind::Spin) {
+            uint8_t style = a.kind == AbKind::Spin ? 3 : (a.kind == AbKind::Slam || a.dmg >= 1.5f) ? 1 : (a.hitW >= a.hitH * 2.2f ? 2 : 0);
+            float cx = a.kind == AbKind::Spin ? h.body.pos.x : h.body.pos.x + h.facing * a.hitX;
+            w.emit(EV_SLASH, cx, h.body.pos.y - a.hitY, h.slot, style, uint16_t(a.kind == AbKind::Spin ? a.radius * 2 : a.hitW), h.cls);
+        }
     }
     if (activeNow) {
         float comboMult = (h.act == AB_BASIC && a.combo > 1 && h.comboStep == a.combo - 1) ? 1.4f : 1.f;
@@ -580,6 +595,12 @@ void updateProjectiles(World& w) {
         d.knockX = dir * p.knock; d.knockY = p.knock * 0.3f; d.stun = p.stun; d.freeze = p.freeze;
         d.structMult = p.structMult; d.unitMult = p.unitMult; d.canCrit = p.ownerHero >= 0; d.projectile = true;
         d.fromUnit = p.fromUnit;
+        d.fx = p.type == PJ_ICE ? IFX_ICE : p.type == PJ_FIREBALL ? IFX_FIRE : (p.type == PJ_BOLT || p.type == PJ_ORB || p.type == PJ_CHARGED) ? IFX_ARCANE
+             : (p.type == PJ_ROCK || p.type == PJ_BALLISTA) ? IFX_BLUNT : IFX_CUT;
+        // caixa de acerto do tamanho do desenho (bolas e orbes maiores que flechas)
+        float phw = 5, phh = 3;
+        if (p.type == PJ_FIREBALL || p.type == PJ_ORB || p.type == PJ_ROCK) { phw = 7; phh = 7; }
+        else if (p.type == PJ_ICE || p.type == PJ_BOLT || p.type == PJ_CHARGED) { phw = 7; phh = 5; }
         auto explode = [&]() {
             if (p.radius > 0) {
                 w.emit(EV_EXPLODE, p.pos.x, p.pos.y, uint8_t(p.radius), p.team, 0);
@@ -589,7 +610,10 @@ void updateProjectiles(World& w) {
             p.active = false;
         };
         p.life -= SIM_DT;
-        if (p.life <= 0) { explode(); continue; }
+        if (p.life <= 0) {
+            if (p.radius <= 0 && d.fx != IFX_CUT) w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0, uint8_t(d.fx + 1));   // dissipa no ar
+            explode(); continue;
+        }
         p.vel.y += p.gravity * SIM_DT;
         // movimento em sub-passos para nao atravessar alvos finos
         int sub = 2;
@@ -598,10 +622,10 @@ void updateProjectiles(World& w) {
             p.pos += p.vel * (SIM_DT / float(sub));
             if (p.pos.x < -32 || p.pos.x > m.pixelW() + 32 || p.pos.y > m.pixelH() + 32) { p.active = false; done = true; break; }
             if (m.solidAt(int(std::floor(p.pos.x / TILE)), int(std::floor(p.pos.y / TILE)))) {
-                w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0);
+                w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0, uint8_t(d.fx + 1));
                 explode(); done = true; break;
             }
-            Rect pr(p.pos.x - 4, p.pos.y - 3, 8, 6);
+            Rect pr(p.pos.x - phw, p.pos.y - phh, phw * 2, phh * 2);
             for (int j = 0; j < MAX_HEROES && !done; j++) {
                 Hero& h = w.heroes[j];
                 if (!h.active || h.state != HeroState::Alive || h.team == p.team || !h.body.rect().overlaps(pr)) continue;

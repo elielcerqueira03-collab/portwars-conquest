@@ -1,6 +1,7 @@
 // Tela de partida: entrada do jogador, camera, HUD, menu radial, renascimento, placar, pausa, tutorial e resultados
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 
 #include "../app.h"
@@ -437,118 +438,205 @@ void App::drawHud() {
     const SnapHero& h = v.heroes[session->localSlot];
     if (!h.active) return;
     const Map& m = *session->map;
-    // canto superior esquerdo: classe, nivel, vida, experiencia
-    gfx.panel(6, 6, 200, 56, rgba(20, 18, 34, 200));
-    gfx.icon(IC_HERO0 + h.cls, 10, 10, 3);
-    gfx.text(62, 12, h.name, 1, teamColor(h.team, 1));
-    gfx.icon(IC_STAR, 160, 8, 1);
-    gfx.text(196, 12, std::to_string(h.level), 1, rgba(255, 230, 120), Align::Right);
-    gfx.icon(IC_HEART, 58, 24, 1);
-    bar(gfx, 76, 27, 124, 12, float(h.hp) / std::max(1.f, float(h.maxHp)), h.hp * 3 < h.maxHp ? rgba(240, 70, 70) : rgba(90, 220, 100));
-    gfx.text(138, 29, std::to_string(h.hp) + "/" + std::to_string(h.maxHp), 1, Color{}, Align::Center);
-    const auto& th = content.bal.levelXp;
-    float xpFrac = 1.f;
-    if (h.level < int(th.size())) xpFrac = float(h.xp - th[size_t(h.level - 1)]) / float(std::max(1, th[size_t(h.level)] - th[size_t(h.level - 1)]));
-    bar(gfx, 76, 44, 124, 6, xpFrac, rgba(250, 210, 90));
+    // ---------------------------------------------------------------- HUD moderno (estilo neon)
+    // Sem paineis: elementos flutuam nos cantos com texto contornado, barras inclinadas e brilhos.
+    enum { HI_COIN, HI_SUPPLIES, HI_TROOPS, HI_HEART, HI_GEM, HI_FLAG, HI_CLOCK, HI_SKULL, HI_SWORD, HI_SHIELD, HI_EMBER, HI_SAP,
+           HI_ABYSS, HI_BLESS, HI_CASTLE, HI_CORE, HI_CMD0, HI_WIFI = 20, HI_BOSS, HI_LOCK, HI_STAR };
+    const Color kInk = rgba(8, 6, 16, 230);
+    Color teamC = teamColor(h.team, 1);
+    // canto superior esquerdo: retrato inclinado, nome, nivel, vida em segmentos e experiencia
+    {
+        int px = 10, py = 8;
+        gfx.glow(px + 22, py + 20, 30, teamColor(h.team), 70);
+        gfx.skewBar(px, py, 44, 40, 6, rgba(teamC.r, teamC.g, teamC.b, 230));
+        gfx.skewBar(px + 2, py + 2, 40, 36, 6, rgba(14, 12, 26, 240));
+        gfx.icon(IC_HERO0 + h.cls, px + 7, py + 4, 2);
+        int nx = px + 54;
+        gfx.textOutline(nx, py, h.name, 1, teamC);
+        int lw = gfx.textWidth(h.name, 1);
+        gfx.hudIcon(HI_GEM, nx + lw + 4, py - 6, 20);
+        gfx.textOutline(nx + lw + 24, py, std::to_string(h.level), 1, rgba(214, 170, 255));
+        // vida: um segmento a cada 20 pontos (como coracoes), inclinados
+        const int perSeg = 20;
+        int segs = clampi((h.maxHp + perSeg - 1) / perSeg, 1, 12);
+        int sw = clampi(156 / segs - 3, 8, 16), sh = 13, sy = py + 15;
+        bool low = h.hp * 10 < h.maxHp * 3;
+        float pulse = low ? 0.65f + 0.35f * std::sin(time_ * 10.f) : 1.f;
+        for (int i = 0; i < segs; i++) {
+            int sx = nx + i * (sw + 3);
+            gfx.skewBar(sx - 1, sy - 1, sw + 2, sh + 2, 4, kInk);
+            gfx.skewBar(sx, sy, sw, sh, 4, rgba(52, 24, 44, 230));
+            float fill = clampf(float(h.hp - i * perSeg) / float(perSeg), 0.f, 1.f);
+            if (fill <= 0) continue;
+            int fw = std::max(2, int(sw * fill));
+            Color base = rgba(int(240 * pulse), int(52 * pulse), int(76 * pulse));
+            gfx.skewBar(sx, sy, fw, sh, 4, base);
+            gfx.skewBar(sx + 3, sy + 1, std::max(1, fw - 4), 3, 1, rgba(255, 150, 160));
+        }
+        if (h.flags & SH_BARRIER) {   // barreira: segmento azul extra
+            int sx = nx + segs * (sw + 3);
+            gfx.skewBar(sx - 1, sy - 1, sw + 2, sh + 2, 4, kInk);
+            gfx.skewBar(sx, sy, sw, sh, 4, rgba(70, 150, 255));
+            gfx.skewBar(sx + 3, sy + 1, sw - 4, 3, 1, rgba(180, 220, 255));
+        }
+        gfx.textOutline(nx + segs * (sw + 3) + ((h.flags & SH_BARRIER) ? sw + 6 : 4), sy + 2,
+                        std::to_string(h.hp), 1, low ? rgba(255, 120, 120) : rgba(255, 220, 225));
+        // experiencia: barra fina violeta
+        const auto& th = content.bal.levelXp;
+        float xpFrac = 1.f;
+        if (h.level < int(th.size())) xpFrac = float(h.xp - th[size_t(h.level - 1)]) / float(std::max(1, th[size_t(h.level)] - th[size_t(h.level - 1)]));
+        int xw = segs * (sw + 3) - 3;
+        gfx.skewBar(nx - 1, sy + sh + 4, xw + 2, 5, 2, kInk);
+        gfx.skewBar(nx, sy + sh + 5, xw, 3, 1, rgba(46, 30, 70, 230));
+        gfx.skewBar(nx, sy + sh + 5, int(xw * clampf(xpFrac, 0, 1)), 3, 1, rgba(176, 108, 255));
+    }
 
-    // centro: tempo, bandeiras e nucleos
-    char tbuf[32];
-    if (v.state == uint8_t(MatchState::SuddenDeath)) std::snprintf(tbuf, sizeof tbuf, "%s %d", T("hud.sudden"), int(v.suddenLeft));
-    else if (v.timeLeft < 0) std::snprintf(tbuf, sizeof tbuf, "%s", T("time.unlimited"));
-    else std::snprintf(tbuf, sizeof tbuf, "%d:%02d", int(v.timeLeft) / 60, int(v.timeLeft) % 60);
-    int cw = 60 + v.numFlags * 22;
-    gfx.panel(UI_W / 2 - cw / 2, 6, cw, 58, rgba(20, 18, 34, 200));
-    gfx.text(UI_W / 2, 12, tbuf, 2, v.state == uint8_t(MatchState::SuddenDeath) ? rgba(255, 120, 100) : Color{}, Align::Center);
-    for (int f = 0; f < v.numFlags; f++) {
-        int fx = UI_W / 2 - v.numFlags * 11 + f * 22;
-        Color c = v.flags[f].owner < 4 ? teamColor(v.flags[f].owner) : rgba(170, 170, 170);
-        gfx.icon(IC_FLAG, fx, 30, 1, 255, c);
-        if (v.flags[f].contested && int(time_ * 6) % 2) gfx.frame(fx, 30, 16, 16, rgba(255, 255, 255));
+    // centro: tempo grande, bandeiras como icones e vida dos nucleos em barras inclinadas
+    {
+        char tbuf[32];
+        bool sudden = v.state == uint8_t(MatchState::SuddenDeath);
+        if (sudden) std::snprintf(tbuf, sizeof tbuf, "%s %d", T("hud.sudden"), int(v.suddenLeft));
+        else if (v.timeLeft < 0) std::snprintf(tbuf, sizeof tbuf, "%s", T("time.unlimited"));
+        else std::snprintf(tbuf, sizeof tbuf, "%d:%02d", int(v.timeLeft) / 60, int(v.timeLeft) % 60);
+        gfx.textOutline(UI_W / 2, 8, tbuf, 2, sudden ? rgba(255, 110, 100) : rgba(240, 240, 255), Align::Center);
+        for (int t = 0; t < v.numTeams && v.numTeams == 2; t++) {
+            float hp = 0;
+            for (auto& st : v.structs) if (st.type == ST_CORE && st.team == t) hp = float(st.hp) / std::max(1.f, float(st.maxHp));
+            int bw = 70, bx = t == 0 ? UI_W / 2 - 46 - bw : UI_W / 2 + 46;
+            int sk = t == 0 ? 3 : -3;
+            gfx.skewBar(bx - 1, 12, bw + 2, 9, sk, kInk);
+            gfx.skewBar(bx, 13, bw, 7, sk, rgba(30, 24, 44, 230));
+            int fw = int(bw * hp);
+            if (t == 0) gfx.skewBar(bx + bw - fw, 13, fw, 7, sk, teamColor(t));
+            else gfx.skewBar(bx, 13, fw, 7, sk, teamColor(t));
+            gfx.hudIcon(HI_CORE, t == 0 ? bx - 22 : bx + bw + 2, 4, 20, 255, teamColor(t, 1));
+        }
+        if (v.numTeams != 2)
+            for (int t = 0; t < v.numTeams; t++) {
+                float hp = 0;
+                for (auto& st : v.structs) if (st.type == ST_CORE && st.team == t) hp = float(st.hp) / std::max(1.f, float(st.maxHp));
+                int bw = 46, bx = UI_W / 2 - v.numTeams * 25 + t * 50;
+                gfx.skewBar(bx, 52, bw, 5, 2, rgba(30, 24, 44, 230));
+                gfx.skewBar(bx, 52, int(bw * hp), 5, 2, teamColor(t));
+            }
+        int fw = 20;
+        for (int f = 0; f < v.numFlags; f++) {
+            int fx = UI_W / 2 - v.numFlags * fw / 2 + f * fw;
+            Color c = v.flags[f].owner < 4 ? teamColor(v.flags[f].owner, 1) : rgba(150, 150, 165);
+            if (v.flags[f].owner < 4) gfx.glow(fx + 10, 40, 10, teamColor(v.flags[f].owner), 80);
+            bool blink = v.flags[f].contested && int(time_ * 6) % 2;
+            gfx.hudIcon(HI_FLAG, fx, 30, 20, blink ? 140 : 255, blink ? rgba(255, 255, 255) : c);
+        }
     }
-    for (int t = 0; t < v.numTeams; t++) {
-        float hp = 0;
-        for (auto& st : v.structs) if (st.type == ST_CORE && st.team == t) hp = float(st.hp) / std::max(1.f, float(st.maxHp));
-        int bw = (cw - 16) / v.numTeams;
-        bar(gfx, UI_W / 2 - cw / 2 + 8 + t * bw, 52, bw - 4, 6, hp, teamColor(t));
+
+    // canto superior direito: ouro, suprimentos, tropas e ordem atual
+    {
+        int rx = UI_W - 12;
+        auto stat = [&](int icon, const std::string& val, Color c, int y, int scale) {
+            int w = gfx.textWidth(val, scale);
+            gfx.textOutline(rx, y + (scale == 2 ? 4 : 8), val, scale, c, Align::Right);
+            gfx.hudIcon(icon, rx - w - 26, y, 24);
+            return w + 32;
+        };
+        int used = stat(HI_COIN, std::to_string(h.gold), rgba(255, 214, 90), 6, 2);
+        rx -= used;
+        stat(HI_SUPPLIES, std::to_string(v.teams[h.team].supplies), rgba(230, 196, 150), 6, 2);
+        rx = UI_W - 12;
+        int myUnits = 0;
+        for (auto& u : v.units) if (u.team == h.team) myUnits++;
+        used = stat(HI_TROOPS, std::to_string(myUnits) + "/" + std::to_string(v.unitCap), rgba(220, 225, 240), 32, 1);
+        rx -= used;
+        gfx.hudIcon(HI_CMD0 + h.order, rx - 22, 32, 22);
+        rx -= 30;
+        if (session->networked() && !session->isHost()) {
+            Color pc = session->pingMs > 150 ? rgba(255, 120, 100) : rgba(150, 255, 170);
+            gfx.textOutline(rx, 40, std::to_string(session->pingMs) + "ms", 1, pc, Align::Right);
+            gfx.hudIcon(HI_WIFI, rx - gfx.textWidth(std::to_string(session->pingMs) + "ms", 1) - 24, 32, 22, 255, pc);
+        }
     }
-    // canto superior direito: recursos
-    gfx.panel(UI_W - 176, 6, 170, 58, rgba(20, 18, 34, 200));
-    gfx.icon(IC_GOLD, UI_W - 170, 10, 1);
-    gfx.text(UI_W - 150, 14, std::to_string(h.gold), 2, rgba(255, 220, 90));
-    gfx.icon(IC_SUPPLIES, UI_W - 92, 10, 1);
-    gfx.text(UI_W - 72, 14, std::to_string(v.teams[h.team].supplies), 2, rgba(220, 190, 140));
-    int myUnits = 0;
-    for (auto& u : v.units) if (u.team == h.team) myUnits++;
-    gfx.icon(IC_UNIT0, UI_W - 170, 36, 1);
-    gfx.text(UI_W - 150, 40, std::to_string(myUnits) + "/" + std::to_string(v.unitCap), 1);
-    gfx.icon(IC_CMD0 + h.order, UI_W - 110, 36, 1);
-    if (session->networked() && !session->isHost()) {
-        gfx.icon(IC_WIFI, UI_W - 60, 34, 1, 255, session->pingMs > 150 ? rgba(255, 120, 100) : rgba(150, 255, 150));
-        gfx.text(UI_W - 10, 40, std::to_string(session->pingMs), 1, Color{}, Align::Right);
-    }
-    // mensagens (abates, capturas)
-    int fy = 72;
+    // mensagens (abates, capturas): texto contornado, sem caixa
+    int fy = 62;
     for (auto& f : feed_) {
         Color c = f.color;
         c.a = Uint8(255 * clampf(f.time, 0, 1));
-        gfx.text(UI_W - 8, fy, f.text, 1, c, Align::Right);
-        fy += 14;
+        gfx.textOutline(UI_W - 10, fy, f.text, 1, c, Align::Right, rgba(8, 6, 16, c.a));
+        fy += 13;
     }
-    // Colosso de Basalto: contagem antes de despertar, barra de vida quando perto e bencao ativa
+    // Colosso de Basalto: contagem antes de despertar e barra de chefe no topo
     {
         const SnapBoss& b = v.boss;
-        int by = 70;
+        int by = 58;
         if (b.phase != BP_OFF && b.phase != BP_ALIVE && b.spawnIn > 0 && b.spawnIn <= 30) {
-            gfx.panel(UI_W / 2 - 150, by, 300, 22, rgba(40, 16, 10, 210), rgba(255, 140, 60));
-            gfx.text(UI_W / 2, by + 6, withNum(T("boss.countdown"), b.spawnIn), 1, rgba(255, 190, 120), Align::Center);
+            gfx.hudIcon(HI_BOSS, UI_W / 2 - 130, by - 2, 22, 255, rgba(255, 180, 120));
+            gfx.textOutline(UI_W / 2 + 8, by + 4, withNum(T("boss.countdown"), b.spawnIn), 1, rgba(255, 190, 120), Align::Center);
         } else if (b.phase == BP_ALIVE && absf(b.x - h.x) < 360.f && absf(b.y - h.y) < 200.f) {
-            gfx.panel(UI_W / 2 - 150, by, 300, 30, rgba(40, 16, 10, 210), rgba(255, 140, 60));
-            gfx.text(UI_W / 2, by + 4, T(b.flags & 2 ? "boss.resetting" : "boss.name"), 1, rgba(255, 200, 140), Align::Center);
-            bar(gfx, UI_W / 2 - 140, by + 17, 280, 8, b.hpPct / 255.f, rgba(255, 120, 40));
+            int bw = 300, bx = UI_W / 2 - bw / 2;
+            gfx.textOutline(UI_W / 2, by, T(b.flags & 2 ? "boss.resetting" : "boss.name"), 1, rgba(255, 235, 215), Align::Center);
+            gfx.skewBar(bx - 2, by + 13, bw + 4, 12, 4, kInk);
+            gfx.skewBar(bx, by + 14, bw, 10, 4, rgba(60, 26, 30, 235));
+            int fwb = int(bw * b.hpPct / 255.f);
+            gfx.skewBar(bx, by + 14, fwb, 10, 4, rgba(226, 46, 52));
+            gfx.skewBar(bx + 2, by + 15, std::max(0, fwb - 4), 3, 1, rgba(255, 130, 120));
+            if (fwb > 2) gfx.fill(bx + fwb - 1, by + 13, 2, 12, rgba(255, 220, 120));
+            gfx.hudIcon(HI_BOSS, bx - 26, by + 6, 22, 255, rgba(255, 190, 140));
         }
-        for (int t = 0; t < v.numTeams; t++) {
-            if (!v.teams[t].bossBuff) continue;
-            bool mine = t == h.team;
-            std::string txt = std::string(T(mine ? "boss.buff_mine" : "boss.buff_enemy")) + " " + std::to_string(v.teams[t].bossBuff) + " s";
-            if (!mine) txt = teamName(t) + ": " + txt;
-            gfx.panel(6, by, 200, 18, rgba(20, 18, 34, 200), mine ? rgba(255, 200, 90) : teamColor(t, 1));
-            gfx.text(12, by + 4, txt, 1, mine ? rgba(255, 220, 120) : teamColor(t, 1));
-            by += 20;
-        }
-        // bencaos da selva
-        auto chip = [&](const char* key, int secs, Color c) {
+        // bencaos ativas: icones com segundos (embaixo da vida, a esquerda)
+        int bx = 64, byy = 58;
+        auto chip = [&](int icon, int secs, Color c, bool enemy) {
             if (secs <= 0) return;
-            gfx.panel(6, by, 200, 18, rgba(20, 18, 34, 200), c);
-            gfx.text(12, by + 4, std::string(T(key)) + " " + std::to_string(secs) + " s", 1, c);
-            by += 20;
+            gfx.glow(bx + 11, byy + 11, 14, c, enemy ? 50 : 90);
+            gfx.hudIcon(icon, bx, byy, 22, enemy ? 170 : 255, enemy ? rgba(255, 150, 150) : Color{});
+            gfx.textOutline(bx + 11, byy + 22, std::to_string(secs), 1, enemy ? rgba(255, 150, 150) : c, Align::Center);
+            bx += 30;
         };
-        chip("buff.ember", h.buffEmber, rgba(255, 150, 70));
-        chip("buff.sap", h.buffSap, rgba(140, 240, 120));
-        for (int t = 0; t < v.numTeams; t++)
-            if (v.teams[t].abyssBuff) chip(t == h.team ? "buff.abyss_mine" : "buff.abyss_enemy", v.teams[t].abyssBuff, t == h.team ? rgba(90, 240, 220) : teamColor(t, 1));
+        for (int t = 0; t < v.numTeams; t++) if (v.teams[t].bossBuff) chip(HI_BLESS, v.teams[t].bossBuff, rgba(255, 210, 90), t != h.team);
+        chip(HI_EMBER, h.buffEmber, rgba(255, 150, 70), false);
+        chip(HI_SAP, h.buffSap, rgba(140, 240, 120), false);
+        for (int t = 0; t < v.numTeams; t++) if (v.teams[t].abyssBuff) chip(HI_ABYSS, v.teams[t].abyssBuff, rgba(90, 240, 220), t != h.team);
     }
-    // alerta de nucleo
-    if (v.teams[h.team].alarm && int(time_ * 4) % 2) {
-        gfx.frame(0, 0, UI_W, UI_H, rgba(255, 60, 60));
-        gfx.frame(1, 1, UI_W - 2, UI_H - 2, rgba(255, 60, 60));
+    // alerta de nucleo: bordas vermelhas pulsando (vinheta)
+    if (v.teams[h.team].alarm) {
+        Uint8 a = Uint8(60 + 60 * std::sin(time_ * 8.f));
+        for (int i = 0; i < 10; i++) {
+            Color c = rgba(255, 40, 50, Uint8(a * (10 - i) / 10));
+            gfx.fill(0, i, UI_W, 1, c); gfx.fill(0, UI_H - 1 - i, UI_W, 1, c);
+            gfx.fill(i, 0, 1, UI_H, c); gfx.fill(UI_W - 1 - i, 0, 1, UI_H, c);
+        }
     }
-    // habilidades
+    // habilidades: espacos inclinados, brilho quando prontas, recarga escurecendo de cima para baixo
     if (h.state == uint8_t(HeroState::Alive)) {
+        Color acc = heroColor(h.cls, 1);
         for (int a = 0; a < AB_COUNT; a++) {
-            int x = 8 + a * 42, y = UI_H - 52;
-            gfx.fill(x, y, 38, 38, rgba(20, 18, 34, 210));
-            gfx.icon(IC_AB0 + h.cls * 5 + a, x + 3, y + 3, 2);
-            if (h.cd[a] > 0) gfx.fill(x + 1, y + 1 + 36 - 36 * h.cd[a] / 255, 36, 36 * h.cd[a] / 255, rgba(10, 8, 20, 170));
-            gfx.frame(x, y, 38, 38, h.cd[a] == 0 ? rgba(250, 210, 120) : rgba(90, 80, 110));
+            int x = 12 + a * 46, y = UI_H - 56;
+            bool ready = h.cd[a] == 0;
+            if (ready) gfx.glow(x + 21, y + 20, 26, acc, 60);
+            gfx.skewBar(x - 1, y - 1, 44, 42, 5, ready ? rgba(acc.r, acc.g, acc.b, 230) : rgba(60, 56, 80, 230));
+            gfx.skewBar(x + 1, y + 1, 40, 38, 5, rgba(14, 12, 26, 240));
+            gfx.icon(IC_AB0 + h.cls * 5 + a, x + 7, y + 4, 2, ready ? 255 : 150);
+            if (!ready) {
+                int ch = 38 * h.cd[a] / 255;
+                gfx.skewBar(x + 1, y + 1, 40, ch, 5 * ch / 38, rgba(6, 4, 14, 170));
+            }
             static const GameAction abAct[AB_COUNT] = {GA_ATTACK, GA_SKILL1, GA_SKILL2, GA_SPECIAL, GA_DEFEND};
-            gfx.text(x + 19, y - 12, input.showKeyboard() ? keyLabel(abAct[a]) : kAbButtons[a], 1, rgba(230, 230, 240), Align::Center);
+            std::string key = input.showKeyboard() ? keyLabel(abAct[a]) : kAbButtons[a];
+            int kw = std::max(14, gfx.textWidth(key, 1) + 8);
+            gfx.skewBar(x + 21 - kw / 2, y + 36, kw, 12, 3, rgba(20, 18, 34, 240));
+            gfx.textOutline(x + 22, y + 38, key, 1, ready ? rgba(255, 240, 210) : rgba(160, 160, 180), Align::Center);
         }
     }
     // minimapa
     SDL_Texture* mini = wr.minimap(gfx);
     int mw = 220, mh = std::max(20, m.h * mw / m.w);
     int mx = UI_W - mw - 8, my = UI_H - mh - 8;
-    gfx.fill(mx - 2, my - 2, mw + 4, mh + 4, rgba(10, 8, 20, 200));
+    gfx.fill(mx - 3, my - 3, mw + 6, mh + 6, rgba(8, 6, 16, 170));
+    {
+        Color nc = rgba(90, 220, 255, 200);   // cantoneiras neon
+        int L = 10;
+        gfx.fill(mx - 3, my - 3, L, 2, nc); gfx.fill(mx - 3, my - 3, 2, L, nc);
+        gfx.fill(mx + mw + 3 - L, my - 3, L, 2, nc); gfx.fill(mx + mw + 1, my - 3, 2, L, nc);
+        gfx.fill(mx - 3, my + mh + 1, L, 2, nc); gfx.fill(mx - 3, my + mh + 3 - L, 2, L, nc);
+        gfx.fill(mx + mw + 3 - L, my + mh + 1, L, 2, nc); gfx.fill(mx + mw + 1, my + mh + 3 - L, 2, L, nc);
+    }
     SDL_Rect dst{mx, my, mw, mh};
     SDL_RenderCopy(gfx.r(), mini, nullptr, &dst);
     float k = float(mw) / m.pixelW();
@@ -591,26 +679,27 @@ void App::drawHud() {
             for (int i = 0; i < v.numFlags; i++) { owners[i] = v.flags[i].owner; xs[i] = v.flags[i].x; ys[i] = v.flags[i].y; }
             const CastleDef& cd = m.castles[size_t(ci)];
             if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, (cd.x1 + cd.x2) * 0.5f, m.lanes.empty() ? 0.f : 96.f)) {
-                gfx.panel(UI_W / 2 - 230, UI_H - 112, 460, 30, rgba(20, 18, 34, 210));
-                gfx.text(UI_W / 2, UI_H - 102, T("hud.flag_locked"), 1, rgba(255, 200, 140), Align::Center);
+                gfx.textOutline(UI_W / 2, UI_H - 102, T("hud.flag_locked"), 1, rgba(255, 200, 140), Align::Center);
                 continue;
             }
         }
         int bw = 200;
-        gfx.panel(UI_W / 2 - bw / 2 - 8, UI_H - 112, bw + 16, 40, rgba(20, 18, 34, 210));
         std::string label = fl.contested ? T("hud.contested") : (fl.owner != NO_TEAM && fl.owner != h.team) ? T("hud.neutralizing") : T("hud.capturing");
-        gfx.text(UI_W / 2, UI_H - 106, label, 1, Color{}, Align::Center);
-        bar(gfx, UI_W / 2 - bw / 2, UI_H - 92, bw, 12, fl.progress / 255.f, teamColor(fl.capTeam < 4 ? fl.capTeam : h.team));
+        gfx.textOutline(UI_W / 2, UI_H - 108, label, 1, Color{}, Align::Center);
+        Color cc = teamColor(fl.capTeam < 4 ? fl.capTeam : h.team);
+        gfx.skewBar(UI_W / 2 - bw / 2 - 2, UI_H - 94, bw + 4, 12, 4, rgba(8, 6, 16, 230));
+        gfx.skewBar(UI_W / 2 - bw / 2, UI_H - 93, bw, 10, 4, rgba(30, 24, 44, 230));
+        gfx.skewBar(UI_W / 2 - bw / 2, UI_H - 93, int(bw * fl.progress / 255.f), 10, 4, cc);
     }
     // nivel novo
     if (!wr.levelUps.empty()) {
         static float lvT = 0;
         lvT += 1.f / 60.f;
-        gfx.text(UI_W / 2, 150, std::string(T("hud.level")) + " " + std::to_string(wr.levelUps.back()) + "!", 3, rgba(255, 230, 100), Align::Center);
+        gfx.textOutline(UI_W / 2, 150, std::string(T("hud.level")) + " " + std::to_string(wr.levelUps.back()) + "!", 3, rgba(214, 170, 255), Align::Center);
         if (lvT > 1.6f) { wr.levelUps.clear(); lvT = 0; }
     }
     if (h.state == 0 && !radialOpen_ && !input.actionHeld(GA_MAP) && screenTime_ < 12)
-        gfx.text(UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
+        gfx.textOutline(UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
 }
 
 void App::drawRadial() {
@@ -668,21 +757,31 @@ void App::drawRadial() {
 void App::drawRespawn() {
     const Snapshot& v = session->view();
     const SnapHero& h = v.heroes[session->localSlot];
-    gfx.panel(UI_W / 2 - 280, 96, 560, 260, rgba(20, 18, 34, 225));
-    gfx.text(UI_W / 2, 110, T("respawn.title"), 2, rgba(255, 150, 130), Align::Center);
-    gfx.text(UI_W / 2, 136, std::string(T("respawn.in")) + " " + std::to_string((h.respawn10 + 9) / 10) + " s", 3, Color{}, Align::Center);
+    // tela escurecida (sem caixa), faixa central e cartoes inclinados
+    gfx.fill(0, 0, UI_W, UI_H, rgba(6, 4, 14, 150));
+    for (int i = 0; i < 24; i++) {
+        Uint8 a = Uint8(150 - i * 6);
+        gfx.fill(0, 96 + i, UI_W, 1, rgba(6, 4, 14, a)); gfx.fill(0, 354 - i, UI_W, 1, rgba(6, 4, 14, a));
+    }
+    gfx.fill(0, 120, UI_W, 210, rgba(6, 4, 14, 140));
+    gfx.textOutline(UI_W / 2, 106, T("respawn.title"), 2, rgba(255, 110, 110), Align::Center);
+    gfx.textOutline(UI_W / 2, 132, std::string(T("respawn.in")) + " " + std::to_string((h.respawn10 + 9) / 10) + " s", 3, Color{}, Align::Center);
     int pending = h.pendingClass < CL_COUNT ? h.pendingClass : h.cls;
     for (int c = 0; c < CL_COUNT; c++) {
         int row = c / 4, col = c % 4;
         int rowCount = row == 0 ? 4 : CL_COUNT - 4;
         int x = UI_W / 2 - rowCount * 44 + col * 88, y = 164 + row * 64;
         bool s = c == pending;
-        gfx.fill(x, y, 80, 58, s ? rgba(250, 200, 90, 230) : rgba(40, 36, 64, 220));
-        gfx.icon(IC_HERO0 + c, x + 32, y + 2, 2, 255, heroColor(c, 1));
-        gfx.text(x + 40, y + 24, T((std::string("hero.title.") + std::to_string(c)).c_str()), 1,
-                 s ? rgba(60, 30, 20) : rgba(250, 220, 150), Align::Center, !s);
-        gfx.text(x + 40, y + 38, T(kClassKeys[c]), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
+        Color hc = heroColor(c, 1);
+        if (s) gfx.glow(x + 40, y + 28, 44, hc, 90);
+        gfx.skewBar(x - 1, y - 1, 82, 60, 6, s ? rgba(hc.r, hc.g, hc.b, 240) : rgba(60, 56, 84, 220));
+        gfx.skewBar(x + 1, y + 1, 78, 56, 6, s ? rgba(34, 28, 54, 245) : rgba(16, 14, 28, 235));
+        gfx.icon(IC_HERO0 + c, x + 26, y + 2, 2, 255, Color{});
+        gfx.textOutline(x + 42, y + 40, T(kClassKeys[c]), 1, s ? rgba(255, 236, 200) : rgba(190, 190, 210), Align::Center);
     }
+    // titulo completo so do heroi escolhido (nos cartoes nao cabe)
+    gfx.textOutline(UI_W / 2, 292, std::string(T(kClassKeys[pending])) + " - " + T((std::string("hero.title.") + std::to_string(pending)).c_str()), 1,
+                    heroColor(pending, 1), Align::Center);
     Vec2 opts[16];
     int n = snapRespawnOptions(v, *session->map, h.team, opts, 16);
     std::string sp = T("respawn.castle");
@@ -692,8 +791,8 @@ void App::drawRespawn() {
         for (auto& st : v.structs) if (st.team == h.team && st.built && st.type == ST_BARRACKS) bars++;
         sp = idx <= bars ? std::string(T("st.barracks")) + " " + std::to_string(idx) : std::string(T("respawn.flag")) + " " + std::to_string(idx - bars);
     }
-    gfx.text(UI_W / 2, 300, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 220, 150), Align::Center);
-    gfx.text(UI_W / 2, 324, T("respawn.help"), 1, rgba(200, 200, 220), Align::Center);
+    gfx.textOutline(UI_W / 2, 312, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 230, 190), Align::Center);
+    gfx.textOutline(UI_W / 2, 336, T("respawn.help"), 1, rgba(170, 170, 195), Align::Center);
 }
 
 void App::drawScoreboard(bool full) {

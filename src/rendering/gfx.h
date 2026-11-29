@@ -13,6 +13,9 @@ constexpr int UI_W = 640, UI_H = 480;       // resolucao fisica / interface
 // Layout das folhas geradas por tools/gen_assets.py (manter sincronizado)
 enum HeroFrame { HF_IDLE0, HF_IDLE1, HF_RUN0, HF_RUN1, HF_RUN2, HF_RUN3, HF_JUMP, HF_FALL, HF_ATK0, HF_ATK1, HF_ATK2,
                  HF_CAST0, HF_CAST1, HF_BLOCK, HF_HURT, HF_DEAD0, HF_DEAD1, HF_ROLL };
+// folha heroes32.png (tools/art/hero_anim.py): 41 quadros de 32x32
+enum HeroFrame32 { H2_IDLE = 0, H2_RUN = 4, H2_JUMP = 10, H2_APEX, H2_FALL, H2_LAND, H2_ATKA = 14, H2_ATKB = 18, H2_HEAVY = 22,
+                   H2_CAST = 25, H2_BLOCK = 29, H2_HURT = 30, H2_DEAD = 32, H2_ROLL = 35, H2_WALL = 39, H2_DASH = 40 };
 enum UnitFrame { UF_IDLE0, UF_IDLE1, UF_WALK0, UF_WALK1, UF_WALK2, UF_WALK3, UF_ATK0, UF_ATK1, UF_ATK2, UF_HURT, UF_DEAD };
 enum DecorIdx { DC_TREE, DC_PINE, DC_BUSH, DC_ROCK, DC_BANNER, DC_TORCH = 8, DC_MUSHROOM = 12, DC_COLUMN, DC_ARCH, DC_STATUE,
                 DC_GRASS, DC_FENCE, DC_CRATE, DC_SIGN };
@@ -55,6 +58,12 @@ public:
     int textWidth(const std::string& s, int scale = 2) const;
     void icon(int idx, int x, int y, int scale = 2, Uint8 alpha = 255, Color tint = Color{});
     void panel(int x, int y, int w, int h, Color fillC = rgba(20, 18, 34, 220), Color border = rgba(220, 200, 150));
+    // HUD moderno: barra inclinada (paralelogramo; skew > 0 inclina o topo para a direita), texto com
+    // contorno escuro e icones de 24 px (hud_icons.png; sem a folha usa os icones antigos)
+    void skewBar(int x, int y, int w, int h, int skew, Color c);
+    int textOutline(int x, int y, const std::string& s, int scale = 1, Color c = Color{}, Align a = Align::Left, Color ol = rgba(8, 6, 16, 230));
+    void hudIcon(int idx, int x, int y, int size = 24, Uint8 alpha = 255, Color tint = Color{});
+    void glow(int cx, int cy, int r, Color c, Uint8 alpha);
 
     SDL_Texture* heroes = nullptr, * units = nullptr, * structs = nullptr, * tiles = nullptr, * decor = nullptr,
                * flags = nullptr, * proj = nullptr, * fx = nullptr, * icons = nullptr, * font = nullptr;
@@ -62,6 +71,9 @@ public:
     SDL_Texture* portraits[CL_COUNT] = {};
     SDL_Texture* emblems[CL_COUNT] = {};
     SDL_Texture* bg[4][4] = {};   // tema x camada
+    SDL_Texture* heroes32 = nullptr;
+    SDL_Texture* hudIcons = nullptr;   // icones modernos do HUD (24x24, opcional)   // herois reanimados: 41 quadros 32x32 (opcional; sem ele usa heroes)
+    SDL_Texture* vfx = nullptr, * vfxAdd = nullptr;   // efeitos de combate (mesma folha, normal e aditiva)
     SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)
     SDL_Texture* worldTarget = nullptr;
     SDL_Texture* white = nullptr;

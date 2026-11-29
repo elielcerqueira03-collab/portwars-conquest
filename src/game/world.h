@@ -46,6 +46,9 @@ struct Body {
     float dropTimer = 0;   // atravessando plataforma
     float launch = 0;      // lancado por um geiser: sem controle horizontal por um instante
     float portalCd = 0;    // espera para usar outro portal
+    float wallTime = 0;    // tempo agarrado na parede neste salto
+    float wallCoyote = 0;  // ainda pode pular da parede logo depois de solta-la
+    int8_t wallDir = 0;    // lado da parede agarrada (-1 esquerda, 1 direita)
     bool jumpHeld = false;
     Rect rect() const { return Rect(pos.x - w * 0.5f, pos.y - h, w, h); }
 };
@@ -71,6 +74,9 @@ struct Hero {
     float respawn = 0, invuln = 0, stun = 0, stunImmune = 0, freeze = 0, barrier = 0, barrierMult = 0;
     float siegeBoost = 0;
     float buffEmber = 0, buffSap = 0;   // Brasa Rubra e Seiva Viva (monstros da selva)
+    float hitstop = 0, hurtFlash = 0;   // parada de impacto (congela acao e movimento) e clarao de dano
+    bool upPressed = false;             // CIMA acabou de ser apertado neste passo (portais)
+    bool actAir = false;                // a acao atual comecou no ar (nao freia o heroi, nem ao pousar)
     bool blocking = false;
     float cd[AB_COUNT] = {0, 0, 0, 0, 0};
     int act = -1;                 // habilidade em execucao
@@ -108,6 +114,7 @@ struct Unit {
     TroopOrder order = TroopOrder::Attack;
     float atkCd = 0, windup = 0, stun = 0, freeze = 0, think = 0, boost = 0, stuck = 0;
     float lastX = 0;
+    float hitstop = 0, hurtFlash = 0;
     int targetKind = 0;           // 0 nenhum, 1 heroi, 2 unidade, 3 estrutura, 4 boss, 5 monstro
     int8_t lane = -1;             // rota do mapa (-1 = sem rotas)
     int8_t laneStep = -1;         // proximo ponto da rota
@@ -189,8 +196,11 @@ enum EventType : uint8_t {
     EV_PORTAL,       // efeito: (x,y) = saida, v = x da entrada, c = linha da entrada/16... (a = 0 heroi, 1 tropa)
     EV_LAUNCH,       // efeito: geiser disparou
     EV_TRAP,         // efeito: a = alcapao, b = 1 abriu / 0 fechou
-    EV_CAMP_ATTACK   // efeito: a = monstro
+    EV_CAMP_ATTACK,  // efeito: a = monstro
+    EV_SLASH         // efeito: golpe corpo a corpo ativo; a = heroi, b = estilo (0 leve,1 pesado,2 estocada,3 giro), c = classe, v = largura
 };
+// tipo de impacto visual (GameEvent.c de EV_HIT = tipo + 1)
+enum ImpactFx : uint8_t { IFX_CUT, IFX_BLUNT, IFX_ICE, IFX_FIRE, IFX_ARCANE, IFX_HEAL };
 
 // ---------------------------------------------------------------- monstros da selva
 constexpr uint8_t CREATURE_TEAM = 253;

@@ -10,7 +10,7 @@
 constexpr uint16_t PW_MASTER_PORT = 47900;
 constexpr uint16_t PW_SERVER_ROOMS = 32;
 constexpr uint16_t PW_SERVER_FIRST_PORT = 47901;
-constexpr const char* PW_SERVER_VERSION = "0.12.0";
+constexpr const char* PW_SERVER_VERSION = "0.13.0";
 
 enum MasterError : uint8_t { ME_FULL = 1, ME_VERSION, ME_NAME, ME_LIMIT, ME_BAD };
 

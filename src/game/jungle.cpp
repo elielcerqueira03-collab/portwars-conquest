@@ -295,7 +295,7 @@ void updateJungle(World& w) {
         if (h.state != HeroState::Alive) continue;
         if (h.buffSap > 0) h.hp = std::min(h.maxHp, h.hp + h.maxHp * w.bal->sapRegen * SIM_DT);
         // portal: CIMA dentro do portal (humano precisa soltar e apertar de novo)
-        if (h.input.my < 0 && (h.prevInput.my >= 0 || h.bot) && h.stun <= 0 && h.freeze <= 0) tryPortal(w, h.body, false);
+        if (h.input.my < 0 && (h.upPressed || h.bot) && h.stun <= 0 && h.freeze <= 0) tryPortal(w, h.body, false);
         tryPad(w, h.body);
     }
     for (int i = 0; i < MAX_UNITS; i++) {

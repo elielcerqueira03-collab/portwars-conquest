@@ -106,6 +106,44 @@ int heroFrameFor(const SnapHero& h, const Balance& b, float time) {
     return (int(time * 2.5f) % 2) ? HF_IDLE1 : HF_IDLE0;
 }
 
+int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bool landing) {
+    if (h.state != uint8_t(HeroState::Alive)) return H2_DEAD + (deadT < 0.18f ? 0 : deadT < 0.4f ? 1 : 2);
+    if (h.flags & (SH_FROZEN | SH_STUN)) return H2_HURT + (int(time * 8) % 2);
+    if (h.act >= 0 && h.act < AB_COUNT) {
+        const AbilityDef& a = b.classes[h.cls].ab[h.act];
+        float t = h.actTime, s = a.startup, e = a.startup + a.active, tot = std::max(e + a.recovery, 0.01f);
+        // fases: preparacao, golpe, continuacao (1a metade da recuperacao), volta
+        auto phase = [&](int base, bool hasFollow) {
+            if (t < s) return base;
+            if (t < e) return base + 1;
+            if (hasFollow && t < e + a.recovery * 0.5f) return base + 2;
+            return base + (hasFollow ? 3 : 2);
+        };
+        bool heavy = a.kind == AbKind::Slam || a.dmg >= 1.5f;
+        switch (a.kind) {
+            case AbKind::Dodge: return H2_ROLL + clampi(int(t / tot * 4.f), 0, 3);
+            case AbKind::Spin: return (int(t * 16) % 2) ? H2_ATKA + 1 : H2_ATKB + 1;
+            case AbKind::Dash: return t >= s && t < e ? H2_DASH : phase(H2_ATKA, true);
+            case AbKind::Melee: case AbKind::Slam:
+                if (heavy && h.act != AB_BASIC) return phase(H2_HEAVY, false);
+                return phase((h.comboStep % 2) ? H2_ATKB : H2_ATKA, true);
+            case AbKind::Projectile: {
+                bool physical = a.proj == PJ_ARROW || a.proj == PJ_CHARGED || a.proj == PJ_ROCK || a.proj == PJ_BALLISTA;
+                if (physical) return phase((h.comboStep % 2) ? H2_ATKB : H2_ATKA, true);
+                return phase(H2_CAST, true);
+            }
+            default: return phase(H2_CAST, true);
+        }
+    }
+    if (h.fxFlags & 4) return H2_WALL;
+    if (h.flags & SH_BLOCK) return H2_BLOCK;
+    if (h.fxFlags & 1) return H2_HURT;
+    if (!(h.flags & SH_GROUND)) return h.vy < -60.f ? H2_JUMP : h.vy <= 70.f ? H2_APEX : H2_FALL;
+    if (landing) return H2_LAND;
+    if (std::fabs(h.vx) > 12) return H2_RUN + (int(std::fabs(h.x) / 6.f) % 6);
+    return H2_IDLE + (int(time * 5.f) % 4);
+}
+
 static int decorIndex(const std::string& t, float time) {
     if (t == "tree") return DC_TREE;
     if (t == "pine") return DC_PINE;
@@ -171,9 +209,13 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         float f = fac[l];
         int ox = -int(std::fmod(camX * f, float(VIEW_W)));
         int oy = int((camMaxY - camY) * f * 0.6f);
-        for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, VIEW_W, VIEW_H, ox + k * VIEW_W, oy);
+        // fundo levemente apagado e frio: personagens e efeitos se destacam (leitura do combate)
+        Color bgTint = l == 0 ? rgba(205, 205, 220) : rgba(170, 172, 195);
+        for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, VIEW_W, VIEW_H, ox + k * VIEW_W, oy, false, 255, bgTint);
     }
     m.setTraps(s.trapOpen);
+    int myTeam = -1;
+    for (auto& h : s.heroes) if (h.active && h.slot == localSlot) myTeam = h.team;
     if (sanct()) {
         drawSanctBack(g, time);
         drawSanctDecor(g, time, false);
@@ -313,8 +355,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         else if (u.anim == 2) f = (u.flags & 8) ? UF_ATK0 + (int(time * 10) % 2) : UF_ATK2;
         else if (u.anim == 1) f = UF_WALK0 + (int(std::fabs(u.x) / 5.f) % 4);
         else f = (int(time * 2 + u.id) % 2) ? UF_IDLE1 : UF_IDLE0;
-        Color tint = (u.flags & 1) ? rgba(140, 210, 255) : Color{};
-        g.sprite(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 255, tint);
+        // tropas um pouco mais escuras e frias que os herois: ficam no segundo plano da leitura
+        Color tint = (u.flags & 1) ? rgba(140, 210, 255) : rgba(200, 200, 215);
+        if (u.flags & 32) x += (int(time * 60) & 1) ? 1 : -1;   // tremida na parada de impacto
+        g.sprite(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 235, tint);
+        if (u.flags & 16) g.flash(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 200);
         if (u.flags & 4 && int(time * 6) % 2) g.flash(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 70);
         if (u.hpPct < 250) {
             g.fill(x + 10, y - 2, 12, 2, rgba(20, 16, 30, 200));
@@ -327,20 +372,80 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         for (auto& h : s.heroes) {
             if (!h.active || h.state == uint8_t(HeroState::Eliminated)) continue;
             if ((h.slot == localSlot) != (pass == 1)) continue;
-            int x = int(h.x - camX) - 12, y = int(h.y - camY) - 24;
-            if (x < -24 || x > VIEW_W || y < -24 || y > VIEW_H) continue;
-            int f = heroFrameFor(h, bal, time);
+            // folha nova (32x32, 41 quadros) se existir; senao a antiga (24x24)
+            const bool big = g.heroes32 != nullptr;
+            SDL_Texture* htex = big ? g.heroes32 : g.heroes;
+            const int cs = big ? 32 : 24;
+            int x = int(h.x - camX) - cs / 2, y = int(h.y - camY) - cs;
+            int sy = (h.team * CL_COUNT + h.cls) * cs;
+            // deformacao (pouso achata, salto estica) e rastro fantasma em movimentos rapidos
+            HeroFx& hf = hfx_[h.slot % MAX_HEROES];
+            float fdt = clampf(time - hf.lastT, 0.f, 0.1f);
+            hf.lastT = time;
+            bool ground = (h.flags & SH_GROUND) != 0;
+            if (ground && !hf.wasGround && hf.lastVy > 140.f) hf.land = 0.14f;
+            hf.wasGround = ground; hf.lastVy = h.vy;
+            if (hf.land > 0) hf.land -= fdt;
+            if (h.state != uint8_t(HeroState::Alive)) hf.deadT += fdt; else hf.deadT = 0;
+            int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f) : heroFrameFor(h, bal, time);
+            const bool rolling = big ? (f >= H2_ROLL && f < H2_ROLL + 4) : f == HF_ROLL;
+            float kx = 1.f, ky = 1.f;
+            if (hf.land > 0) { float k = hf.land / 0.14f; kx = 1.f + 0.24f * k; ky = 1.f - 0.2f * k; }
+            else if (!ground && h.vy < -160.f) { kx = 0.88f; ky = 1.12f; }
+            else if (!ground && h.vy > 220.f) { kx = 0.93f; ky = 1.07f; }
+            bool fast = h.state == uint8_t(HeroState::Alive) && (rolling || (big && f == H2_DASH) || std::fabs(h.vx) > 150.f);
+            hf.ghostT -= fdt;
+            if (fast && hf.ghostT <= 0) {
+                Ghost& gh = hf.ghosts[hf.gi]; hf.gi = (hf.gi + 1) % 6;
+                gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0;
+                hf.ghostT = 0.035f;
+            }
+            Color ghostC = heroColor(h.cls, 1);
+            for (auto& gh : hf.ghosts) {
+                gh.age += fdt;
+                if (gh.age > 0.22f) continue;
+                Uint8 ga = Uint8(150 * (1.f - gh.age / 0.22f));
+                g.sprite(htex, gh.frame * cs, sy, cs, cs, int(gh.x - camX) - cs / 2, int(gh.y - camY) - cs, gh.flip, ga, ghostC);
+            }
+            // dano no heroi local: tremida da camera
+            if (h.slot == localSlot) {
+                if (hf.lastHp >= 0 && h.hp + 3 < hf.lastHp && h.state == uint8_t(HeroState::Alive)) shake(std::min(5.f, 1.5f + float(hf.lastHp - h.hp) * 0.08f));
+                hf.lastHp = h.hp;
+            }
+            if (x < -cs || x > VIEW_W || y < -cs || y > VIEW_H) continue;
             Uint8 a = 255;
-            if ((h.flags & SH_INVULN) && f != HF_ROLL && int(time * 16) % 2) a = 110;
+            if ((h.flags & SH_INVULN) && !rolling && int(time * 16) % 2) a = 110;
             Color tint = (h.flags & SH_FROZEN) ? rgba(140, 210, 255) : Color{};
-            int sy = (h.team * CL_COUNT + h.cls) * 24;
-            g.sprite(g.heroes, f * 24, sy, 24, 24, x, y, h.facing < 0, a, tint);
+            int jx = (h.fxFlags & 2) ? ((int(time * 60) & 1) ? 1 : -1) : 0;
+            // brilho da cor da equipe sob o heroi: fica facil achar quem e quem no meio da briga
+            if (g.light && h.state == uint8_t(HeroState::Alive)) {
+                Color tc = teamColor(h.team, 1);
+                g.sprite(g.light, 0, 0, 64, 64, int(h.x - camX) - 16, int(h.y - camY) - 12, false, h.slot == localSlot ? 120 : 80, tc, 0, 32, 16);
+            }
+            if (h.fxFlags & 4) {
+                // agarrado na parede: quadro de queda e poeira raspando na parede
+                if (h.act < 0 && !big) f = HF_FALL;
+                float wx = h.x + ((h.fxFlags & 8) ? 5.f : -5.f);
+                if (int(time * 30) % 4 == 0) parts.spawn(FX_DUST, wx, h.y - 4, 0, -12.f, 0.3f, 0);
+            }
+            int dw = int(cs * kx + 0.5f), dh = int(cs * ky + 0.5f);
+            int hx = int(h.x - camX) - dw / 2 + jx, hy = int(h.y - camY) - dh;
+            // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
+            bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : h.facing < 0;
+            {
+                Color ol = h.slot == localSlot ? teamColor(h.team, 2) : rgba(10, 6, 18);
+                const int od[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+                for (auto& o : od) g.sprite(htex, f * cs, sy, cs, cs, hx + o[0], hy + o[1], flip, Uint8(a * 0.8f), rgba(ol.r / 3, ol.g / 3, ol.b / 3), 0, dw, dh);
+            }
+            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, 0, dw, dh);
+            if (h.fxFlags & 1) g.flash(htex, f * cs, sy, cs, cs, x + jx, y, flip, 220);
+            if (big) { x += 4; y += 8; }   // enfeites abaixo foram posicionados para a celula 24x24
             Color accent = heroColor(h.cls, 1);
             if (h.flags & SH_BARRIER) {
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 + int(std::cos(time * 6) * 9), y + 8 + int(std::sin(time * 6) * 9), false, 200, accent);
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 - int(std::cos(time * 6) * 9), y + 8 - int(std::sin(time * 6) * 9), false, 200, accent);
             }
-            if (h.state == uint8_t(HeroState::Alive) && f != HF_ROLL) {
+            if (h.state == uint8_t(HeroState::Alive) && !rolling) {
                 g.fill(x + 8, y + 21, 8, 1, accent);
                 if (h.cosmetic > 0) {
                     static const int cic[4] = {0, IC_CROWN, IC_CAPE, IC_PLUME};
@@ -359,13 +464,47 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     for (auto& p : s.projs) {
         int x = int(p.x - camX) - 8, y = int(p.y - camY) - 8;
         if (x < -16 || x > VIEW_W || y < -16 || y > VIEW_H) continue;
+        double ang = std::atan2(p.vy, p.vx) * 180.0 / 3.14159;
+        bool hostile = myTeam >= 0 && p.team != myTeam;
+        if (hostile && g.light) {
+            // cor de perigo: todo projetil inimigo tem halo vermelho pulsante (aliado nao tem)
+            int hr = 11 + int(std::sin(time * 18 + p.id) * 2);
+            g.sprite(g.light, 0, 0, 64, 64, int(p.x - camX) - hr, int(p.y - camY) - hr, false, 170, rgba(255, 50, 60), 0, hr * 2, hr * 2);
+        }
+        if (g.vfx && p.type < 10) {
+            // projetil animado + brilho + rastro
+            int fr = int(time * 14 + p.id) % 4;
+            g.sprite(g.vfx, fr * 24, 272 + p.type * 24, 24, 24, int(p.x - camX) - 12, int(p.y - camY) - 12, false, 255, Color{}, ang);
+            Color gc; int gr = 0; int tfx = -1; Color tc;
+            switch (p.type) {
+                case PJ_FIREBALL: gc = rgba(255, 130, 40); gr = 16; tfx = FX_FIRE; tc = rgba(255, 200, 120); break;
+                case PJ_ICE: gc = rgba(110, 200, 255); gr = 13; tfx = FX_ICE; tc = rgba(200, 240, 255); break;
+                case PJ_ORB: gc = rgba(220, 100, 255); gr = 15; tfx = FX_STAR; tc = rgba(230, 160, 255); break;
+                case PJ_BOLT: gc = rgba(170, 110, 255); gr = 13; tfx = FX_SPARK; tc = rgba(210, 180, 255); break;
+                case PJ_CHARGED: gc = rgba(120, 220, 255); gr = 14; tfx = FX_STAR; tc = rgba(190, 240, 255); break;
+                default: break;
+            }
+            if (gr && g.light) g.sprite(g.light, 0, 0, 64, 64, int(p.x - camX) - gr, int(p.y - camY) - gr, false, 150, gc, 0, gr * 2, gr * 2);
+            if (hostile) tc = rgba(255, 120, 110);
+            if (tfx >= 0 || hostile) {
+                // rastro: copias esmaecidas do proprio projetil + uma faisca de vez em quando
+                for (int k = 3; k >= 1; k--) {
+                    float bx = p.x - p.vx * 0.014f * k, by = p.y - p.vy * 0.014f * k;
+                    g.sprite(g.vfxAdd ? g.vfxAdd : g.vfx, fr * 24, 272 + p.type * 24, 24, 24, int(bx - camX) - 12 + k * 3 / 2,
+                             int(by - camY) - 12 + k * 3 / 2, false, Uint8(90 - k * 25), tc, ang, 24 - k * 3, 24 - k * 3);
+                }
+                if ((int(time * 60) + p.id) % 5 == 0)
+                    parts.spawn(FX_SPARK, p.x - p.vx * 0.02f, p.y - p.vy * 0.02f, -p.vx * 0.05f, -10.f, 0.25f, 0, tc);
+            }
+            continue;
+        }
         int cell = p.type;
         if (p.type == PJ_FIREBALL && int(time * 12) % 2) cell = 10;
         if (p.type == PJ_ORB && int(time * 12) % 2) cell = 11;
-        double ang = std::atan2(p.vy, p.vx) * 180.0 / 3.14159;
         g.sprite(g.proj, cell * 16, 0, 16, 16, x, y, false, 255, Color{}, ang);
     }
     drawSanctFront(g, s, time);
+    parts.drawAnims(g, camX, camY);
     parts.draw(g, camX, camY);
 }
 
@@ -382,6 +521,16 @@ void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
     parts.drawText(g, camX, camY);
 }
 
+void WorldRenderer::impact(float x, float y, int type, float scale, bool crit) {
+    type = clampi(type, 0, 5);
+    bool flip = (int(x * 7 + y * 3) & 1) != 0;
+    float ang = type == IFX_CUT ? float(int(x * 13 + y * 5) % 60 - 30) : 0.f;
+    parts.anim(0, 32 + type * 32, 32, 32, 6, 26.f, x, y, flip, ang, scale);
+    static const Color sc[6] = {rgba(255, 240, 170), rgba(240, 220, 190), rgba(180, 230, 255), rgba(255, 170, 70), rgba(220, 150, 255), rgba(170, 255, 150)};
+    parts.sparks(x, y, crit ? 10 : (type == IFX_HEAL ? 0 : 5), crit ? 220.f : 150.f, 0, 6.28f, 0.28f, sc[type]);
+    if (crit) parts.anim(384, 224, 32, 32, 4, 30.f, x, y, false, 0, 1.1f, rgba(255, 230, 150), true);
+}
+
 void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& s, Audio& au, int localSlot, bool shakeOn) {
     int localTeam = s.heroes[localSlot].active ? s.heroes[localSlot].team : 0;
     char buf[16];
@@ -391,17 +540,30 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
         bool near = vol > 0.05f;
         switch (e.type) {
             case EV_HIT:
-                if (e.a == 2) { parts.burst(FX_DUST, x, y, 3, 30, 0.3f, 0); break; }  // projetil no chao
+                if (e.a == 2) {   // projetil no chao/parede ou dissipando no ar
+                    parts.burst(FX_DUST, x, y, 3, 30, 0.3f, 0);
+                    if (e.c) impact(x, y, e.c - 1, 0.7f, false);
+                    break;
+                }
+                if (e.a != 1) impact(x, y, e.c ? e.c - 1 : (e.b == 3 ? IFX_BLUNT : IFX_CUT), e.v >= 30 ? 1.25f : 1.f, false);
+                // peso na tela: golpes fortes e de contusao tremem a camera (proporcional ao dano e a distancia)
+                if (shakeOn && near && e.a != 1) {
+                    bool heavy = e.v >= 25 || (e.c && e.c - 1 == IFX_BLUNT);
+                    shake((heavy ? 2.2f + std::min<float>(e.v, 60.f) * 0.05f : 0.7f) * vol);
+                }
                 if (e.a == 1) break;  // bloqueado (efeito em EV_BLOCK)
                 parts.spawn(FX_STAR, x, y, 0, 0, 0.15f);
                 parts.burst(e.b == 3 ? FX_CHIP : FX_SPARK, x, y, e.b == 3 ? 4 : 3, 70, 0.3f, 200);
-                if (near && e.v > 0) {
+                if (near && e.v > 0 && (e.v >= 12 || e.b == 1)) {   // pequenos em tropas nao poluem a tela
                     std::snprintf(buf, sizeof buf, "%d", int(e.v));
-                    parts.number(x, y - 6, buf, e.b == 3 ? rgba(220, 220, 220) : rgba(255, 240, 200));
+                    Color nc = e.b == 1 ? rgba(255, 120, 110) : e.b == 3 ? rgba(210, 210, 220) : rgba(255, 240, 200);
+                    parts.number(x, y - 6, buf, nc, e.v >= 30 ? 1 : 0);
                 }
                 au.play(e.v >= 30 ? "hit_heavy" : "hit", vol * 0.8f);
                 break;
             case EV_CRIT:
+                impact(x, y, e.c ? e.c - 1 : IFX_CUT, 1.5f, true);
+                if (shakeOn && near) shake(3.5f * vol);
                 parts.burst(FX_STAR, x, y, 4, 90, 0.3f, 0, rgba(255, 230, 120));
                 std::snprintf(buf, sizeof buf, "%d!", int(e.v));
                 parts.number(x, y - 8, buf, rgba(255, 210, 60), 1);
@@ -452,6 +614,11 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 au.play("build_done", vol);
                 break;
             case EV_FIRE: {
+                {
+                    Color mc = e.a == PJ_FIREBALL ? rgba(255, 170, 80) : e.a == PJ_ICE ? rgba(170, 230, 255)
+                             : (e.a == PJ_ORB || e.a == PJ_BOLT) ? rgba(220, 150, 255) : rgba(255, 240, 200);
+                    parts.anim(384, 224, 32, 32, 4, 30.f, x, y, false, 0, 0.6f, mc, true);
+                }
                 if (!near) break;
                 const char* snd = "arrow";
                 if (e.a == PJ_FIREBALL) snd = "fireball";
@@ -462,6 +629,9 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 break;
             }
             case EV_EXPLODE:
+                if (e.a >= 20) parts.anim(0, 224, 48, 48, 8, 20.f, x, y - e.a * 0.25f, false, 0, clampf(e.a / 26.f, 0.6f, 2.6f));
+                else impact(x, y, IFX_FIRE, 0.8f, false);
+                if (shakeOn && near) shake(std::min(6.f, 1.f + e.a * 0.1f) * vol);
                 for (int k = 0; k < 10; k++) {
                     float a = k * 0.628f;
                     parts.spawn(FX_FIRE, x, y, std::cos(a) * e.a * 2.5f, std::sin(a) * e.a * 2.5f, 0.35f, 0);
@@ -471,6 +641,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 if (shakeOn && near) shake(e.c ? 4 : 2.5f);
                 break;
             case EV_HEAL:
+                if (e.a != 2) impact(x, y, IFX_HEAL, 0.9f, false);
                 parts.burst(FX_HEAL, x, y, 3, 25, 0.7f, -40);
                 if (e.a != 2) au.play("heal", vol * 0.5f);
                 break;
@@ -484,7 +655,28 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 break;
             case EV_SWING:
                 if (near) au.play("swing", vol * (e.a == localSlot ? 0.9f : 0.5f));
+                // aviso de golpe forte: brilho na arma durante a preparacao (habilidades, nao o basico)
+                if (e.a < MAX_HEROES && e.b != AB_BASIC) {
+                    float gx = x + (s.heroes[e.a].facing < 0 ? -8.f : 8.f);
+                    parts.anim(384, 224, 32, 32, 4, 14.f, gx, y - 6, false, 0, 0.7f, heroColor(e.c < CL_COUNT ? e.c : 0, 1), true);
+                }
                 break;
+            case EV_SLASH: {
+                // rastro do golpe (folha vfx: y 0, 5 quadros 48x32 por estilo)
+                bool flip = e.a < MAX_HEROES && s.heroes[e.a].facing < 0;
+                Color acc = heroColor(e.c < CL_COUNT ? e.c : 0, 1);
+                Color tint = rgba((acc.r + 255 * 2) / 3, (acc.g + 255 * 2) / 3, (acc.b + 255 * 2) / 3);
+                float sc = clampf(float(e.v) / 30.f, 0.8f, 1.7f);
+                int style = e.b > 2 ? 0 : e.b;
+                auto slash = [&](float sx, bool fl) {
+                    parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, tint, false);
+                    parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, rgba(120, 110, 90), true);
+                };
+                if (e.b == 1 && shakeOn && near) shake(1.2f * vol);
+                if (e.b == 3) { slash(x + 14, false); slash(x - 14, true); }
+                else slash(x, flip);
+                break;
+            }
             case EV_JUMP:
                 if (e.a == 0 && near) parts.burst(FX_DUST, x, y, 2, 25, 0.3f, 0);
                 break;

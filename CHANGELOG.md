@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.13.0 (2026-11-29): combate com impacto
+
+- **Impacto:** parada de impacto (hitstop) em quem bate e em quem apanha, mais forte nos golpes pesados. Clarão branco e tremida no alvo, e câmera tremendo quando o herói local leva dano.
+- **Rastro de golpe** (corte no ar) em todos os ataques corpo a corpo de todos os heróis. Há três estilos: leve, pesado e estocada; o giro desenha dois. Cada um é tingido com a cor do herói.
+- **Efeitos animados** (`assets/sprites/vfx.png`, gerada por `python tools/art/vfx_art.py`):
+  - impactos de corte, contusão, gelo, fogo, arcano e cura;
+  - explosão grande e clarão de disparo;
+  - faíscas alongadas na direção do golpe.
+- **Projéteis animados** em 4 quadros (flecha, flecha carregada, bola de fogo, esfera de gelo, raio, pedra, virote, orbe), com brilho e rastro. Dissipam com efeito ao bater na parede ou sumir no ar.
+- **Corpo:** achata ao pousar, estica ao pular e deixa um rastro fantasma no rolamento e no dash.
+- **Colisão:**
+  - tropas e heróis inimigos não se atravessam mais;
+  - aliados se espalham em vez de empilhar;
+  - a caixa de acerto dos projéteis acompanha o tamanho do desenho.
+- **HUD novo, estilo neon** (sem painéis com borda dourada):
+  - retrato inclinado com brilho da equipe e vida em segmentos inclinados (1 a cada 20 pontos, azul para a barreira);
+  - cristal de nível e experiência numa barra fina;
+  - tempo grande no topo, com os núcleos em barras inclinadas e as bandeiras como ícones;
+  - ouro, suprimentos e tropas com ícones novos;
+  - habilidades em espaços inclinados que brilham quando prontas;
+  - bênçãos como ícones com segundos;
+  - barra de chefe do Colosso;
+  - minimapa com cantoneiras neon;
+  - alerta de núcleo em vinheta vermelha;
+  - tela de renascer escurecida, com cartões inclinados.
+- **Ícones modernos do HUD:** `assets/sprites/hud_icons.png`, gerados por `python tools/art/hud_icons.py`.
+- **Parede (estilo TowerFall):** segurando contra a parede no ar, o herói gruda por cerca de 0,7 s, depois escorrega devagar. Pular dali lança para o lado oposto.
+- **Heróis reanimados** (`assets/sprites/heroes32.png`, gerada por `python tools/art/hero_anim.py`):
+  - células de 32x32 com 41 quadros por herói: respiração, corrida de 6 quadros, salto/ápice/queda/pouso, dois ataques básicos em 4 fases, golpe pesado, conjuração em 4 fases, guarda, dano, morte em 3 quadros, rolamento, parede e investida;
+  - rastro da arma nos quadros de golpe e brilho ao conjurar;
+  - a identidade de cada herói foi mantida (mesmo desenho de antes).
+- **Peso na tela:** golpes fortes, contusões, críticos, explosões e golpes pesados tremem a câmera conforme o dano e a distância.
+- **Leitura do combate:**
+  - fundo levemente apagado para personagens e efeitos se destacarem;
+  - brilho da cor da equipe sob cada herói;
+  - brilho de aviso na arma ao preparar uma habilidade.
+  - projéteis inimigos com halo vermelho pulsante (os aliados não têm);
+  - tropas um pouco mais escuras que os heróis e heróis com contorno escuro (o seu em cor da equipe);
+  - números de dano só nos acertos que importam, empilhados em vez de encavalados, e maiores nos fortes;
+  - tela de renascer sem títulos cortados: o título completo aparece só para o herói escolhido.
+- **Portais:** corrigido o teleporte com a seta para CIMA, que só funcionava para os bots (a tecla era comparada com o passo já atualizado).
+- **Virar na briga:** cada golpe novo (inclusive os do combo) sai para o lado que o jogador segura. O herói também pode virar na recuperação do golpe, sem esperar a ação acabar.
+- **Embalo no ar:** golpe ou habilidade usados no pulo não freiam o herói, nem no ar nem ao pousar. Correr, pular, bater e cair mantém a mesma velocidade. O redutor de movimento das habilidades vale só para golpes começados no chão.
+- **Pulo mais alto para todos os heróis** (de 50 a 64 px para 70 a 86 px): todos alcançam com folga as plataformas a 3 blocos do mapa novo e a escada dos castelos.
+- Santuário: a água do fosso da Serpe agora vai de parede a parede.
+- Protocolo 5 e versão 0.13.0.
+
 ## 0.12.0 (2026-11-29): Santuário dos Titãs
 
 - **Mapa novo, Santuário dos Titãs** (199x64 tiles, Guerra de Castelos, Duelo, Cooperativo e Treino), com três rotas em camadas:

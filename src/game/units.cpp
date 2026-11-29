@@ -315,6 +315,8 @@ void updateUnits(World& w) {
         Unit& u = w.units[i];
         if (!u.active) continue;
         const UnitDef& d = b.units[u.type];
+        if (u.hurtFlash > 0) u.hurtFlash -= SIM_DT;
+        if (u.hitstop > 0) { u.hitstop -= SIM_DT; continue; }   // parada de impacto
         u.animTime += SIM_DT;
         if (u.atkCd > 0) u.atkCd -= SIM_DT;
         if (u.boost > 0) u.boost -= SIM_DT;
@@ -456,6 +458,7 @@ void updateUnits(World& w) {
         moveBody(bd, m, sBlockers, u.team, SIM_DT, true);
         if (bd.pos.y > m.pixelH() + 32) u.active = false;  // caiu do mapa
     }
+    separateBodies(w);
 }
 
 }  // namespace simx

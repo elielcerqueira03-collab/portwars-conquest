@@ -156,7 +156,7 @@ def build():
     g.fill(86, MID, 60, H - 1, "R")
     g.fill(85, MID, B, B, "B")
     g.back(86, MID, B, 59, "c")
-    g.water(88, MID, 58, 58, "~"); g.water(88, MID, 59, 59, "w")
+    g.water(86, MID, 58, 58, "~"); g.water(86, MID, 59, 59, "w")
 
     # cachoeiras decorativas
     g.water(44, 44, T + 2, M - 1, "|")

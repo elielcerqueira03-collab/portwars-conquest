@@ -3,7 +3,7 @@
   "attack": 14,
   "speed": 82,
   "defense": 16,
-  "jump": 310,
+  "jump": 365,
   "buildSpeed": 2.4,
   "buildCost": 0.65,
   "abilities": {
