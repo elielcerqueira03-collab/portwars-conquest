@@ -105,14 +105,27 @@ std::string sanitizeName(const std::string& s, const std::vector<std::string>& b
     if (b == std::string::npos) return {};
     out = out.substr(b, e - b + 1);
     std::string low = out;
-    for (char& c : low) c = char(std::tolower(unsigned char(c)));
+    for (char& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
     for (const std::string& bad : badWords) {
         if (bad.empty()) continue;
         std::string bl = bad;
-        for (char& c : bl) c = char(std::tolower(unsigned char(c)));
+        for (char& c : bl) c = char(std::tolower(static_cast<unsigned char>(c)));
         if (low.find(bl) != std::string::npos) return {};
     }
     return out;
+}
+
+std::string loadDefaultServer(const std::string& baseDir) {
+    std::string path = joinPath(baseDir, "data/online.json");
+    if (!fileExists(path)) path = joinPath(baseDir, "online.json");
+    if (!fileExists(path)) return {};
+    Json j; std::string err;
+    if (!loadJsonFile(path, j, err) || !j.isObject()) return {};
+    std::string s = j.str("defaultServer", "");
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\r' || s.back() == '\n')) s.pop_back();
+    std::string h; uint16_t p = PW_MASTER_PORT;
+    if (s.empty() || s.size() > 128 || !parseHostPort(s, h, p)) return {};
+    return s;
 }
 
 std::vector<std::string> loadBadWords(const std::string& baseDir) {

@@ -116,11 +116,49 @@ bool loadBalance(const std::string& baseDir, Balance& out, std::string& err) {
     F(xp, xpRepairPer100, "repairPer100"); F(xp, xpHealPer100, "healPer100");
     const Json& cs = b["castle"];
     F(cs, gateHp, "gateHp"); F(cs, coreHp, "coreHp"); F(cs, towerHp, "towerHp");
+    F(cs, fortifyUntil, "fortifyUntil"); F(cs, fortifyMult, "fortifyMult");
     const Json& tr = b["troops"];
     I(tr, unitCap, "unitCap"); F(tr, aggroRange, "aggroRange"); F(tr, retreatHp, "retreatHp");
     F(tr, freeWaveInterval, "freeWaveInterval"); I(tr, freeWaveCount, "freeWaveCount");
     const Json& mt = b["match"];
     F(mt, suddenDeath, "suddenDeath");
+    F(cb, respawnPerMin, "respawnPerMin");
+    const Json& bo = b["boss"];
+    {
+        out.boss.enabled = bo.isObject() ? bo.flag("enabled", true) : false;
+        F(bo, boss.spawnFraction, "spawnFraction"); F(bo, boss.minSpawn, "minSpawn"); F(bo, boss.unlimitedSpawn, "unlimitedSpawn");
+        F(bo, boss.warn, "warn"); F(bo, boss.respawn, "respawn"); F(bo, boss.minLeft, "minLeft");
+        F(bo, boss.hp, "hp"); F(bo, boss.hpPerHero, "hpPerHero");
+        F(bo, boss.punchDamage, "punchDamage"); F(bo, boss.punchRange, "punchRange"); F(bo, boss.punchCd, "punchCd");
+        F(bo, boss.punchWindup, "punchWindup"); F(bo, boss.slamDamage, "slamDamage"); F(bo, boss.slamRadius, "slamRadius");
+        F(bo, boss.slamWindup, "slamWindup"); F(bo, boss.slamStun, "slamStun"); F(bo, boss.rainDamage, "rainDamage");
+        F(bo, boss.rainRadius, "rainRadius"); F(bo, boss.rainWindup, "rainWindup"); F(bo, boss.abilityCd, "abilityCd");
+        F(bo, boss.aggroX, "aggroX"); F(bo, boss.aggroY, "aggroY"); F(bo, boss.leash, "leash"); F(bo, boss.roam, "roam");
+        F(bo, boss.speed, "speed"); F(bo, boss.healPct, "healPct"); F(bo, boss.resetDelay, "resetDelay");
+        F(bo, boss.vsUnitMult, "vsUnitMult"); F(bo, boss.buffTime, "buffTime"); F(bo, boss.buffUnitDmg, "buffUnitDmg");
+        F(bo, boss.buffUnitArmor, "buffUnitArmor"); F(bo, boss.buffStructMult, "buffStructMult");
+        I(bo, boss.goldTeam, "goldTeam"); I(bo, boss.xpTeam, "xpTeam");
+    }
+    const Json& jg = b["jungle"];
+    F(jg, emberDamage, "emberDamage"); F(jg, sapCooldown, "sapCooldown"); F(jg, sapRegen, "sapRegen");
+    F(jg, abyssSpeed, "abyssSpeed"); F(jg, abyssArmor, "abyssArmor");
+    out.creatures.clear();
+    for (auto& c : jg["creatures"].elements()) {
+        Balance::CreatureDef d;
+        d.id = c.str("id");
+        d.hp = float(c.num("hp", d.hp)); d.damage = float(c.num("damage", d.damage)); d.range = float(c.num("range", d.range));
+        d.cooldown = float(c.num("cooldown", d.cooldown)); d.windup = float(c.num("windup", d.windup));
+        d.area = float(c.num("area", d.area)); d.speed = float(c.num("speed", d.speed));
+        d.w = float(c.num("w", d.w)); d.h = float(c.num("h", d.h)); d.leash = float(c.num("leash", d.leash));
+        d.respawn = float(c.num("respawn", d.respawn)); d.firstSpawn = float(c.num("firstSpawn", d.firstSpawn));
+        d.sprite = float(c.num("sprite", d.sprite));
+        d.gold = int(c.num("gold", d.gold)); d.xp = int(c.num("xp", d.xp));
+        std::string bf = c.str("buff", "none");
+        d.buff = bf == "ember" ? Balance::BUFF_EMBER : bf == "sap" ? Balance::BUFF_SAP : bf == "abyss" ? Balance::BUFF_ABYSS : Balance::BUFF_NONE;
+        d.buffTime = float(c.num("buffTime", d.buffTime));
+        d.big = c.flag("big", false);
+        out.creatures.push_back(d);
+    }
 
     for (int c = 0; c < CL_COUNT; c++) {
         Json j;

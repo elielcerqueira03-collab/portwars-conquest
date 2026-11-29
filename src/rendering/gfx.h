@@ -58,9 +58,11 @@ public:
 
     SDL_Texture* heroes = nullptr, * units = nullptr, * structs = nullptr, * tiles = nullptr, * decor = nullptr,
                * flags = nullptr, * proj = nullptr, * fx = nullptr, * icons = nullptr, * font = nullptr;
+    SDL_Texture* boss = nullptr;   // Colosso de Basalto: 6 quadros 48x56 (opcional)
     SDL_Texture* portraits[CL_COUNT] = {};
     SDL_Texture* emblems[CL_COUNT] = {};
-    SDL_Texture* bg[3][4] = {};   // tema x camada
+    SDL_Texture* bg[4][4] = {};   // tema x camada
+    SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)
     SDL_Texture* worldTarget = nullptr;
     SDL_Texture* white = nullptr;
 

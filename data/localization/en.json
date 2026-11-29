@@ -1,4 +1,4 @@
-﻿{
+{
  "title.press": "Press A or START",
  "menu.play": "Play",
   "menu.lan": "LAN Multiplayer",
@@ -148,6 +148,7 @@
  "lobby.err_mode_map": "This map does not support this mode",
  "lobby.err_ready": "Not everyone is ready",
  "lobby.err_teams": "Each team needs at least one hero",
+ "lobby.err_owner": "Only the room owner can start",
   "lobby.err_ffa_teams": "In Four Kingdoms each kingdom has one hero",
   "lobby.owner": "Owner",
   "net.connect_failed": "Could not connect",
@@ -386,5 +387,25 @@
  "tut.8_kb": "Now bring your troops and destroy the red castle's core!",
  "hud.flag_locked": "Capture the flags closer to your castle first",
  "feed.domination": "dominates the map! Elite waves and fragile enemy gates",
- "feed.final_phase": "Final phase! The flag leader gets automatic siege waves"
+ "feed.final_phase": "Final phase! The flag leader gets automatic siege waves",
+ "boss.name": "Basalt Colossus",
+ "boss.warn": "The Basalt Colossus awakens in {n} s!",
+ "boss.countdown": "The Colossus awakens in {n} s",
+ "boss.spawn": "The Basalt Colossus has awakened! Defeat it to earn the Blessing",
+ "boss.kill": "defeated the Colossus! Colossus Blessing for {n} s",
+ "boss.buff_end": "lost the Colossus Blessing",
+ "boss.buff_mine": "Colossus Blessing",
+ "boss.buff_enemy": "Blessing",
+ "boss.resetting": "Basalt Colossus (recovering)",
+ "map.santuario": "Sanctuary of the Titans",
+ "camp.kill.boar": "cleared the Thornback Boars",
+ "camp.kill.beetle": "cleared the Crystal Beetles",
+ "camp.kill.salamander": "slew the Crimson Salamander: Crimson Ember!",
+ "camp.kill.brute": "slew the Moss Brute: Living Sap!",
+ "camp.kill.wyrm": "slew the Abyssal Wyrm: Breath of the Abyss for the team!",
+ "camp.spawn.wyrm": "The Abyssal Wyrm awakens in the crypt in {n} s",
+ "buff.ember": "Crimson Ember",
+ "buff.sap": "Living Sap",
+ "buff.abyss_mine": "Breath of the Abyss",
+ "buff.abyss_enemy": "Breath of the Abyss (enemy)"
 }

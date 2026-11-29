@@ -1,7 +1,7 @@
 {
   "gate":            { "role": "gate",  "hp": 1500, "w": 14, "h": 48, "blocks": true, "cost": 0, "buildTime": 1 },
   "core":            { "role": "core",  "hp": 2500, "w": 22, "h": 30, "cost": 0, "buildTime": 1 },
-  "castle_tower":    { "role": "tower", "hp": 500,  "w": 16, "h": 22, "range": 150, "damage": 12, "cooldown": 1.4,
+  "castle_tower":    { "role": "tower", "hp": 350,  "w": 16, "h": 22, "range": 150, "damage": 9, "cooldown": 1.6,
                        "proj": "tower_arrow", "projSpeed": 260, "cost": 0, "buildTime": 1 },
   "turret":          { "role": "tower", "hp": 160,  "w": 14, "h": 18, "range": 120, "damage": 8, "cooldown": 0.8,
                        "proj": "tower_arrow", "projSpeed": 250, "lifetime": 20, "cost": 0, "buildTime": 1 },

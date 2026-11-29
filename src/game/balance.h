@@ -101,12 +101,44 @@ struct Balance {
     float xpRepairPer100 = 10, xpHealPer100 = 12;
     // castelo
     float gateHp = 1500, coreHp = 2500, towerHp = 500;
+    float fortifyUntil = 0, fortifyMult = 1;   // castelo fortificado no inicio (dano recebido reduzido)
     // tropas
     int unitCap = 12;
     float aggroRange = 110, retreatHp = 0.25f, freeWaveInterval = 40;
     int freeWaveCount = 2;
     // partida
     float suddenDeath = 120;
+    float respawnPerMin = 0;   // renascimento cresce com o tempo de partida (s por minuto)
+    // boss neutro (Colosso de Basalto)
+    struct BossDef {
+        bool enabled = true;
+        float spawnFraction = 0.5333f, minSpawn = 120, unlimitedSpawn = 480, warn = 30, respawn = 240, minLeft = 150;
+        float hp = 3000, hpPerHero = 500;
+        float punchDamage = 34, punchRange = 30, punchCd = 1.6f, punchWindup = 0.45f;
+        float slamDamage = 70, slamRadius = 64, slamWindup = 1.2f, slamStun = 0.6f;
+        float rainDamage = 45, rainRadius = 24, rainWindup = 1.0f;
+        float abilityCd = 6.5f, aggroX = 150, aggroY = 56, leash = 200, roam = 56, speed = 26;
+        float healPct = 0.10f, resetDelay = 4, vsUnitMult = 1.5f;
+        float buffTime = 90, buffUnitDmg = 1.3f, buffUnitArmor = 0.75f, buffStructMult = 1.6f;
+        int goldTeam = 120, xpTeam = 150;
+    } boss;
+    // monstros da selva (acampamentos dos mapas com selva)
+    enum BuffKind : uint8_t { BUFF_NONE, BUFF_EMBER, BUFF_SAP, BUFF_ABYSS };
+    struct CreatureDef {
+        std::string id;
+        float hp = 300, damage = 12, range = 14, cooldown = 1.3f, windup = 0.35f, area = 0, speed = 40;
+        float w = 18, h = 14, leash = 110, respawn = 90, firstSpawn = 60, sprite = 0;
+        int gold = 30, xp = 40;
+        uint8_t buff = BUFF_NONE;
+        float buffTime = 0;
+        bool big = false;   // anuncia no feed
+    };
+    std::vector<CreatureDef> creatures;
+    float emberDamage = 1.25f, sapCooldown = 0.75f, sapRegen = 0.012f, abyssSpeed = 1.15f, abyssArmor = 0.85f;
+    int creatureIndex(const std::string& id) const {
+        for (size_t i = 0; i < creatures.size(); i++) if (creatures[i].id == id) return int(i);
+        return -1;
+    }
 
     ClassDef classes[CL_COUNT];
     UnitDef units[UT_COUNT];

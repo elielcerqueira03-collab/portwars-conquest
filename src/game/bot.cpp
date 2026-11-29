@@ -226,6 +226,52 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
                 if (d < 400) offer(0.7f - d / 2000.f, 7, -1, st.pos.x, st.pos.y);
             }
         }
+        // boss neutro: disputa quando esta perto, com vida e (de preferencia) com aliados juntos
+        const Boss& bo = w.boss;
+        if (bo.alive() && !bo.resetting) {
+            float d = absf(bo.pos.x - pos.x) + absf(bo.pos.y - pos.y) * 1.5f;
+            if (d < 900.f) {
+                int allies = 0, foes = 0;
+                for (int j = 0; j < MAX_HEROES; j++) {
+                    const Hero& o = w.heroes[j];
+                    if (!o.active || o.state != HeroState::Alive || j == slot) continue;
+                    bool going = all && o.bot && o.team == h.team && all[j].goalKind == 8;
+                    if (!going && absf(o.body.pos.x - bo.pos.x) > 220.f) continue;
+                    if (o.team == h.team) allies++; else foes++;
+                }
+                int troops = 0;
+                for (auto& u : w.units) if (u.active && u.team == h.team && absf(u.body.pos.x - bo.pos.x) < 220.f) troops++;
+                float hpB = bo.hp / std::max(1.f, bo.maxHp);
+                float waited = std::min(0.3f, std::max(0.f, w.time - bo.nextSpawn) / 200.f);   // quanto mais tempo vivo, mais vale
+                float s = 0.95f + waited - d / 2500.f + 0.14f * float(allies) + 0.03f * float(std::min(troops, 5)) +
+                          (hpR > 0.6f ? 0.05f : -0.35f) + (hpB < 0.35f ? 0.22f : 0.f) + (foes > 0 ? 0.08f : 0.f);
+                if (P.coordinate && allies == 0 && foes == 0 && hpB > 0.6f && troops < 3) s -= 0.1f;   // sozinho nao compensa
+                offer(s, 8, -1, bo.pos.x, bo.pos.y);
+            }
+        }
+        // monstros da selva: bencaos valem a ida; os pequenos quando nao ha nada melhor por perto
+        for (int ci = 0; ci < MAX_CREATURES; ci++) {
+            const Creature& c = w.creatures[ci];
+            if (!c.active || c.resetting || c.type >= b.creatures.size()) continue;
+            if (c.angryTeam != NO_TEAM && c.angryTeam != h.team && c.hp > c.maxHp * 0.3f) continue;
+            const Balance::CreatureDef& cd = b.creatures[c.type];
+            float d = absf(c.body.pos.x - pos.x) + absf(c.body.pos.y - pos.y) * 1.5f;
+            if (d > 750.f) continue;
+            bool has = (cd.buff == Balance::BUFF_EMBER && h.buffEmber > 0) || (cd.buff == Balance::BUFF_SAP && h.buffSap > 0) ||
+                       (cd.buff == Balance::BUFF_ABYSS && w.teams[h.team].abyssBuff > 0);
+            float val = cd.buff == Balance::BUFF_ABYSS ? 0.85f : cd.buff != Balance::BUFF_NONE ? 0.78f : 0.5f;
+            if (has) val -= 0.4f;
+            float s = val - d / 2200.f + (hpR > 0.6f ? 0.f : -0.45f) + (c.angryTeam == h.team ? 0.3f : 0.f);
+            if (cd.big) {
+                int allies = 0;
+                for (int j = 0; j < MAX_HEROES; j++) {
+                    const Hero& o = w.heroes[j];
+                    if (j != slot && o.active && o.state == HeroState::Alive && o.team == h.team && absf(o.body.pos.x - c.body.pos.x) < 320.f) allies++;
+                }
+                s += 0.12f * float(allies) - (allies == 0 && h.level < 3 ? 0.35f : 0.f);
+            }
+            offer(s, 9, ci, c.body.pos.x, c.body.pos.y);
+        }
         br.goalKind = kind; br.goalIdx = idx; br.goalX = gx; br.goalY = gy;
     }
 
@@ -255,6 +301,22 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             if (dx < range && dy < 60 && dx < bestD) { bestD = dx; br.targetStruct = j; }
         }
     }
+    // indo ao boss: ele e o alvo, a menos que um heroi inimigo esteja colado
+    bool targetBoss = false;
+    if (br.goalKind == 8 && w.boss.alive() && !w.boss.resetting) {
+        float bdx = absf(w.boss.pos.x - pos.x), bdy = absf(w.boss.pos.y - pos.y);
+        bool heroClose = br.targetHero >= 0 && absf(w.heroes[br.targetHero].body.pos.x - pos.x) < 60.f;
+        if (bdx < 170.f && bdy < 64.f && !heroClose) { targetBoss = true; br.targetHero = br.targetUnit = br.targetStruct = -1; }
+    }
+    // indo a um monstro da selva: ele vira o alvo quando perto
+    int targetCreature = -1;
+    if (br.goalKind == 9 && br.goalIdx >= 0 && br.goalIdx < MAX_CREATURES && w.creatures[br.goalIdx].active) {
+        const Creature& c = w.creatures[br.goalIdx];
+        float cdx = absf(c.body.pos.x - pos.x), cdy = absf(c.body.pos.y - pos.y);
+        bool heroClose = br.targetHero >= 0 && absf(w.heroes[br.targetHero].body.pos.x - pos.x) < 60.f;
+        if (cdx < 150.f && cdy < 48.f && !heroClose) { targetCreature = br.goalIdx; br.targetHero = br.targetUnit = br.targetStruct = -1; }
+        br.goalX = c.body.pos.x; br.goalY = c.body.pos.y;
+    }
     bool retreating = br.goalKind == 4;
     if (retreating && br.targetHero >= 0 && absf(w.heroes[br.targetHero].body.pos.x - pos.x) > 40) br.targetHero = -1;
 
@@ -266,6 +328,8 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     if (br.targetHero >= 0) { tp = w.heroes[br.targetHero].body.pos; haveTarget = true; }
     else if (br.targetUnit >= 0) { tp = w.units[br.targetUnit].body.pos; haveTarget = true; tHalf = w.units[br.targetUnit].body.w * 0.5f; }
     else if (br.targetStruct >= 0) { tp = w.structs[br.targetStruct].pos; haveTarget = true; tHalf = w.structs[br.targetStruct].w * 0.5f; }
+    else if (targetBoss) { tp = w.boss.pos; haveTarget = true; tHalf = w.boss.w * 0.5f; }
+    else if (targetCreature >= 0) { tp = w.creatures[targetCreature].body.pos; haveTarget = true; tHalf = w.creatures[targetCreature].body.w * 0.5f; }
     const AbilityDef& basicMove = b.classes[h.cls].ab[AB_BASIC];
     float engage = 14;
     if (basicMove.kind == AbKind::Projectile || basicMove.kind == AbKind::Rain || basicMove.kind == AbKind::Explosion)
@@ -275,7 +339,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     else if (basicMove.kind == AbKind::Dash || basicMove.kind == AbKind::Spin || basicMove.kind == AbKind::Dodge)
         engage = 18.f;
     else engage = 40.f;
-    int mx = 0; bool wantJump = false, wantDown = false;
+    int mx = 0; bool wantJump = false, wantDown = false, wantUp = false;
     if (h.body.onGround && h.body.vel.y >= 0) br.airX = -1;  // pousou
     if (haveTarget && !retreating) {
         float dx = tp.x - pos.x;
@@ -283,18 +347,18 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         float side = dx >= 0 ? 1.f : -1.f;
         if (absf(dx) > want + 8) {
             NavIntent ni = navToward(*w.map, h.body, tp.x - side * want, tp.y);
-            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down;
+            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down; wantUp = ni.up;
             if (ni.landX >= 0 && ni.jump) br.airX = ni.landX;
         } else if (absf(dx) < want * 0.55f && engage > 20) {
             mx = dx > 0 ? -1 : 1;  // recua para manter distancia
         }
         if (absf(tp.y - pos.y) > 40 && h.body.onGround) {
             NavIntent ni = navToward(*w.map, h.body, tp.x, tp.y);
-            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down;
+            mx = ni.mx; wantJump = ni.jump; wantDown = ni.down; wantUp = ni.up;
         }
     } else {
         NavIntent ni = navToward(*w.map, h.body, tx, ty);
-        if (!ni.arrived) { mx = ni.mx; wantJump = ni.jump; wantDown = ni.down; if (ni.landX >= 0 && ni.jump) br.airX = ni.landX; }
+        if (!ni.arrived) { mx = ni.mx; wantJump = ni.jump; wantDown = ni.down; wantUp = ni.up; if (ni.landX >= 0 && ni.jump) br.airX = ni.landX; }
         else if (br.goalKind == 1 || br.goalKind == 2) {
             // fica sobre a bandeira, balancando um pouco
             if ((w.tick / 20) % 4 == 0) mx = (w.tick / 80) % 2 ? 1 : -1;
@@ -304,11 +368,16 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         float adx = br.airX - pos.x;
         mx = absf(adx) < 3 ? 0 : (adx > 0 ? 1 : -1);
     }
+    // Pisao Sismico telegrafado: sai da area antes do golpe (mais confiavel nas dificuldades altas)
+    if (targetBoss && w.boss.cast == BC_SLAM && absf(w.boss.pos.x - pos.x) < b.boss.slamRadius + 6.f &&
+        w.boss.castLeft < 0.9f && P.abilityRate >= 0.6f)
+        mx = pos.x >= w.boss.pos.x ? 1 : -1;
     // preso
     if (mx != 0 && absf(pos.x - br.lastX) < 0.25f) br.stuck += SIM_DT; else br.stuck = 0;
     br.lastX = pos.x;
     if (br.stuck > 0.7f) { wantJump = true; br.stuck = 0; br.airX = pos.x + mx * 32.f; }
 
+    if (wantUp) out.my = -1;   // portal
     if (wantJump) {
         if (wantDown) { out.my = 1; press(BTN_JUMP); }
         else { press(BTN_JUMP); br.jumpHold = 0.35f; }

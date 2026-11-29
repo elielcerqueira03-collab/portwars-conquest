@@ -68,6 +68,7 @@ private:
     void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
     void createLanRoom();
     bool onlineTarget(std::string& host, uint16_t& port) const;
+    std::string onlineServerAddr() const;  // config do jogador ou, se vazia, o padrao de data/online.json
     void createOnlineRoom();
     bool joinRoom(const std::string& hostAddr, uint16_t port);
     std::vector<std::string> mapsFor(GameMode m) const;
@@ -110,6 +111,8 @@ private:
     int setupMap_ = 0, setupTime_ = 3, setupDiff_ = 1, setupClass_ = 0;
     bool setupForLan_ = false, setupForOnline_ = false;
     bool onlineFlow_ = false, onlineOffline_ = false;
+    std::string defaultServer_;
+    int onlineMisses_ = 0;
     std::string onlineRoomName_;
     VKeyboard vk_;
     DiscoveryClient disc_;

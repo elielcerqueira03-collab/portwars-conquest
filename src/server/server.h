@@ -47,7 +47,8 @@ public:
 
 private:
     struct IpLimit {
-        double windowStart = 0;
+        double windowStart = 0;   // janela de 60 s: criacoes/conexoes
+        double secondStart = 0;   // janela de 1 s: pacotes
         int packets = 0;
         int creates = 0;
         int connects = 0;

@@ -13,13 +13,16 @@ float heroMaxHp(const World& w, const Hero& h) {
 float heroAttack(const World& w, const Hero& h) {
     float a = w.bal->classes[h.cls].attack * (1.f + w.bal->lvlDmg * float(h.level - 1));
     if (h.bot) a *= w.bal->botDamage[clampi(int(w.settings.difficulty), 0, 2)];
+    if (h.buffEmber > 0) a *= w.bal->emberDamage;   // Brasa Rubra
     return a;
 }
 float heroDefense(const World& w, const Hero& h) {
     return w.bal->classes[h.cls].defense + w.bal->lvlDef * float(h.level - 1);
 }
 float heroCooldownMult(const World& w, const Hero& h) {
-    return std::max(0.5f, 1.f - w.bal->lvlCd * float(h.level - 1));
+    float m = std::max(0.5f, 1.f - w.bal->lvlCd * float(h.level - 1));
+    if (h.buffSap > 0) m *= w.bal->sapCooldown;     // Seiva Viva
+    return m;
 }
 
 void grantXp(World& w, Hero& h, float xp) {
@@ -47,7 +50,7 @@ static void heroDie(World& w, Hero& h, int killer) {
     h.act = -1;
     h.blocking = false;
     h.stun = h.freeze = 0;
-    h.respawn = b.respawnTime * (w.state == MatchState::SuddenDeath ? 1.5f : 1.f);
+    h.respawn = (b.respawnTime + b.respawnPerMin * w.time / 60.f) * (w.state == MatchState::SuddenDeath ? 1.5f : 1.f);
     // equipe em desvantagem renasce um pouco mais rapido
     int ownFlags = w.teams[h.team].flags, maxFlags = 0;
     for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && t != h.team) maxFlags = std::max(maxFlags, w.teams[t].flags);
@@ -61,7 +64,11 @@ static void heroDie(World& w, Hero& h, int killer) {
         addGold(w, k, float(b.goldKillHero));
         float bonus = inOwnCastle(w, k.team, h.body.pos.x) ? float(b.xpDefend) : 0.f;
         grantXp(w, k, float(b.xpKillHero) + bonus);
+        // bencaos da selva passam para quem matou
+        if (h.buffEmber > k.buffEmber) k.buffEmber = h.buffEmber;
+        if (h.buffSap > k.buffSap) k.buffSap = h.buffSap;
     }
+    h.buffEmber = h.buffSap = 0;
     for (int j = 0; j < MAX_HEROES; j++) {
         if (j == killer || h.dmgFrom[j] <= 0) continue;
         Hero& a = w.heroes[j];
@@ -102,6 +109,7 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     }
     if (h.barrier > 0) amt *= (1.f - h.barrierMult);
     if (d.fromUnit) amt *= b.unitVsHero;
+    if (w.teams[h.team].abyssBuff > 0) amt *= b.abyssArmor;   // Folego do Abismo
     float def = heroDefense(w, h);
     amt *= b.defenseK / (b.defenseK + def);
     if (amt < 1) amt = 1;
@@ -151,6 +159,7 @@ bool damageUnit(World& w, int idx, DmgInfo d) {
     const UnitDef& ud = w.bal->units[u.type];
     float amt = d.amount * d.unitMult;
     if (ud.role == UnitRole::Heavy) amt *= 0.8f;
+    if (u.team < MAX_TEAMS && w.teams[u.team].bossBuff > 0) amt *= w.bal->boss.buffUnitArmor;
     if (amt < 1) amt = 1;
     u.hp -= amt;
     if (d.srcHero >= 0 && d.srcHero < MAX_HEROES) {
@@ -173,6 +182,8 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     const Balance& b = *w.bal;
     float amt = d.amount * d.structMult;
     if (!s.built) amt *= 1.5f;
+    if (d.team < MAX_TEAMS && w.teams[d.team].bossBuff > 0) amt *= b.boss.buffStructMult;   // Bencao do Colosso
+    if (w.time < b.fortifyUntil && (s.type == ST_GATE || s.type == ST_CORE || s.type == ST_CTOWER)) amt *= b.fortifyMult;
     // dominio do mapa ou fase final: portoes e nucleo ficam frageis
     if ((s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE) && d.team < MAX_TEAMS && pressure(w, d.team)) amt *= 2.0f;
     if (amt < 1) amt = 1;
@@ -280,6 +291,19 @@ void areaDamage(World& w, float x, float y, float radius, DmgInfo d, bool hitStr
         DmgInfo dd = d; dd.srcX = x; dd.knockX = (c.x >= x ? 1.f : -1.f) * absf(d.knockX);
         damageUnit(w, i, dd);
     }
+    if (d.team < MAX_TEAMS)
+        for (int i = 0; i < MAX_CREATURES; i++) {
+            Creature& c = w.creatures[i];
+            if (!c.active) continue;
+            Rect r = c.rect();
+            float nx = clampf(x, r.x, r.x + r.w), ny = clampf(y, r.y, r.y + r.h);
+            if ((Vec2(nx, ny) - Vec2(x, y)).len2() <= r2) { DmgInfo dd = d; dd.srcX = x; damageCreature(w, i, dd); }
+        }
+    if (d.team != BOSS_TEAM && w.boss.alive()) {
+        Rect r = w.boss.rect();
+        float nx = clampf(x, r.x, r.x + r.w), ny = clampf(y, r.y, r.y + r.h);
+        if ((Vec2(nx, ny) - Vec2(x, y)).len2() <= r2) { DmgInfo dd = d; dd.srcX = x; damageBoss(w, dd); }
+    }
     if (!hitStructs) return;
     for (int i = 0; i < MAX_STRUCTS; i++) {
         Structure& s = w.structs[i];
@@ -324,6 +348,17 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         if (a.kind == AbKind::Spin) dd.knockX = (u.body.pos.x >= h.body.pos.x ? 1.f : -1.f) * a.knock;
         damageUnit(w, i, dd);
     }
+    if (w.boss.alive() && w.boss.rect().overlaps(box) && !alreadyHit(h, BOSS_HIT_ID)) {
+        DmgInfo dd = d;
+        damageBoss(w, dd);
+    }
+    for (int i = 0; i < MAX_CREATURES; i++) {
+        Creature& c = w.creatures[i];
+        if (!c.active || !c.rect().overlaps(box) || alreadyHit(h, uint16_t(CREATURE_HIT_BASE + i))) continue;
+        DmgInfo dd = d;
+        damageCreature(w, i, dd);
+    }
+    hitLevers(w, box);
     for (int i = 0; i < MAX_STRUCTS; i++) {
         Structure& s = w.structs[i];
         if (!s.active || s.team == h.team || !s.rect().overlaps(box)) continue;
@@ -589,6 +624,31 @@ void updateProjectiles(World& w) {
                 damageUnit(w, j, d);
                 if (!p.pierce) { p.active = false; done = true; break; }
                 if (p.hitCount < 8) p.hitIds[p.hitCount++] = u.id;
+            }
+            for (int j = 0; j < MAX_CREATURES && !done && p.team < MAX_TEAMS; j++) {
+                Creature& c = w.creatures[j];
+                if (!c.active || !c.rect().overlaps(pr)) continue;
+                uint16_t hid = uint16_t(CREATURE_HIT_BASE + j);
+                bool seen = false;
+                for (int q = 0; q < p.hitCount; q++) if (p.hitIds[q] == hid) seen = true;
+                if (seen) continue;
+                if (p.radius > 0) { explode(); done = true; break; }
+                damageCreature(w, j, d);
+                if (!p.pierce) { p.active = false; done = true; break; }
+                if (p.hitCount < 8) p.hitIds[p.hitCount++] = hid;
+            }
+            if (!done && p.ownerHero >= 0) hitLevers(w, pr);
+            if (!done && p.team != BOSS_TEAM && w.boss.alive() && w.boss.rect().overlaps(pr)) {
+                bool seen = false;
+                for (int q = 0; q < p.hitCount; q++) if (p.hitIds[q] == BOSS_HIT_ID) seen = true;
+                if (!seen) {
+                    if (p.radius > 0) { explode(); done = true; }
+                    else {
+                        damageBoss(w, d);
+                        if (!p.pierce) { p.active = false; done = true; }
+                        else if (p.hitCount < 8) p.hitIds[p.hitCount++] = BOSS_HIT_ID;
+                    }
+                }
             }
             for (int j = 0; j < MAX_STRUCTS && !done; j++) {
                 Structure& s = w.structs[j];

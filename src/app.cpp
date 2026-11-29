@@ -41,6 +41,8 @@ bool App::init(int argc, char** argv) {
     gLoc.load(paths.base, settings.lang);
     std::string err;
     if (!content.load(paths.base, err)) { logError("dados: %s", err.c_str()); fatal_ = err; }
+    defaultServer_ = loadDefaultServer(paths.base);
+    if (!defaultServer_.empty()) logInfo("servidor online padrao: %s", defaultServer_.c_str());
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
         logError("SDL_Init: %s", SDL_GetError());
@@ -133,6 +135,7 @@ void App::go(Screen s) {
     else if (s == Screen::Online) {
         disc_.rooms.clear();
         std::string h; uint16_t p = PW_MASTER_PORT;
+        onlineMisses_ = 0;
         if (onlineTarget(h, p)) { disc_.startTarget(h, p); discPing_ = 0; onlineOffline_ = false; }
         else { disc_.stop(); onlineOffline_ = false; toast(T("online.no_server"), 4); }
     }
@@ -141,10 +144,15 @@ void App::go(Screen s) {
     else if (s != Screen::Results) audio.music("title");
 }
 
+std::string App::onlineServerAddr() const {
+    return settings.onlineServer.empty() ? defaultServer_ : settings.onlineServer;
+}
+
 bool App::onlineTarget(std::string& host, uint16_t& port) const {
-    if (settings.onlineServer.empty()) return false;
-    size_t sep = settings.onlineServer.rfind(':');
-    if (!parseHostPort(settings.onlineServer, host, port)) return false;
+    std::string addr = onlineServerAddr();
+    if (addr.empty()) return false;
+    size_t sep = addr.rfind(':');
+    if (!parseHostPort(addr, host, port)) return false;
     if (sep == std::string::npos) port = PW_MASTER_PORT;
     return true;
 }
@@ -230,7 +238,8 @@ int App::run(int argc, char** argv) {
         frame(dt);
         if (!running_) break;
         frameCount++;
-        if (!screenshotPath_.empty() && frameCount == (autoMode_.empty() ? 120 : 900)) {
+        static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
+        if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {
             if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());
             running_ = false;
         }

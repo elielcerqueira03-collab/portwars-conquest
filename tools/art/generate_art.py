@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -909,6 +910,96 @@ def draw_unit(P, uid, team, frame):
     if p["hurt"]:
         P.put(18, 6 + bob, WHITE)
         P.line(12, 10 + bob, 9, 8 + bob, WHITE)
+
+
+# ---------------------------------------------------------------- boss neutro: Colosso de Basalto
+# Golem original de rocha vulcanica com rachaduras de magma (sem referencia a personagens de outros
+# jogos). Folha 6 x 48x56, virado para a direita, pes na base: idle0, idle1, windup, slam, punch, dormant.
+BOSS_FRAMES = ["idle0", "idle1", "windup", "slam", "punch", "dormant"]
+BASALT = C("#3B3542")
+BASALT_L = C("#625A6C")
+BASALT_D = C("#221D28")
+MAGMA = C("#F2672A")
+MAGMA_L = C("#FFC45C")
+MAGMA_D = C("#8E2A1C")
+
+
+def boss_frame(frame):
+    P = Pix(48, 56)
+    dormant = frame == "dormant"
+    bob = 1 if frame == "idle1" else 0
+    crouch = {"slam": 7, "dormant": 14, "windup": -1}.get(frame, 0)
+    glow = MAGMA_L if frame in ("windup", "slam", "punch") else MAGMA
+    if dormant:
+        glow = MAGMA_D
+    cx = 23
+    top = 8 + bob + crouch          # topo dos ombros
+    base = 55
+    # pernas grossas
+    for lx in (cx - 8, cx + 5):
+        P.rect(lx, top + 26, lx + 5, base, BASALT_D)
+        P.rect(lx + 1, top + 26, lx + 4, base - 2, BASALT)
+        P.rect(lx - 1, base - 3, lx + 6, base, BASALT_D)
+    # tronco em blocos facetados
+    P.poly([(cx - 13, top + 4), (cx + 13, top + 4), (cx + 10, top + 28), (cx - 10, top + 28)], BASALT)
+    P.poly([(cx - 13, top + 4), (cx - 2, top + 4), (cx - 5, top + 28), (cx - 10, top + 28)], BASALT_L)
+    P.rect(cx - 10, top + 25, cx + 10, top + 29, BASALT_D)
+    # nucleo de magma e rachaduras
+    P.disc(cx + 1, top + 14, 4, MAGMA_D)
+    P.disc(cx + 1, top + 14, 3, glow)
+    if not dormant:
+        P.put(cx + 1, top + 13, WHITE)
+    for (x0, y0, x1, y1) in ((cx + 1, top + 17, cx - 4, top + 26), (cx + 4, top + 12, cx + 9, top + 6),
+                             (cx - 2, top + 11, cx - 9, top + 8), (cx + 3, top + 18, cx + 7, top + 25)):
+        P.line(x0, y0, x1, y1, glow)
+    # cabeca pequena entre os ombros
+    hy = top - 6
+    P.rect(cx - 5, hy, cx + 6, hy + 8, BASALT)
+    P.rect(cx - 5, hy, cx - 1, hy + 8, BASALT_L)
+    P.rect(cx - 6, hy + 6, cx + 7, hy + 9, BASALT_D)
+    if not dormant:
+        P.rect(cx + 1, hy + 3, cx + 2, hy + 4, MAGMA_L)
+        P.rect(cx + 4, hy + 3, cx + 5, hy + 4, MAGMA_L)
+    # ombreiras de rocha com cristais
+    for sx, sgn in ((cx - 15, -1), (cx + 11, 1)):
+        P.rect(sx, top, sx + 7, top + 8, BASALT_L if sgn < 0 else BASALT)
+        P.rect(sx, top + 6, sx + 7, top + 9, BASALT_D)
+        P.line(sx + 3, top, sx + 2 + sgn, top - 4, C("#9A7FB8"))
+    # bracos: tras (esquerda) e frente (direita) conforme a pose
+    def arm(sx, sy, ex, ey, fist):
+        P.line(sx, sy, ex, ey, BASALT_D, 6)
+        P.line(sx, sy, ex, ey, BASALT, 4)
+        P.disc(ex, ey, fist, BASALT_D)
+        P.disc(ex - 1, ey - 1, fist - 2, BASALT_L)
+        P.put(ex, ey, glow)
+    if frame == "windup":
+        arm(cx - 12, top + 4, cx - 16, top - 12, 5)
+        arm(cx + 14, top + 4, cx + 18, top - 12, 5)
+    elif frame == "slam":
+        arm(cx - 12, top + 5, cx - 18, base - 4, 5)
+        arm(cx + 14, top + 5, cx + 19, base - 4, 5)
+        for k in range(6):
+            P.put(cx - 22 + k * 9, base - (k % 2), MAGMA_L)
+    elif frame == "punch":
+        arm(cx - 12, top + 5, cx - 16, top + 22, 5)
+        arm(cx + 13, top + 6, cx + 22, top + 8, 6)
+    elif dormant:
+        arm(cx - 12, top + 4, cx - 15, base - 3, 5)
+        arm(cx + 14, top + 4, cx + 17, base - 3, 5)
+    else:
+        arm(cx - 12, top + 5, cx - 15, top + 24 + bob, 5)
+        arm(cx + 14, top + 5, cx + 17, top + 24 + bob, 5)
+    im = outline(P.im)
+    if dormant:
+        im = alpha_scale(im, 0.9)
+    return im
+
+
+def gen_boss():
+    sheet = Image.new("RGBA", (48 * len(BOSS_FRAMES), 56), (0, 0, 0, 0))
+    for i, f in enumerate(BOSS_FRAMES):
+        sheet.paste(boss_frame(f), (i * 48, 0))
+    save(sheet, os.path.join(A, "sprites", "boss.png"))
 
 
 def gen_units():
@@ -2273,7 +2364,11 @@ def gen_review_boards():
 
 
 def main():
+    if sys.argv[1:] == ["boss"]:   # so o Colosso (nao mexe no restante da arte)
+        gen_boss()
+        return
     gen_heroes()
+    gen_boss()
     gen_units()
     gen_structures()
     gen_tiles()

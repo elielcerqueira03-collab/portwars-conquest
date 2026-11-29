@@ -102,8 +102,9 @@ TEST(balance_loaded) {
     CHECK(b.classes[CL_YOHANN].ab[AB_BASIC].kind == AbKind::Projectile);
     CHECK(b.classes[CL_DANYEL].ab[AB_SKILL1].kind == AbKind::Repair);
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
-    CHECK(b.structs[ST_GATE].hp == 1500 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 500);
-    CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 12);
+    CHECK(b.structs[ST_GATE].hp == 1200 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 350);
+    CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 14);
+    CHECK(b.boss.enabled && b.boss.buffTime == 90 && b.fortifyUntil == 240);
     CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
     CHECK(b.hash != 0);
     return ok;
@@ -406,9 +407,9 @@ TEST(recruit_and_cap) {
     h.gold = 999;
     int made = 0;
     for (int i = 0; i < 20; i++) if (simx::recruit(s.w, 0, UT_SOLDIER)) made++;
-    CHECK(made == 12);
-    CHECK(s.w.teamUnits(0) == 12);
-    CHECK(h.gold == 999 - 12 * 35);
+    CHECK(made == s.w.unitCap);
+    CHECK(s.w.teamUnits(0) == s.w.unitCap);
+    CHECK(h.gold == 999 - s.w.unitCap * 35);
     h.gold = 10;
     CHECK(!simx::recruit(s.w, 0, UT_SOLDIER));
     return ok;
@@ -519,13 +520,15 @@ TEST(structure_destroy_and_repair) {
     CHECK(gate >= 0);
     simx::DmgInfo d; d.amount = 400; d.team = 0; d.srcHero = 0; d.srcX = s.w.structs[gate].pos.x;
     simx::damageStruct(s.w, gate, d);
-    CHECK(s.w.structs[gate].hp == 1100);
+    // inicio da partida: castelo fortificado recebe so fortifyMult do dano
+    CHECK(absf(s.w.structs[gate].hp - (gContent.bal.gateHp - 400.f * gContent.bal.fortifyMult)) < 0.5f);
     // reparo: heroi da equipe 1 segurando L1 ao lado
     Hero& r = s.w.heroes[2];
     r.body.pos = Vec2(s.w.structs[gate].pos.x - 14, s.w.structs[gate].pos.y);
     InputCmd hold; hold.buttons = BTN_INTERACT;
+    float beforeRepair = s.w.structs[gate].hp;
     for (int i = 0; i < 60; i++) { hold.seq++; s.setInput(2, hold); s.step(); s.w.feed.clear(); }
-    CHECK(s.w.structs[gate].hp > 1100);
+    CHECK(s.w.structs[gate].hp > beforeRepair + 20.f);
     d.amount = 5000;
     simx::damageStruct(s.w, gate, d);
     CHECK(!s.w.structs[gate].active);
@@ -709,6 +712,87 @@ TEST(snapshot_rejects_garbage) {
         Snapshot sp;
         CHECK(!readSnapshot(rp, sp));
     }
+    return ok;
+}
+
+// ------------------------------------------------------------------ boss neutro (Colosso de Basalto)
+
+static bool feedHas(const std::vector<GameEvent>& f, uint8_t type) {
+    for (auto& e : f) if (e.type == type) return true;
+    return false;
+}
+
+TEST(boss_colossus_event) {
+    bool ok = true;
+    const auto& bd = gContent.bal.boss;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 0, 11));
+    World& w = s.w;
+    // nasce proporcional a duracao: 8 min em 15; 160 s em 5 min; sem limite usa o valor fixo
+    CHECK(w.map->hasBoss);
+    CHECK(w.boss.phase == BP_WAITING && absf(w.boss.nextSpawn - 480.f) < 1.f);
+    int saved = w.settings.timeLimitMin;
+    w.settings.timeLimitMin = 5;  CHECK(absf(simx::bossSpawnTime(w) - 160.f) < 1.f);
+    w.settings.timeLimitMin = 10; CHECK(absf(simx::bossSpawnTime(w) - 320.f) < 1.f);
+    w.settings.timeLimitMin = 0;  CHECK(absf(simx::bossSpawnTime(w) - bd.unlimitedSpawn) < 1.f);
+    w.settings.timeLimitMin = saved;
+    // aviso e despertar
+    w.boss.nextSpawn = w.time + bd.warn + 0.5f;
+    std::vector<GameEvent> fe;
+    for (int i = 0; i < int((bd.warn + 1.f) * 30); i++) { s.step(); fe.insert(fe.end(), w.feed.begin(), w.feed.end()); w.feed.clear(); }
+    CHECK(feedHas(fe, EV_BOSS_WARN) && feedHas(fe, EV_BOSS_SPAWN));
+    CHECK(w.boss.alive() && w.boss.maxHp >= bd.hp);
+    // estado vai no snapshot (online)
+    Snapshot a; buildSnapshot(w, a, false);
+    ByteWriter bw; writeSnapshot(a, bw);
+    Snapshot b; ByteReader br(bw.buf.data(), bw.buf.size());
+    CHECK(readSnapshot(br, b));
+    CHECK(b.boss.phase == BP_ALIVE && b.boss.maxHp == a.boss.maxHp && absf(b.boss.x - w.boss.pos.x) <= 0.25f);
+    // abandonado na arena: volta a se curar
+    for (auto& h : w.heroes) if (h.active) { h.state = HeroState::Dead; h.respawn = 1000; }
+    for (auto& u : w.units) u.active = false;
+    simx::DmgInfo d; d.team = 1; d.amount = w.boss.maxHp * 0.5f;
+    CHECK(simx::damageBoss(w, d));
+    float hurt = w.boss.hp;
+    stepN(s, int((bd.resetDelay + 3.f) * 30));
+    CHECK(w.boss.hp > hurt + 1.f);
+    // golpe final: bencao para a equipe de quem matou
+    int gate = -1;
+    for (int i = 0; i < MAX_STRUCTS; i++) if (w.structs[i].active && w.structs[i].type == ST_GATE && w.structs[i].team == 1) gate = i;
+    CHECK(gate >= 0);
+    simx::DmgInfo g; g.team = 0; g.amount = 50;
+    float h0 = w.structs[gate].hp; simx::damageStruct(w, gate, g); float plain = h0 - w.structs[gate].hp;
+    w.boss.resetting = false;
+    d.team = 0; d.srcHero = 0; d.amount = w.boss.hp + 10;
+    CHECK(simx::damageBoss(w, d));
+    CHECK(w.boss.phase == BP_DEAD && feedHas(w.feed, EV_BOSS_KILL));
+    CHECK(absf(w.teams[0].bossBuff - bd.buffTime) < 0.01f && w.teams[1].bossBuff <= 0);
+    CHECK(w.boss.nextSpawn > w.time);   // ainda ha partida: volta mais tarde
+    h0 = w.structs[gate].hp; simx::damageStruct(w, gate, g); float buffed = h0 - w.structs[gate].hp;
+    CHECK(absf(buffed - plain * bd.buffStructMult) < 0.5f);
+    w.feed.clear();
+    stepN(s, int((bd.buffTime + 1.f) * 30));
+    CHECK(w.teams[0].bossBuff <= 0);
+    // treino nao tem boss
+    Sim t;
+    CHECK(initSim(t, GameMode::Training, "vale", 1, 3));
+    CHECK(t.w.boss.phase == BP_OFF);
+    return ok;
+}
+
+TEST(boss_bots_contest) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 0, 4));
+    stepN(s, 30 * 60);
+    s.w.boss.nextSpawn = s.w.time + 0.1f;
+    float minHp = 1e9f;
+    for (int i = 0; i < 30 * 150 && s.w.boss.phase != BP_DEAD; i++) {
+        s.step(); s.w.feed.clear();
+        if (s.w.boss.alive()) minHp = std::min(minHp, s.w.boss.hp / s.w.boss.maxHp);
+    }
+    std::printf("  boss: fase %d, menor vida %.0f%%\n", s.w.boss.phase, s.w.boss.phase == BP_DEAD ? 0.f : minHp * 100.f);
+    CHECK(s.w.boss.phase == BP_DEAD || minHp < 0.8f);
     return ok;
 }
 

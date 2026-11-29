@@ -1,6 +1,7 @@
 #include "map.h"
 
 #include <algorithm>
+#include <cstring>
 #include <limits>
 #include <queue>
 
@@ -45,6 +46,7 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
             switch (r[size_t(x)]) {
                 case '#': t = T_DIRT; break; case 'S': t = T_STONE; break; case '=': t = T_PLATFORM; break;
                 case 'B': t = T_BRIDGE; break; case 'R': t = T_ROCK; break; case 'W': t = T_WOOD; break;
+                case 'T': t = T_TRAP; break;
                 default: t = T_EMPTY;
             }
             m.tiles[size_t(y * m.w + x)] = t;
@@ -64,6 +66,7 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
         m.castles.push_back(cd);
     }
     for (auto& f : j["flags"].elements()) m.flags.push_back(tilePos(f));
+    if (j["boss"].isArray()) { m.boss = tilePos(j["boss"]); m.hasBoss = true; }
     for (auto& s : j["spots"].elements()) {
         BuildSpot bs;
         bs.pos = tilePos(s["at"]);
@@ -73,6 +76,45 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
         m.spots.push_back(bs);
     }
     for (auto& d : j["decor"].elements()) m.decor.push_back({d.str("type"), tilePos(d["at"])});
+    m.tileset = j.str("tileset", "");
+    m.unitCap = int(j.num("unitCap", 0));
+    m.laneCap = int(j.num("laneCap", 0));
+    m.structHpMult = float(j.num("structHpMult", 1));
+    auto layer = [&](const char* key, std::vector<uint8_t>& out, const char* codes) {
+        const Json& lr = j[key];
+        if (!lr.isArray()) return;
+        out.assign(size_t(m.w * m.h), 0);
+        for (int y = 0; y < m.h && y < int(lr.size()); y++) {
+            const std::string& r = lr.at(size_t(y)).asString();
+            for (int x = 0; x < m.w && x < int(r.size()); x++) {
+                const char* p = std::strchr(codes, r[size_t(x)]);
+                out[size_t(y * m.w + x)] = (p && r[size_t(x)]) ? uint8_t(p - codes) : 0;
+            }
+        }
+    };
+    layer("back", m.back, ".cbw");
+    layer("water", m.water, ".~w|");
+    for (auto& l : j["lanes"].elements()) {
+        std::vector<Vec2> pts;
+        for (auto& p : l.elements()) pts.push_back(tilePos(p));
+        if (pts.size() >= 2) m.lanes.push_back(pts);
+    }
+    for (auto& p : j["portals"].elements()) m.portals.push_back({tilePos(p["a"]), tilePos(p["b"])});
+    for (auto& p : j["pads"].elements()) { PadDef pd; pd.at = tilePos(p["at"]); pd.to = tilePos(p["to"]); m.pads.push_back(pd); }
+    m.trapOf.assign(size_t(m.w * m.h), -1);
+    for (auto& t : j["traps"].elements()) {
+        TrapDef td;
+        td.row = int(t.num("row", 0)); td.x0 = int(t.num("x0", 0)); td.x1 = int(t.num("x1", 0));
+        td.lever = tilePos(t["lever"]);
+        int idx = int(m.traps.size());
+        if (idx >= 8) break;
+        for (int x = td.x0; x <= td.x1; x++)
+            if (x >= 0 && x < m.w && td.row >= 0 && td.row < m.h) m.trapOf[size_t(td.row * m.w + x)] = int8_t(idx);
+        m.traps.push_back(td);
+    }
+    for (size_t i = 0; i < m.tiles.size(); i++)
+        if (m.tiles[i] == T_TRAP && m.trapOf[i] < 0) m.tiles[i] = T_PLATFORM;  // 'T' sem alavanca vira plataforma
+    for (auto& c : j["camps"].elements()) { CampDef cd; cd.type = c.str("type"); cd.at = tilePos(c["at"]); m.camps.push_back(cd); }
     if (m.castles.size() < 2) { err = path + ": precisa de ao menos 2 castelos"; return false; }
     for (auto& s : m.spots)
         if (s.flag >= int(m.flags.size())) { err = path + ": ponto de construcao com bandeira invalida"; return false; }
@@ -241,6 +283,15 @@ void Map::buildNav() {
             if (!clear) continue;
             addEdge(a, b, NE_JUMP, tx, lx, 26 + float(gap * TILE) + std::max(0, dy) * 6.f);
         }
+    }
+    // portais (ida e volta) e geiseres
+    for (auto& p : portals) {
+        int sa = segmentBelow(p.a.x, p.a.y), sb = segmentBelow(p.b.x, p.b.y);
+        if (sa >= 0 && sb >= 0) { addEdge(sa, sb, NE_PORTAL, p.a.x, p.b.x, 24); addEdge(sb, sa, NE_PORTAL, p.b.x, p.a.x, 24); }
+    }
+    for (auto& p : pads) {
+        int sa = segmentBelow(p.at.x, p.at.y), sb = segmentBelow(p.to.x, p.to.y);
+        if (sa >= 0 && sb >= 0) addEdge(sa, sb, NE_LAUNCH, p.at.x, p.to.x, 20);
     }
     // caminhos minimos a partir de cada segmento (Dijkstra); custo dentro do segmento aproximado
     nextHop.assign(size_t(n * n), -1);

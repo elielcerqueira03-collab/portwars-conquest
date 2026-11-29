@@ -8,7 +8,7 @@
 struct Blocker { Rect r; uint8_t team; };
 
 struct BotBrain {
-    int goalKind = 0;        // 0 nada,1 bandeira,2 defender,3 atacar castelo,4 recuar,5 caçar heroi,6 construir,7 reparar
+    int goalKind = 0;        // 0 nada,1 bandeira,2 defender,3 atacar castelo,4 recuar,5 caçar heroi,6 construir,7 reparar,8 boss,9 monstro
     int goalIdx = -1;
     float goalX = 0, goalY = 0;
     float think = 0, react = 0, abilityTimer = 0, stuck = 0, lastX = 0, jumpHold = 0;
@@ -43,7 +43,7 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
 float heroSpeedMult(const Hero& h, const ClassDef& cd);
 
 // navegacao: produz intencao de movimento para alcancar (gx, gy)
-struct NavIntent { int mx = 0; bool jump = false; bool down = false; bool arrived = false; bool unreachable = false; float landX = -1; };
+struct NavIntent { int mx = 0; bool jump = false; bool down = false; bool up = false; bool arrived = false; bool unreachable = false; float landX = -1; };
 NavIntent navToward(const Map& m, const Body& b, float gx, float gy);
 
 // combate
@@ -91,6 +91,21 @@ bool spotUsable(const World& w, int spot, int team);
 int spotStructure(const World& w, int spot);
 void updateStructures(World& w);
 void repairNearby(World& w, Hero& h, float dt);
+
+// boss neutro (Colosso de Basalto)
+float bossSpawnTime(const World& w);   // -1 = sem boss nesta partida
+void setupBoss(World& w);
+void updateBoss(World& w);
+bool damageBoss(World& w, DmgInfo d);
+void bossDie(World& w, int team, int srcHero);
+
+// selva e engenhocas do mapa (monstros, portais, geiseres, alcapoes)
+void setupJungle(World& w);
+void updateJungle(World& w);
+bool damageCreature(World& w, int idx, DmgInfo d);
+bool tryPortal(World& w, Body& b, bool unit);
+void hitLevers(World& w, const Rect& box);
+Vec2 laneGoal(const World& w, const Unit& u, float dir);
 
 // bots
 void botUpdate(World& w, int slot, BotBrain* brains, InputCmd& out, std::vector<ActionCmd>& actions);

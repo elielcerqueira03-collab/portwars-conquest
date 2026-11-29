@@ -44,6 +44,8 @@ struct Body {
     bool onGround = false;
     float coyote = 0, jumpBuffer = 0;
     float dropTimer = 0;   // atravessando plataforma
+    float launch = 0;      // lancado por um geiser: sem controle horizontal por um instante
+    float portalCd = 0;    // espera para usar outro portal
     bool jumpHeld = false;
     Rect rect() const { return Rect(pos.x - w * 0.5f, pos.y - h, w, h); }
 };
@@ -68,6 +70,7 @@ struct Hero {
     HeroState state = HeroState::Alive;
     float respawn = 0, invuln = 0, stun = 0, stunImmune = 0, freeze = 0, barrier = 0, barrierMult = 0;
     float siegeBoost = 0;
+    float buffEmber = 0, buffSap = 0;   // Brasa Rubra e Seiva Viva (monstros da selva)
     bool blocking = false;
     float cd[AB_COUNT] = {0, 0, 0, 0, 0};
     int act = -1;                 // habilidade em execucao
@@ -105,7 +108,9 @@ struct Unit {
     TroopOrder order = TroopOrder::Attack;
     float atkCd = 0, windup = 0, stun = 0, freeze = 0, think = 0, boost = 0, stuck = 0;
     float lastX = 0;
-    int targetKind = 0;           // 0 nenhum, 1 heroi, 2 unidade, 3 estrutura
+    int targetKind = 0;           // 0 nenhum, 1 heroi, 2 unidade, 3 estrutura, 4 boss, 5 monstro
+    int8_t lane = -1;             // rota do mapa (-1 = sem rotas)
+    int8_t laneStep = -1;         // proximo ponto da rota
     int targetIdx = -1;
     bool retreating = false;
     float goalX = 0, goalY = 0;
@@ -162,6 +167,9 @@ struct TeamState {
     int castle = -1;
     int coreStruct = -1;
     float waveTimer = 0;
+    float bossBuff = 0;        // Bencao do Colosso (segundos restantes)
+    float abyssBuff = 0;       // Folego do Abismo (Serpe Abissal)
+    int laneNext = 0;          // proxima rota das ondas
     float coreAlarm = 0;
     bool dominanceAnnounced = false;
 };
@@ -170,7 +178,72 @@ enum EventType : uint8_t {
     EV_HIT, EV_BLOCK, EV_CRIT, EV_HERO_DIE, EV_UNIT_DIE, EV_STRUCT_DIE, EV_CAPTURE, EV_NEUTRAL, EV_BUILD_DONE,
     EV_FIRE, EV_EXPLODE, EV_HEAL, EV_LEVELUP, EV_RESPAWN, EV_SWING, EV_JUMP, EV_RECRUIT, EV_BUILD_START,
     EV_FREEZE, EV_CORE_ALARM, EV_DODGE, EV_BARRIER, EV_MATCH_END, EV_KILLFEED,
-    EV_PLAYER_LEFT, EV_PLAYER_BACK, EV_DOMINATION, EV_FINAL_PHASE
+    EV_PLAYER_LEFT, EV_PLAYER_BACK, EV_DOMINATION, EV_FINAL_PHASE,
+    EV_BOSS_WARN,    // feed: v = segundos ate despertar
+    EV_BOSS_SPAWN,   // feed: Colosso despertou
+    EV_BOSS_KILL,    // feed: a = equipe que deu o golpe final, b = heroi (255 = tropa), v = segundos de bencao
+    EV_BOSS_CAST,    // efeito: a = BossCast
+    EV_BOSS_BUFF_END,// feed: a = equipe
+    EV_CAMP_KILL,    // feed: a = equipe, b = heroi (255 = tropa), c = tipo de monstro
+    EV_CAMP_SPAWN,   // feed: c = tipo (so monstros grandes)
+    EV_PORTAL,       // efeito: (x,y) = saida, v = x da entrada, c = linha da entrada/16... (a = 0 heroi, 1 tropa)
+    EV_LAUNCH,       // efeito: geiser disparou
+    EV_TRAP,         // efeito: a = alcapao, b = 1 abriu / 0 fechou
+    EV_CAMP_ATTACK   // efeito: a = monstro
+};
+
+// ---------------------------------------------------------------- monstros da selva
+constexpr uint8_t CREATURE_TEAM = 253;
+constexpr uint16_t CREATURE_HIT_BASE = 64900;   // + indice (abaixo de BOSS_HIT_ID)
+constexpr int MAX_CREATURES = 24;
+constexpr int MAX_TRAPS = 8;
+struct Creature {
+    bool active = false;          // existe (vivo); camp guarda o tempo de volta
+    int8_t camp = -1;
+    uint8_t type = 0;
+    Body body;
+    Vec2 home;
+    int8_t facing = 1;
+    float hp = 0, maxHp = 0;
+    float atkCd = 0, windup = 0, hurtFlash = 0, calm = 0, think = 0;
+    uint8_t angryTeam = NO_TEAM;  // quem mexeu com ele
+    int8_t tgtKind = 0, tgtIdx = -1;   // 1 heroi, 2 unidade
+    bool resetting = false;
+    uint8_t anim = 0;             // 0 parado, 1 andando, 2 atacando
+    float animTime = 0;
+    float lastHitTeamT = 0;
+    uint8_t lastTeam = NO_TEAM; int8_t lastHero = -1;
+    Rect rect() const { return body.rect(); }
+};
+struct CampState { float respawnAt = 0; bool alive = false; bool announced = false; };
+struct TrapState { float open = 0, cd = 0; };
+
+// ---------------------------------------------------------------- boss neutro (Colosso de Basalto)
+constexpr uint8_t BOSS_TEAM = 254;          // "equipe" do boss: inimigo de todos, nunca indice de TeamState
+constexpr uint16_t BOSS_HIT_ID = 64990;     // id nas listas de acerto unico (abaixo de HERO_HIT_BASE)
+enum BossPhase : uint8_t { BP_OFF, BP_WAITING, BP_ALIVE, BP_DEAD };
+enum BossCast : uint8_t { BC_NONE, BC_PUNCH, BC_SLAM, BC_RAIN };
+constexpr int BOSS_MAX_MARKS = 3;
+struct Boss {
+    uint8_t phase = BP_OFF;
+    Vec2 home, pos;
+    float hp = 0, maxHp = 0;
+    float nextSpawn = -1;        // tempo da partida em que (re)nasce; -1 = nao volta
+    bool warned = false;
+    int8_t facing = -1;
+    uint8_t cast = BC_NONE, nextAbility = 0;
+    float castLeft = 0, castTotal = 0;
+    Vec2 marks[BOSS_MAX_MARKS];
+    uint8_t numMarks = 0;
+    float punchCd = 0, abilityCd = 0;
+    float idle = 0;              // segundos sem inimigo na arena
+    bool resetting = false;      // puxado para longe: volta ao centro da arena e se cura
+    float engaged[MAX_TEAMS] = {0, 0, 0, 0};   // equipes que bateram nele ha pouco (tropas entram na luta)
+    float hurtFlash = 0;
+    uint8_t kills = 0;
+    float w = 36, h = 46;
+    bool alive() const { return phase == BP_ALIVE; }
+    Rect rect() const { return Rect(pos.x - w * 0.5f, pos.y - h, w, h); }
 };
 
 constexpr float FINAL_PHASE_TIME = 720.f;   // 12 min: fase final com cerco automatico
@@ -178,7 +251,8 @@ constexpr float FINAL_PHASE_TIME = 720.f;   // 12 min: fase final com cerco auto
 // Regra das bandeiras (estilo torres do LoL): uma bandeira capturada nunca muda de dono, e a
 // equipe so captura a bandeira neutra que esta na sua frente de avanco (todas as bandeiras
 // entre o seu castelo e ela, do mesmo lado, ja sao suas).
-bool flagCapturable(int flag, int team, const uint8_t* owners, const float* xs, const float* ys, int numFlags, float castleX);
+// band > 0: so conta bandeiras na mesma faixa de altura (mapas com rotas em camadas)
+bool flagCapturable(int flag, int team, const uint8_t* owners, const float* xs, const float* ys, int numFlags, float castleX, float band = 0);
 struct GameEvent { uint8_t type = 0, a = 0, b = 0, c = 0; int16_t x = 0, y = 0; uint16_t v = 0; };
 
 enum class MatchState : uint8_t { Playing, SuddenDeath, Ended };
@@ -218,6 +292,11 @@ struct World {
     Flag flags[MAX_FLAGS];
     int numFlags = 0;
     TeamState teams[MAX_TEAMS];
+    Boss boss;
+    Creature creatures[MAX_CREATURES];
+    CampState camps[MAX_CREATURES];
+    TrapState traps[MAX_TRAPS];
+    uint8_t trapOpen[MAX_TRAPS] = {0};   // 1 = aberto (lido pela fisica via Map::trapOpen)
     std::vector<GameEvent> events;   // eventos deste tick (efeitos/sons)
     std::vector<GameEvent> feed;     // eventos importantes (enviados de forma confiavel)
     Rng rng;

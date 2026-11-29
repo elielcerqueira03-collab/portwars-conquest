@@ -48,6 +48,9 @@ struct LocalInput {
     }
 };
 
+// Regras para iniciar a partida (mapa, prontos, equipes). assumeReadySlot conta esse slot como pronto.
+bool lobbyCanStart(const LobbyState& lobby, const Content* content, std::string& whyKey, int assumeReadySlot = -1);
+
 class Session {
 public:
     enum class Phase { Connecting, Lobby, Match, Closed };

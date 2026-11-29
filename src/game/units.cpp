@@ -27,6 +27,23 @@ int spawnUnit(World& w, int type, int team, int owner, Vec2 pos) {
         u.facing = int8_t(c >= 0 ? w.map->castles[size_t(c)].facing : 1);
         u.think = float(i % 6) * 0.05f;
         u.lastX = pos.x;
+        // rota: tropa recrutada segue a rota mais proxima do heroi; ondas sao distribuidas pelo castelo
+        const Map& m = *w.map;
+        if (!m.lanes.empty()) {
+            if (owner >= 0) {
+                // recrutada: vai para a rota com menos tropas da equipe (empate: a mais perto do heroi)
+                Vec2 hp = w.heroes[owner].body.pos;
+                float bd = 1e9f;
+                for (size_t l = 0; l < m.lanes.size(); l++) {
+                    int n = 0;
+                    for (auto& o : w.units) if (o.active && &o != &u && o.team == team && o.lane == int(l)) n++;
+                    float near = 1e9f;
+                    for (auto& p : m.lanes[l]) near = std::min(near, absf(p.x - hp.x) * 0.3f + absf(p.y - hp.y));
+                    float dd = float(n) * 1000.f + near;
+                    if (dd < bd) { bd = dd; u.lane = int8_t(l); }
+                }
+            } else u.lane = int8_t(w.teams[team].laneNext % int(m.lanes.size()));
+        }
         return i;
     }
     return -1;
@@ -67,6 +84,8 @@ static Vec2 targetPos(const World& w, int kind, int idx) {
     if (kind == 1) { auto& h = w.heroes[idx]; return Vec2(h.body.pos.x, h.body.pos.y); }
     if (kind == 2) { auto& u = w.units[idx]; return u.body.pos; }
     if (kind == 3) { auto& s = w.structs[idx]; return s.pos; }
+    if (kind == 4) return w.boss.pos;
+    if (kind == 5) return w.creatures[idx].body.pos;
     return Vec2();
 }
 static bool targetValid(const World& w, int team, int kind, int idx) {
@@ -74,12 +93,16 @@ static bool targetValid(const World& w, int team, int kind, int idx) {
     if (kind == 1) { auto& h = w.heroes[idx]; return h.active && h.state == HeroState::Alive && h.team != team && h.invuln <= 0.5f; }
     if (kind == 2) { auto& u = w.units[idx]; return u.active && u.team != team; }
     if (kind == 3) { auto& s = w.structs[idx]; return s.active && s.team != team; }
+    if (kind == 4) return w.boss.alive() && !w.boss.resetting;
+    if (kind == 5) return w.creatures[idx].active && !w.creatures[idx].resetting && w.creatures[idx].angryTeam == team;
     return false;
 }
 static float targetHalfW(const World& w, int kind, int idx) {
     if (kind == 1) return w.heroes[idx].body.w * 0.5f;
     if (kind == 2) return w.units[idx].body.w * 0.5f;
     if (kind == 3) return w.structs[idx].w * 0.5f;
+    if (kind == 4) return w.boss.w * 0.5f;
+    if (kind == 5) return w.creatures[idx].body.w * 0.5f;
     return 0;
 }
 
@@ -89,19 +112,32 @@ static void chooseTarget(World& w, Unit& u, const UnitDef& d) {
     float best = 1e9f;
     Vec2 p = u.body.pos;
     if (d.role == UnitRole::Healer) return;
-    auto consider = [&](int kind, int idx, Vec2 tp, float bias) {
+    bool siege = d.role == UnitRole::Siege;
+    bool lobber = siege || d.role == UnitRole::Ranged;
+    auto consider = [&](int kind, int idx, Vec2 tp, float bias, float maxDy = 48.f) {
         float dx = absf(tp.x - p.x), dy = absf(tp.y - p.y);
-        if (dx > aggro || dy > 48) return;
+        if (dx > aggro || dy > maxDy) return;
         float score = dx + dy * 1.5f + bias;
         if (score < best) { best = score; u.targetKind = kind; u.targetIdx = idx; }
     };
-    bool siege = d.role == UnitRole::Siege;
     for (int i = 0; i < MAX_STRUCTS; i++) {
         auto& s = w.structs[i];
         if (!s.active || !w.isEnemy(s.team, u.team)) continue;
         float bias = siege ? -80.f : 30.f;
         if (w.bal->structs[s.type].blocks) bias -= 20.f;
-        consider(3, i, s.pos, bias);
+        // torres do castelo ficam no alto da muralha: arqueiros e cerco alcancam por cima
+        bool tower = s.type == ST_CTOWER;
+        consider(3, i, s.pos, bias + (tower ? 40.f : 0.f), tower && lobber ? 190.f : 48.f);
+    }
+    // boss neutro: so entra na luta quem a propria equipe ja comecou (ou se ele esta colado)
+    if (w.boss.alive() && !w.boss.resetting && u.team < MAX_TEAMS) {
+        float bx = absf(w.boss.pos.x - p.x);
+        if (w.boss.engaged[u.team] > 0 || bx < 40.f) consider(4, 0, w.boss.pos, 25.f, 64.f);
+    }
+    // monstro da selva: so quem a propria equipe provocou
+    for (int i = 0; i < MAX_CREATURES; i++) {
+        auto& c = w.creatures[i];
+        if (c.active && !c.resetting && c.angryTeam == u.team && absf(c.body.pos.x - p.x) < 70.f) consider(5, i, c.body.pos, 20.f, 40.f);
     }
     for (int i = 0; i < MAX_HEROES; i++) {
         auto& h = w.heroes[i];
@@ -168,6 +204,20 @@ static void chooseGoal(World& w, Unit& u) {
     const CastleDef& ec = m.castles[size_t(w.teams[et].castle)];
     float ecx = (ec.x1 + ec.x2) * 0.5f;
     float dir = ecx >= u.body.pos.x ? 1.f : -1.f;
+    if (u.lane >= 0 && u.lane < int(m.lanes.size())) {
+        Vec2 g = laneGoal(w, u, dir);
+        if (g.x >= 0) { u.goalX = g.x; u.goalY = g.y; return; }
+        // fim da rota: portao do castelo inimigo mais proximo desta rota (depois o nucleo)
+        Vec2 end = dir > 0 ? m.lanes[size_t(u.lane)].back() : m.lanes[size_t(u.lane)].front();
+        float bs = 1e9f; bool found = false;
+        for (auto& s : w.structs) {
+            if (!s.active || s.team != et || (s.type != ST_GATE && s.type != ST_REINFGATE && s.type != ST_CORE)) continue;
+            float d = absf(s.pos.y - end.y) * 3.f + absf(s.pos.x - u.body.pos.x) + (s.type == ST_CORE ? 300.f : 0.f);
+            if (d < bs) { bs = d; u.goalX = s.pos.x - dir * 10.f; u.goalY = s.pos.y; found = true; }
+        }
+        if (!found) { u.goalX = ec.core.x; u.goalY = ec.core.y; }
+        return;
+    }
     int bestF = -1; float bd = 1e9f;
     for (int f = 0; f < w.numFlags; f++) {
         const Flag& fl = w.flags[f];
@@ -187,11 +237,38 @@ static void chooseGoal(World& w, Unit& u) {
     if (!found) { u.goalX = ec.core.x; u.goalY = ec.core.y; }
 }
 
+// proximo ponto da rota da tropa (segura na bandeira neutra da rota ate captura-la); x < 0 = fim
+Vec2 laneGoal(const World& w, const Unit& uc, float dir) {
+    Unit& u = const_cast<Unit&>(uc);
+    const std::vector<Vec2>& L = w.map->lanes[size_t(u.lane)];
+    int n = int(L.size());
+    auto at = [&](int k) { return dir > 0 ? L[size_t(k)] : L[size_t(n - 1 - k)]; };
+    if (u.laneStep < 0) {
+        // entra na rota no primeiro ponto ainda a frente
+        u.laneStep = int8_t(n);
+        for (int k = 0; k < n; k++) if ((at(k).x - u.body.pos.x) * dir > -12.f) { u.laneStep = int8_t(k); break; }
+    }
+    while (u.laneStep < n) {
+        Vec2 p = at(u.laneStep);
+        for (int f = 0; f < w.numFlags; f++) {
+            const Flag& fl = w.flags[f];
+            if (absf(fl.pos.x - p.x) < 24 && absf(fl.pos.y - p.y) < 24 && fl.owner == NO_TEAM && canCapture(w, f, u.team)) return fl.pos;
+        }
+        bool reached = absf(p.x - u.body.pos.x) < 14.f && absf(p.y - u.body.pos.y) < 28.f;
+        bool passed = (u.body.pos.x - p.x) * dir > 20.f && absf(p.y - u.body.pos.y) < 40.f;
+        if (!reached && !passed) return p;
+        u.laneStep++;
+    }
+    return Vec2(-1, -1);
+}
+
 // impulso territorial: +10% de dano por bandeira acima da equipe adversaria mais forte
 static float momentum(const World& w, int team) {
     int mine = w.teams[team].flags, best = 0;
     for (int t = 0; t < MAX_TEAMS; t++) if (t != team && w.teams[t].active && !w.teams[t].eliminated) best = std::max(best, w.teams[t].flags);
-    return 1.f + 0.1f * float(std::max(0, mine - best));
+    float m = 1.f + 0.1f * float(std::max(0, mine - best));
+    if (w.teams[team].bossBuff > 0) m *= w.bal->boss.buffUnitDmg;   // Bencao do Colosso
+    return m;
 }
 
 static void unitAttack(World& w, Unit& u, const UnitDef& d) {
@@ -199,7 +276,8 @@ static void unitAttack(World& w, Unit& u, const UnitDef& d) {
     Vec2 tp = targetPos(w, u.targetKind, u.targetIdx);
     if (d.role == UnitRole::Ranged || d.role == UnitRole::Siege) {
         Vec2 from(u.body.pos.x + u.facing * 6.f, u.body.pos.y - u.body.h + 4);
-        Vec2 to(tp.x, tp.y - (u.targetKind == 3 ? w.structs[u.targetIdx].h * 0.5f : 10.f));
+        Vec2 to(tp.x, tp.y - (u.targetKind == 3 ? w.structs[u.targetIdx].h * 0.5f : u.targetKind == 4 ? w.boss.h * 0.5f
+                                : u.targetKind == 5 ? w.creatures[u.targetIdx].body.h * 0.5f : 10.f));
         float g = d.proj == PJ_ROCK ? 380.f : 220.f;
         float dx = to.x - from.x, dy = to.y - from.y;
         float t = std::max(0.2f, std::sqrt(dx * dx + dy * dy) / d.projSpeed);
@@ -225,6 +303,8 @@ static void unitAttack(World& w, Unit& u, const UnitDef& d) {
     if (u.targetKind == 1) damageHero(w, u.targetIdx, di);
     else if (u.targetKind == 2) damageUnit(w, u.targetIdx, di);
     else if (u.targetKind == 3) damageStruct(w, u.targetIdx, di);
+    else if (u.targetKind == 4) damageBoss(w, di);
+    else if (u.targetKind == 5) damageCreature(w, u.targetIdx, di);
 }
 
 void updateUnits(World& w) {
@@ -307,9 +387,12 @@ void updateUnits(World& w) {
                 Vec2 tp = targetPos(w, u.targetKind, u.targetIdx);
                 float dx = tp.x - u.body.pos.x;
                 float reach = d.range + targetHalfW(w, u.targetKind, u.targetIdx);
-                float ty = u.targetKind == 3 ? tp.y - w.structs[u.targetIdx].h * 0.5f : tp.y;
-                float dyLimit = (d.role == UnitRole::Ranged || d.role == UnitRole::Siege) ? 70.f : 22.f;
-                bool inRange = absf(dx) <= reach && absf(ty - u.body.pos.y) <= dyLimit + (u.targetKind == 3 ? w.structs[u.targetIdx].h * 0.5f : 0.f);
+                float tH = u.targetKind == 3 ? w.structs[u.targetIdx].h : u.targetKind == 4 ? w.boss.h : 0.f;
+                float ty = tp.y - tH * 0.5f;
+                bool lob = d.role == UnitRole::Ranged || d.role == UnitRole::Siege;
+                float dyLimit = lob ? 70.f : 22.f;
+                if (lob && u.targetKind == 3 && w.structs[u.targetIdx].type == ST_CTOWER) dyLimit = 190.f;
+                bool inRange = absf(dx) <= reach && absf(ty - u.body.pos.y) <= dyLimit + tH * 0.5f;
                 if (inRange) {
                     busy = true;
                     u.facing = int8_t(dx >= 0 ? 1 : -1);
@@ -332,6 +415,7 @@ void updateUnits(World& w) {
             if (!busy) {
                 simx::NavIntent ni = navToward(m, u.body, u.goalX, u.goalY);
                 if (!ni.arrived) { mx = ni.mx; jump = ni.jump; down = ni.down; if (ni.landX >= 0 && (jump || ni.mx)) u.airX = ni.landX; }
+                if (ni.up) tryPortal(w, u.body, true);
             }
             if (mx != 0 && u.windup <= 0) u.facing = int8_t(mx);
             if (u.windup > 0) mx = 0;
@@ -340,13 +424,15 @@ void updateUnits(World& w) {
         // movimento
         float speed = d.speed * (u.boost > 0 ? 1.2f : 1.f);
         Body& bd = u.body;
+        if (bd.launch > 0) { bd.launch -= SIM_DT; if (bd.onGround) bd.launch = 0; }
+        if (!bd.onGround && bd.launch > 0) { mx = 0; control = false; }
         if (!bd.onGround && u.airX >= 0 && control) {
             float adx = u.airX - bd.pos.x;
             mx = absf(adx) < 3 ? 0 : (adx > 0 ? 1 : -1);
             speed = std::max(speed, 85.f);
         }
         if (control) bd.vel.x = approach(bd.vel.x, mx * speed, 900.f * SIM_DT);
-        else bd.vel.x = approach(bd.vel.x, 0, 500.f * SIM_DT);
+        else if (bd.launch <= 0) bd.vel.x = approach(bd.vel.x, 0, 500.f * SIM_DT);
         if (control && bd.onGround) {
             if (down && jump) { bd.dropTimer = 0.25f; bd.pos.y += 1.5f; bd.onGround = false; }
             else if (jump) { bd.vel.y = -330.f; bd.onGround = false; w.emit(EV_JUMP, bd.pos.x, bd.pos.y, 1); }

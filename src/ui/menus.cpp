@@ -54,8 +54,13 @@ void App::drawList(const std::vector<std::string>& items, int sel, int x, int y,
         }
         Color c = s ? rgba(30, 20, 30) : rgba(240, 236, 220);
         gfx.text(x + 22, ry + 2, items[i], 2, c, Align::Left, !s);
-        if (values && i < values->size() && !(*values)[i].empty())
-            gfx.text(x + w - 8, ry + 2, "< " + (*values)[i] + " >", 2, s ? rgba(60, 30, 20) : rgba(250, 210, 120), Align::Right, !s);
+        if (values && i < values->size() && !(*values)[i].empty()) {
+            // valor longo (ex.: "Ruinas dos Quatro Reis") nao pode invadir o rotulo: cai para a fonte menor
+            std::string v = "< " + (*values)[i] + " >";
+            int room = w - 8 - 22 - gfx.textWidth(items[i], 2) - 10;
+            int sc = gfx.textWidth(v, 2) <= room ? 2 : 1;
+            gfx.text(x + w - 8, ry + (sc == 2 ? 2 : 6), v, sc, s ? rgba(60, 30, 20) : rgba(250, 210, 120), Align::Right, !s);
+        }
     }
 }
 
@@ -280,7 +285,9 @@ void App::updateMenus(float dt) {
                 MasterClient mc;
                 MasterStatus st;
                 std::string err;
-                onlineOffline_ = !mc.status(h, p, PW_PROTOCOL, st, err, 0.5);
+                // so mostra "offline" apos 2 falhas seguidas (um pacote UDP perdido nao derruba a tela)
+                if (mc.status(h, p, PW_PROTOCOL, st, err, 0.5)) { onlineMisses_ = 0; onlineOffline_ = false; }
+                else if (++onlineMisses_ >= 2) onlineOffline_ = true;
                 disc_.ping();
                 discPing_ = 2.0;
             }
@@ -429,7 +436,18 @@ void App::updateMenus(float dt) {
                         if (!h->canStart(why)) { toast(T(why.c_str())); audio.play("error"); }
                         else if (!h->startMatch(uint32_t(SDL_GetTicks() * 2246822519u + 7u), err)) toast(T(err.c_str()));
                         else { h->matchStarted = false; enterGame(); }
-                    } else session->requestStart();
+                    } else {
+                        // sala online: so o dono inicia; confere as regras aqui para mostrar o motivo,
+                        // porque o servidor recusa em silencio
+                        std::string why;
+                        if (int(L.owner) != me) { toast(T("lobby.err_owner")); audio.play("error"); }
+                        else if (!lobbyCanStart(L, &content, why, me)) { toast(T(why.c_str())); audio.play("error"); }
+                        else {
+                            if (!L.slots[me].ready) { localReady_ = true; session->setLobbyChoice(L.slots[me].team, L.slots[me].cls, true); }
+                            session->requestStart();
+                            audio.play("menu_select");
+                        }
+                    }
                 } else if (input.pressed(P_A) && !h) {
                     localReady_ = !localReady_;
                     session->setLobbyChoice(L.slots[me].team, L.slots[me].cls, localReady_);
@@ -600,7 +618,7 @@ void App::drawMenus() {
             gfx.text(UI_W / 2, 28, T("menu.online"), 3, rgba(250, 210, 90), Align::Center);
             std::string h; uint16_t p = PW_MASTER_PORT;
             bool configured = onlineTarget(h, p);
-            std::string server = configured ? settings.onlineServer : T("online.not_set");
+            std::string server = configured ? onlineServerAddr() : T("online.not_set");
             gfx.text(UI_W / 2, 56, std::string(T("online.server")) + ": " + server.substr(0, 70), 1, rgba(220, 220, 240), Align::Center);
             gfx.panel(20, 74, UI_W - 40, 322);
             gfx.text(32, 86, T("online.col_name"), 1, rgba(250, 210, 120));
@@ -776,7 +794,7 @@ void App::drawMenus() {
             std::vector<std::string> val = {settings.lang == "pt_BR" ? "PortuguÃªs" : "English", std::to_string(settings.musicVol) + "%",
                                             std::to_string(settings.sfxVol) + "%", T(settings.lowQuality ? "set.low" : "set.normal"),
                                             onoff(settings.particles), onoff(settings.parallax), std::to_string(settings.fps), onoff(settings.shake),
-                                            T(cosKeys[settings.cosmetic]), settings.onlineServer.empty() ? T("online.not_set") : settings.onlineServer.substr(0, 26), "", ""};
+                                            T(cosKeys[settings.cosmetic]), onlineServerAddr().empty() ? T("online.not_set") : onlineServerAddr().substr(0, 26), "", ""};
             drawList(it, sel_, UI_W / 2 - 240, 76, 480, &val, 28);
             hint(TK("hint.setup"));
             break;

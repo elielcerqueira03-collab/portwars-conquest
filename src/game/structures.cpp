@@ -62,9 +62,11 @@ void setupCastles(World& w) {
         int t = cd.team;
         if (t < 0 || t >= MAX_TEAMS || !w.teams[t].active) continue;
         w.teams[t].castle = int(c);
+        auto scaled = [&](int i) { if (i >= 0 && m.structHpMult != 1.f) { w.structs[i].maxHp *= m.structHpMult; w.structs[i].hp = w.structs[i].maxHp; } };
         w.teams[t].coreStruct = spawnStruct(w, ST_CORE, t, cd.core, true, -1, int(c));
-        for (auto& g : cd.gates) spawnStruct(w, ST_GATE, t, g, true, -1, int(c));
-        for (auto& tw : cd.towers) spawnStruct(w, ST_CTOWER, t, tw, true, -1, int(c));
+        scaled(w.teams[t].coreStruct);
+        for (auto& g : cd.gates) scaled(spawnStruct(w, ST_GATE, t, g, true, -1, int(c)));
+        for (auto& tw : cd.towers) scaled(spawnStruct(w, ST_CTOWER, t, tw, true, -1, int(c)));
     }
 }
 

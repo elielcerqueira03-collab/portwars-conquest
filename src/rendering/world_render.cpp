@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "../audio/audio.h"
 #include "../core/loc.h"
@@ -9,6 +10,7 @@
 
 void WorldRenderer::reset(const Map* m) {
     map_ = m;
+    prepareSanct();
     parts.clear();
     ghost = BuildGhost();
     messages.clear();
@@ -23,6 +25,12 @@ void WorldRenderer::clampCam() {
 }
 
 void WorldRenderer::follow(float tx, float ty, int facing, float peek, float dt) {
+    // desenvolvimento: PW_CAM="col,linha" fixa a camera (capturas de tela de partes do mapa)
+    static const char* fixedCam = std::getenv("PW_CAM");
+    if (fixedCam) {
+        int cx = 0, cy = 0;
+        if (std::sscanf(fixedCam, "%d,%d", &cx, &cy) == 2) { lookAt(float(cx * TILE), float(cy * TILE)); return; }
+    }
     float wantX = tx - VIEW_W / 2 + facing * 28.f + peek * 90.f;
     float wantY = ty - VIEW_H / 2 - 20.f;
     float k = 1.f - std::exp(-dt * 6.f);
@@ -33,6 +41,7 @@ void WorldRenderer::follow(float tx, float ty, int facing, float peek, float dt)
 
 void WorldRenderer::update(float dt) {
     parts.update(dt);
+    for (auto& f : padFx_) if (f > 0) f -= dt;
     if (shake_ > 0) {
         shake_ = std::max(0.f, shake_ - dt * 10.f);
         rng_ = rng_ * 1664525u + 1013904223u;
@@ -164,8 +173,17 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         int oy = int((camMaxY - camY) * f * 0.6f);
         for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, VIEW_W, VIEW_H, ox + k * VIEW_W, oy);
     }
-    drawDecor(g, time);
-    drawTiles(g);
+    m.setTraps(s.trapOpen);
+    if (sanct()) {
+        drawSanctBack(g, time);
+        drawSanctDecor(g, time, false);
+        drawSanctTiles(g, time);
+        drawSanctDecor(g, time, true);
+    } else {
+        drawDecor(g, time);
+        drawTiles(g);
+    }
+    drawGadgets(g, s, time);
 
     // bandeiras
     for (int f = 0; f < s.numFlags; f++) {
@@ -195,6 +213,60 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         Color c = owner >= 0 && owner < 4 ? teamColor(owner, 1) : rgba(200, 200, 200);
         g.sprite(g.decor, DC_SIGN * 48, 0, 48, 48, x, y, false, 200, c);
     }
+
+    // boss neutro (Colosso de Basalto): marcas no chao antes dos golpes, corpo e barra de vida
+    {
+        const SnapBoss& b = s.boss;
+        bool dormant = b.phase == BP_WAITING || (b.phase == BP_DEAD && b.spawnIn > 0);
+        if (b.phase == BP_ALIVE || dormant) {
+            float bx = b.phase == BP_ALIVE ? b.x : b.homeX, by = b.phase == BP_ALIVE ? b.y : b.homeY;
+            int x = int(bx - camX), y = int(by - camY);
+            if (x > -120 && x < VIEW_W + 120 && y > -80 && y < VIEW_H + 80) {
+                const Balance::BossDef& bd = bal.boss;
+                float k = b.castPct / 255.f;
+                Uint8 warnA = Uint8(70 + 150 * k);
+                if (b.cast == BC_SLAM) {
+                    int r = int(bd.slamRadius);
+                    g.fill(x - r, y - 3, r * 2, 3, rgba(255, 70, 40, warnA));
+                    g.fill(x - int(r * k), y - 2, int(r * k) * 2, 2, rgba(255, 220, 120, 230));
+                    g.frame(x - r, y - 10, r * 2, 10, rgba(255, 90, 50, warnA));
+                }
+                if (b.cast == BC_RAIN)
+                    for (int i = 0; i < b.numMarks; i++) {
+                        int mx = int(b.mx[i] - camX), my = int(b.my[i] - camY), r = int(bd.rainRadius);
+                        g.fill(mx - r, my - 3, r * 2, 3, rgba(255, 120, 30, warnA));
+                        g.frame(mx - r, my - 8, r * 2, 8, rgba(255, 150, 60, warnA));
+                        if (k > 0.55f) {   // pedra de magma caindo
+                            int fy = my - int(90 * (1.f - (k - 0.55f) / 0.45f)) - 6;
+                            g.fill(mx - 3, fy, 6, 6, rgba(255, 140, 40));
+                            g.fill(mx - 2, fy - 6, 4, 6, rgba(255, 210, 90, 160));
+                        }
+                    }
+                int frame = int(time * 2.5f) % 2;
+                if (dormant) frame = 5;
+                else if (b.cast == BC_PUNCH) frame = k < 0.7f ? 2 : 4;
+                else if (b.cast == BC_SLAM) frame = k < 0.85f ? 2 : 3;
+                else if (b.cast == BC_RAIN) frame = 2;
+                Uint8 alpha = dormant ? Uint8(110 + 60 * std::sin(time * 3.f)) : (b.flags & 2 ? 170 : 255);
+                bool flip = b.facing < 0;
+                int sx = x - 24, sy = y - 56;
+                if (g.boss) {
+                    Color glow = (b.flags & 2) ? rgba(170, 230, 170) : Color{};
+                    g.sprite(g.boss, frame * 48, 0, 48, 56, sx, sy, flip, alpha, glow);
+                    if (b.flags & 1) g.flash(g.boss, frame * 48, 0, 48, 56, sx, sy, flip, 150);
+                } else {
+                    g.fill(x - 18, y - 46, 36, 46, rgba(70, 60, 70, alpha));
+                    g.fill(x - 6, y - 34, 12, 10, rgba(255, 120, 40, alpha));
+                }
+                if (b.phase == BP_ALIVE) {
+                    g.fill(x - 22, y - 62, 44, 5, rgba(20, 10, 10, 220));
+                    g.fill(x - 21, y - 61, 42 * b.hpPct / 255, 3, rgba(255, 120, 40));
+                }
+            }
+        }
+    }
+
+    drawCreatures(g, s, bal, time);
 
     // estruturas
     for (auto& st : s.structs) {
@@ -293,6 +365,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         double ang = std::atan2(p.vy, p.vx) * 180.0 / 3.14159;
         g.sprite(g.proj, cell * 16, 0, 16, 16, x, y, false, 255, Color{}, ang);
     }
+    drawSanctFront(g, s, time);
     parts.draw(g, camX, camY);
 }
 
@@ -422,6 +495,34 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
             case EV_FREEZE:
                 parts.burst(FX_ICE, x, y, 6, 50, 0.6f, 0);
                 au.play("ice", vol);
+                break;
+            case EV_PORTAL:
+                for (int k = 0; k < 10; k++) {
+                    float a = k * 0.628f;
+                    parts.spawn(FX_STAR, x + std::cos(a) * 6, y - 20 + std::sin(a) * 12, std::cos(a) * 50, std::sin(a) * 50, 0.45f, 0, rgba(200, 150, 255));
+                }
+                if (e.a == 0) au.play("magic", vol * 0.8f);
+                break;
+            case EV_LAUNCH:
+                for (size_t i = 0; i < map_->pads.size() && i < padFx_.size(); i++)
+                    if (absf(map_->pads[i].at.x - x) < 4 && absf(map_->pads[i].at.y - y) < 4) padFx_[i] = 0.6f;
+                parts.burst(FX_ICE, x, y - 6, 8, 90, 0.5f, 200, rgba(170, 230, 255));
+                au.play("jump", vol);
+                break;
+            case EV_TRAP:
+                parts.burst(FX_DUST, x, y, 10, 60, 0.6f, 120);
+                parts.burst(FX_CHIP, x, y, 5, 80, 0.5f, 300);
+                au.play(e.b ? "build_start" : "block", vol);
+                if (e.b && near && shakeOn) shake(2);
+                break;
+            case EV_CAMP_ATTACK:
+                parts.burst(FX_DUST, x, y - 4, 3, 40, 0.3f, 0);
+                au.play("swing", vol * 0.6f);
+                break;
+            case EV_BOSS_CAST:
+                // grito do Colosso antes dos golpes telegrafados (soco e so poeira)
+                if (e.a == BC_PUNCH) parts.burst(FX_DUST, x, y, 3, 30, 0.3f, 0);
+                else { parts.burst(FX_SMOKE, x, y - 30, 5, 30, 0.6f, -20); au.play("magic", vol); }
                 break;
             case EV_CORE_ALARM:
                 if (e.a == localTeam) { messages.push_back(e.b == ST_CORE ? "hud.core_attack" : "hud.gate_attack"); au.play("alarm", 1.f); }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(PortWarsConquest VERSION 0.9.0 LANGUAGES C CXX)
+project(PortWarsConquest VERSION 0.12.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,7 @@ endif()
 set(CORE_SRC
   src/core/json.cpp src/core/log.cpp src/core/paths.cpp src/core/loc.cpp
   src/game/balance.cpp src/game/map.cpp src/game/physics.cpp src/game/combat.cpp src/game/units.cpp
-  src/game/structures.cpp src/game/bot.cpp src/game/sim.cpp src/game/snapshot.cpp
+  src/game/structures.cpp src/game/bot.cpp src/game/boss.cpp src/game/jungle.cpp src/game/sim.cpp src/game/snapshot.cpp
   src/net/net.cpp src/net/session.cpp src/net/online.cpp src/server/server.cpp src/save/save.cpp src/headless.cpp)
 add_library(pwcore STATIC ${CORE_SRC})
 target_include_directories(pwcore PUBLIC src include)
@@ -72,7 +72,7 @@ target_link_libraries(portwars_server PRIVATE pwcore)
 # ---------------------------------------------------------------- jogo
 if(PW_BUILD_GAME)
 set(GAME_SRC
-  src/main.cpp src/app.cpp src/rendering/gfx.cpp src/rendering/world_render.cpp src/rendering/particles.cpp
+  src/main.cpp src/app.cpp src/rendering/gfx.cpp src/rendering/world_render.cpp src/rendering/sanctuary_render.cpp src/rendering/particles.cpp
   src/input/input.cpp src/audio/audio.cpp src/ui/menus.cpp src/ui/hud.cpp src/ui/vkeyboard.cpp)
 add_executable(portwarsconquest ${GAME_SRC})
 target_link_libraries(portwarsconquest PRIVATE pwcore SDL2::SDL2 SDL2_image::SDL2_image SDL2_mixer::SDL2_mixer)

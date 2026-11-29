@@ -28,15 +28,15 @@ const char* modeMapTag(GameMode m) {
 
 static std::vector<Blocker> gBlockers;
 
-bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX) {
+bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX, float band) {
     if (f < 0 || f >= n || owners[f] != NO_TEAM) return false;
     float df = xs[f] - castleX;
     for (int g = 0; g < n; g++) {
         if (g == f) continue;
+        if (band > 0 && absf(ys[g] - ys[f]) > band) continue;   // outra rota
         float dg = xs[g] - castleX;
         bool sameSide = (dg >= 0) == (df >= 0) || absf(dg) < 24.f;
         bool closer = absf(dg) < absf(df) - 24.f;
-        (void)ys;
         if (sameSide && closer && owners[g] != team) return false;  // falta conquistar uma bandeira antes desta
     }
     return true;
@@ -50,7 +50,7 @@ bool canCapture(const World& w, int f, int team) {
     float xs[MAX_FLAGS], ys[MAX_FLAGS];
     for (int i = 0; i < w.numFlags; i++) { owners[i] = w.flags[i].owner; xs[i] = w.flags[i].pos.x; ys[i] = w.flags[i].pos.y; }
     const CastleDef& cd = w.map->castles[size_t(c)];
-    return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f);
+    return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->lanes.empty() ? 0.f : 96.f);
 }
 bool gatesDown(const World& w, int team) {
     if (team < 0 || team >= MAX_TEAMS || !w.teams[team].active || w.teams[team].eliminated) return false;
@@ -124,7 +124,7 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
         w.teams[t].supplies = float(bal->startSupplies);
         w.teams[t].waveTimer = bal->freeWaveInterval * 0.5f;
     }
-    w.unitCap = s.unitCapOverride > 0 ? s.unitCapOverride : bal->unitCap;
+    w.unitCap = s.unitCapOverride > 0 ? s.unitCapOverride : map->unitCap > 0 ? map->unitCap : bal->unitCap;
     w.numFlags = std::min(int(map->flags.size()), MAX_FLAGS);
     for (int f = 0; f < w.numFlags; f++) w.flags[f].pos = map->flags[size_t(f)];
     setupCastles(w);
@@ -155,6 +155,8 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
     for (int t = 0; t < w.numTeams; t++) w.teams[t].ai = !humanTeam[t];
     w.timeLeft = s.timeLimitMin > 0 ? float(s.timeLimitMin * 60) : -1.f;
     w.state = MatchState::Playing;
+    setupBoss(w);
+    setupJungle(w);
     return true;
 }
 
@@ -302,6 +304,16 @@ static void freeWaves(World& w) {
         // ondas crescem a cada 5 minutos; a IA do cooperativo recebe reforcos conforme a dificuldade
         int count = w.bal->freeWaveCount + int(w.time / 300.f);
         if (w.settings.mode == GameMode::Coop && ts.ai) count += 1 + int(w.settings.difficulty);
+        // mapa com rotas: um grupo por rota em cada onda
+        int nl = std::max(1, int(w.map->lanes.size()));
+        for (int l = 0; l < nl; l++) {
+        ts.laneNext = l;
+        if (l > 0 && w.teamUnits(t) >= w.unitCap - 1) break;
+        if (w.map->laneCap > 0) {
+            int inLane = 0;
+            for (auto& u : w.units) if (u.active && u.team == t && u.owner < 0 && u.lane == l) inLane++;
+            if (inLane >= w.map->laneCap) continue;   // rota cheia: a onda vai para as outras
+        }
         for (int k = 0; k < count; k++) {
             int type = UT_SOLDIER;
             if (k == 1 && waveNo % 2 == 1) type = UT_ARCHER;
@@ -309,6 +321,7 @@ static void freeWaves(World& w) {
             if (k == 0 && waveNo > 0 && waveNo % (w.time > 480 ? 2 : 4) == 0) type = UT_SIEGE;
             int u = spawnUnit(w, type, t, -1, Vec2(p.x + float(k) * 8.f * w.map->castles[size_t(c)].facing, p.y));
             if (u >= 0) w.units[u].order = TroopOrder::Attack;
+        }
         }
         if (press) {
             // ondas de elite: cavaleiro + maquina de cerco (ignoram a reserva de vagas)
@@ -386,6 +399,7 @@ static void checkVictory(World& w) {
 void Sim::step() {
     w.events.clear();
     if (w.state == MatchState::Ended) return;
+    w.map->setTraps(w.trapOpen);
     w.tick++;
     float prevTime = w.time;
     w.time += SIM_DT;
@@ -446,7 +460,7 @@ void Sim::step() {
         } else if (h.state == HeroState::Alive) {
             updateHeroActions(w, h);
             bool jumped = false;
-            heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, 1.f, &jumped);
+            heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, w.teams[h.team].abyssBuff > 0 ? b.abyssSpeed : 1.f, &jumped);
             if (jumped) w.emit(EV_JUMP, h.body.pos.x, h.body.pos.y, 0);
             repairNearby(w, h, SIM_DT);
             if (h.regenDelay <= 0) {
@@ -464,6 +478,8 @@ void Sim::step() {
         h.prevInput = h.input;
     }
     updateUnits(w);
+    updateBoss(w);
+    updateJungle(w);
     updateStructures(w);
     updateProjectiles(w);
     updateFlags(w);

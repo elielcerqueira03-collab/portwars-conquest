@@ -1,4 +1,4 @@
-﻿{
+{
  "title.press": "Pressione A ou START",
  "menu.play": "Jogar",
   "menu.lan": "Multiplayer LAN",
@@ -148,6 +148,7 @@
  "lobby.err_mode_map": "Esse mapa não suporta este modo",
  "lobby.err_ready": "Nem todos estão prontos",
  "lobby.err_teams": "Cada equipe precisa de ao menos um herói",
+ "lobby.err_owner": "Só o dono da sala pode iniciar",
   "lobby.err_ffa_teams": "No modo Quatro Reinos cada reino tem um herói",
   "lobby.owner": "Dono",
   "net.connect_failed": "Não foi possível conectar",
@@ -386,5 +387,25 @@
  "tut.8_kb": "Agora leve suas tropas e destrua o núcleo do castelo vermelho!",
  "hud.flag_locked": "Conquiste antes as bandeiras mais perto do seu castelo",
  "feed.domination": "domina o território! Ondas de elite e portões inimigos frágeis",
- "feed.final_phase": "Fase final! Quem lidera em bandeiras ganha cerco automático"
+ "feed.final_phase": "Fase final! Quem lidera em bandeiras ganha cerco automático",
+ "boss.name": "Colosso de Basalto",
+ "boss.warn": "O Colosso de Basalto desperta em {n} s!",
+ "boss.countdown": "O Colosso desperta em {n} s",
+ "boss.spawn": "O Colosso de Basalto despertou! Derrote-o para ganhar a Bênção",
+ "boss.kill": "derrotou o Colosso! Bênção do Colosso por {n} s",
+ "boss.buff_end": "perdeu a Bênção do Colosso",
+ "boss.buff_mine": "Bênção do Colosso",
+ "boss.buff_enemy": "Bênção",
+ "boss.resetting": "Colosso de Basalto (recuperando-se)",
+ "map.santuario": "Santuário dos Titãs",
+ "camp.kill.boar": "abateu os Javalis de Espinhos",
+ "camp.kill.beetle": "abateu os Besouros de Cristal",
+ "camp.kill.salamander": "derrotou a Salamandra Rubra: Brasa Rubra!",
+ "camp.kill.brute": "derrotou o Brutamonte de Musgo: Seiva Viva!",
+ "camp.kill.wyrm": "derrotou a Serpe Abissal: Fôlego do Abismo para a equipe!",
+ "camp.spawn.wyrm": "A Serpe Abissal desperta na cripta em {n} s",
+ "buff.ember": "Brasa Rubra",
+ "buff.sap": "Seiva Viva",
+ "buff.abyss_mine": "Fôlego do Abismo",
+ "buff.abyss_enemy": "Fôlego do Abismo (inimigo)"
 }

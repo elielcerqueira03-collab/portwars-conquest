@@ -227,14 +227,15 @@ void HostSession::setLobbyChoice(int team, int cls, bool ready) {
     lobby.slots[localSlot].ready = ready ? 1 : 0;
 }
 
-bool HostSession::canStart(std::string& why) const {
-    const Map* m = content->find(lobby.mapId);
+bool lobbyCanStart(const LobbyState& lobby, const Content* content, std::string& why, int assumeReadySlot) {
+    const Map* m = content ? content->find(lobby.mapId) : nullptr;
     if (!m) { why = "lobby.err_map"; return false; }
     if (!m->supportsMode(modeMapTag(lobby.mode))) { why = "lobby.err_mode_map"; return false; }
     int count[MAX_TEAMS] = {0, 0, 0, 0};
-    for (auto& s : lobby.slots) {
-        if (s.kind == SlotKind::Human && !s.ready) { why = "lobby.err_ready"; return false; }
-        if (s.kind == SlotKind::Human || s.kind == SlotKind::Bot) count[s.team]++;
+    for (int i = 0; i < MAX_HEROES; i++) {
+        const LobbySlot& s = lobby.slots[i];
+        if (s.kind == SlotKind::Human && !s.ready && i != assumeReadySlot) { why = "lobby.err_ready"; return false; }
+        if ((s.kind == SlotKind::Human || s.kind == SlotKind::Bot) && s.team < MAX_TEAMS) count[s.team]++;
     }
     if (lobby.mode == GameMode::FourKingdoms) {
         for (int t = 0; t < 4; t++) if (count[t] > 1) { why = "lobby.err_ffa_teams"; return false; }
@@ -242,6 +243,10 @@ bool HostSession::canStart(std::string& why) const {
         if (count[0] == 0 || count[1] == 0) { why = "lobby.err_teams"; return false; }
     }
     return true;
+}
+
+bool HostSession::canStart(std::string& why) const {
+    return lobbyCanStart(lobby, content, why);
 }
 
 bool HostSession::startMatch(uint32_t seed, std::string& err) {
@@ -511,6 +516,8 @@ void HostSession::handle(NetEvent& ev) {
         }
         case MSG_START_REQUEST: {
             if (!dedicated_ || phase != Phase::Lobby || slot != ownerSlot() || !r.atEnd()) return;
+            // o dono pedir para iniciar ja significa que ele esta pronto (no host LAN o dono nasce pronto)
+            lobby.slots[slot].ready = 1;
             std::string err;
             startMatch(uint32_t(nowSeconds() * 1000.0) ^ 0x2468u, err);
             break;

@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.12.0 (2026-11-29): Santuário dos Titãs
+
+- **Mapa novo, Santuário dos Titãs** (199x64 tiles, Guerra de Castelos, Duelo, Cooperativo e Treino), com três rotas em camadas:
+  - **Rota Alta:** o Aqueduto Celeste. O Colosso de Basalto fica no santuário acima do centro.
+  - **Rota do Meio:** um vale com rio e ponte no centro.
+  - **Rota Baixa:** uma cripta. A Serpe Abissal dorme no fosso sob a ponte central.
+  - Cada castelo tem três portões (um por rota), torres internas e externas por rota, e escada e portais internos ligando os andares.
+- **Selva com monstros neutros** que só atacam quando provocados e voltam a se curar se abandonados:
+  - Javalis de Espinhos e Besouros de Cristal: ouro e XP;
+  - **Salamandra Rubra:** Brasa Rubra, +25% de dano por 90 s;
+  - **Brutamonte de Musgo:** Seiva Viva, recarga 25% mais rápida e cura por 90 s;
+  - **Serpe Abissal**, a partir dos 5 min: Fôlego do Abismo para a equipe, +15% de velocidade e -15% de dano recebido por 120 s.
+  - Quem mata um herói com Brasa ou Seiva herda a bênção.
+- **Engenhocas:**
+  - **portais** (CIMA dentro do portal), inclusive em diagonal entre as selvas dos dois lados;
+  - **gêiseres** que lançam para outra camada;
+  - **alçapões** abertos por alavanca. Basta acertar a alavanca, que fica no alto: flechas alcançam. Quem estiver em cima cai na camada de baixo.
+- **Tropas por rota:** as ondas saem em grupos para as três rotas (máximo de 5 por rota). Tropas recrutadas vão para a rota mais vazia. As bandeiras são capturadas em ordem dentro de cada rota.
+- **Bots** usam portais e gêiseres pela navegação, caçam monstros (bênçãos valem mais) e disputam a Serpe.
+- **Arte nova, estilo pixel art detalhado:**
+  - tileset com autotile por vizinhos, profundidade e capim, raízes e musgo nas bordas;
+  - paredes de fundo com oclusão;
+  - fundo em 4 camadas (crepúsculo, titã distante, ilhas flutuantes);
+  - água e cachoeiras animadas;
+  - escuridão nas cavernas com luzes aditivas e vaga-lumes;
+  - decoração procedural.
+  - Tudo é gerado por `python tools/art/sanctuary_art.py`.
+- **Controle:** a seta para BAIXO sozinha desce de plataformas. Antes era preciso BAIXO + pulo.
+- Protocolo 4 e versão 0.12.0: clientes 0.11 não entram em salas 0.12.
+
+## 0.11.0 (2026-11-28): Colosso de Basalto e balanceamento do cerco
+
+- **Boss neutro, o Colosso de Basalto:** desperta numa arena fixa fora da rota das tropas (fosso sob a ponte no Vale, túnel na Floresta, plataforma central nas Ruínas). O despertar segue a duração da partida: 8:00 em 15 min, 2:40 em 5, 5:20 em 10 e 10:40 em 20; sem limite de tempo, aos 8 min. Ele volta 4 min depois de derrotado, se ainda houver partida.
+- **Combate do boss:** aviso 30 s antes (feed, contagem no HUD e ponto piscando no minimapa) e barra de vida quando o jogador está perto. Ele dá soco em área e tem duas habilidades com marca no chão antes do golpe: **Pisão Sísmico** (área ao redor, atordoa) e **Chuva de Magma** (3 marcas onde estão os alvos). Se ficar sem ninguém na arena, volta ao centro e recupera a vida.
+- **Bênção do Colosso** por 90 s para a equipe do golpe final:
+  - tropas causam +30% de dano e recebem 25% menos;
+  - heróis e tropas causam +60% de dano em portões, torres e núcleo;
+  - 120 de ouro e XP para cada herói da equipe.
+- **Bots:** disputam o boss quando ele está perto, contam os aliados que estão indo e fogem do Pisão nas dificuldades Normal e Difícil.
+- **Arte e textos:** `assets/sprites/boss.png` com 6 quadros, gerada por `python tools/art/generate_art.py boss`, e textos em pt_BR/en.
+- **Rede:** protocolo 3, porque o estado do boss e a bênção de cada equipe passam a ir no snapshot. Clientes 0.10 não entram em salas 0.11.
+- **Balanceamento do cerco** (medido com bots, veja `DEVELOPMENT.md`):
+  - portão com 1200 de vida e torre do castelo com 350;
+  - torre do castelo com 9 de dano a cada 1,6 s;
+  - castelo fortificado (40% do dano) até os 4 min;
+  - renascimento cresce 0,6 s por minuto;
+  - limite de 14 tropas;
+  - cavaleiro causa 1,5× em estruturas;
+  - arqueiros e cerco alcançam as torres do alto da muralha.
+- **Seleção de mapa:** nome longo no menu (ex.: "Ruínas dos Quatro Reis") passa para a fonte menor em vez de invadir o rótulo.
+- **Ferramentas:** `scripts/measure_balance.py` mede partidas bot x bot (torres, portões, núcleo e boss). O resultado do headless ganhou `castleKills`, `bossKills` e `bossSpawns`.
+
 ## 0.10.0 (2026-11-28): servidor online dedicado
 
 - Protocolo de rede atualizado para a versão 2, com nova porta mestre UDP (`47900`), status do servidor, criação remota de salas e mensagens de erro padronizadas.

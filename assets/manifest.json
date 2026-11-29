@@ -265,5 +265,13 @@
    105,
    106
   ]
+ ],
+ "bossFrames": [
+  "idle0",
+  "idle1",
+  "windup",
+  "slam",
+  "punch",
+  "dormant"
  ]
 }

@@ -37,6 +37,7 @@ Color heroColor(int cls, int shade) {
 int themeIndex(const std::string& t) {
     if (t == "forest") return 1;
     if (t == "ruins") return 2;
+    if (t == "sanctuary") return 3;
     return 0;
 }
 
@@ -104,15 +105,26 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
         if (t) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
         return t;
     };
+    boss = loadOptional("sprites/boss.png");
+    sanct = loadOptional("tilesets/sanctuary.png");
+    decor2 = loadOptional("sprites/decor_sanctuary.png");
+    creatures = loadOptional("sprites/creatures.png");
+    gadgets = loadOptional("sprites/gadgets.png");
+    light = loadOptional("sprites/light.png");
+    if (light) SDL_SetTextureBlendMode(light, SDL_BLENDMODE_ADD);
     for (int c = 0; c < CL_COUNT; c++) {
         std::string key = classKey(c);
         portraits[c] = loadOptional("heroes/" + key + "/portrait.png");
         emblems[c] = loadOptional("heroes/" + key + "/emblem.png");
     }
-    static const char* themes[3] = {"valley", "forest", "ruins"};
+    static const char* themes[4] = {"valley", "forest", "ruins", "sanctuary"};
     for (int t = 0; t < 3; t++)
         for (int l = 0; l < 4; l++)
             if (!(bg[t][l] = load(std::string("backgrounds/") + themes[t] + "_" + std::to_string(l) + ".png", err))) return false;
+    for (int l = 0; l < 4; l++) {
+        bg[3][l] = loadOptional(std::string("backgrounds/sanctuary_") + std::to_string(l) + ".png");
+        if (!bg[3][l]) bg[3][l] = bg[0][l];
+    }
     // textura branca 1x1 para retangulos com mistura aditiva
     SDL_Surface* ws = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 32, SDL_PIXELFORMAT_RGBA8888);
     SDL_FillRect(ws, nullptr, 0xFFFFFFFFu);
@@ -128,14 +140,15 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
 }
 
 void Gfx::shutdown() {
-    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white};
+    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
         if (emblems[c]) SDL_DestroyTexture(emblems[c]);
         portraits[c] = emblems[c] = nullptr;
     }
-    for (auto& row : bg) for (auto* t : row) if (t) SDL_DestroyTexture(t);
+    for (int l = 0; l < 4; l++) if (bg[3][l] && bg[3][l] != bg[0][l]) SDL_DestroyTexture(bg[3][l]);
+    for (int t = 0; t < 3; t++) for (auto* x : bg[t]) if (x) SDL_DestroyTexture(x);
     if (ren_) SDL_DestroyRenderer(ren_);
     if (win_) SDL_DestroyWindow(win_);
     ren_ = nullptr; win_ = nullptr;

@@ -242,14 +242,24 @@ def ruinas():
     }
 
 
+# arena do boss neutro (Colosso de Basalto), fora da rota principal das tropas
+BOSS_ARENAS = {"vale": [74, 24], "floresta": [84, 25], "ruinas": [100, 22]}
+
+
 def dump(data):
     path = os.path.join(OUT, data["id"] + ".json")
-    rows = data.pop("rows")
+    if data["id"] in BOSS_ARENAS:
+        data.setdefault("boss", BOSS_ARENAS[data["id"]])
+    layers = [(k, data.pop(k)) for k in ("rows", "back", "water") if k in data]
     text = json.dumps(data, ensure_ascii=False, indent=2)
     # linhas do mapa uma por linha (facilita editar a mao)
-    text = text[:-2] + ',\n  "rows": [\n' + ",\n".join('    "%s"' % r for r in rows) + "\n  ]\n}\n"
+    text = text[:-2]
+    for k, rows in layers:
+        text += ",\n  \"%s\": [\n" % k + ",\n".join('    "%s"' % r for r in rows) + "\n  ]"
+    text += "\n}\n"
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
+    rows = layers[0][1]
     print("gravado", os.path.relpath(path, ROOT), "%dx%d" % (len(rows[0]), len(rows)))
 
 
@@ -257,6 +267,13 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for fn in (vale, floresta, ruinas):
         dump(fn())
+    import map_santuario
+
+    def rnd(x, y):
+        v = (x * 374761393 + y * 668265263) & 0xFFFFFFFF
+        v = ((v ^ (v >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((v ^ (v >> 16)) & 0xFFFF) / 65535.0
+    dump(map_santuario.make(rnd))
     return 0
 
 

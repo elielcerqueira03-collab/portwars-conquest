@@ -154,11 +154,26 @@ int runLocal(const Args& a, const Content& content) {
     int maxUnits = 0, maxProj = 0;
     size_t maxSnap = 0;
     Snapshot snap;
+    Json castleKills = Json::array(), bossKills = Json::array(), bossSpawns = Json::array(), campKills = Json::array();
     while (!sim.ended() && sim.w.time < maxSim) {
         auto s0 = std::chrono::steady_clock::now();
         sim.step();
         double ms1 = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
         if (ms1 > worstMs) worstMs = ms1;
+        for (auto& fe : sim.w.feed)   // estruturas do castelo derrubadas (medicao de balanceamento)
+            if (fe.type == EV_STRUCT_DIE && fe.a < ST_FIRST_BUILDABLE) {
+                Json k = Json::object();
+                k.set("t", Json::number(int(sim.w.time))); k.set("type", Json::number(fe.a)); k.set("team", Json::number(fe.b));
+                castleKills.push(k);
+            } else if (fe.type == EV_BOSS_KILL || fe.type == EV_BOSS_SPAWN) {
+                Json k = Json::object();
+                k.set("t", Json::number(int(sim.w.time))); k.set("team", Json::number(fe.type == EV_BOSS_KILL ? fe.a : 255));
+                (fe.type == EV_BOSS_KILL ? bossKills : bossSpawns).push(k);
+            } else if (fe.type == EV_CAMP_KILL) {
+                Json k = Json::object();
+                k.set("t", Json::number(int(sim.w.time))); k.set("team", Json::number(fe.a)); k.set("type", Json::number(fe.c));
+                campKills.push(k);
+            }
         sim.w.feed.clear();
         int nu = 0, np = 0;
         for (auto& u : sim.w.units) nu += u.active;
@@ -190,7 +205,7 @@ int runLocal(const Args& a, const Content& content) {
             }
             int built = 0;
             for (auto& st : sim.w.structs) if (st.active && st.type >= ST_FIRST_BUILDABLE) built++;
-            line += " | estruturas=" + std::to_string(built);
+            line += " | estruturas=" + std::to_string(built) + " goals=" + std::to_string(sim.brains[0].goalKind) + std::to_string(sim.brains[1].goalKind) + std::to_string(sim.brains[2].goalKind) + std::to_string(sim.brains[3].goalKind) + " boss=" + std::to_string(sim.w.boss.phase) + ":" + std::to_string(int(sim.w.boss.hp)) + "@" + std::to_string(int(sim.w.boss.pos.x));
             std::printf("%s\n", line.c_str());
         }
         if (sim.w.tick % 30 == 0) {
@@ -221,6 +236,8 @@ int runLocal(const Args& a, const Content& content) {
         cores.push(Json::number(ci >= 0 && sim.w.structs[ci].active ? sim.w.structs[ci].hp : 0));
     }
     j.set("coreHp", cores);
+    j.set("castleKills", castleKills);
+    j.set("bossKills", bossKills); j.set("bossSpawns", bossSpawns); j.set("campKills", campKills);
     j.set("heroes", heroesJson(snap));
     writeResult(a, j);
     return 0;

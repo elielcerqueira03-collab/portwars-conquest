@@ -3,7 +3,7 @@
   "archer":   { "role": "ranged", "hp": 45,  "cost": 50,  "attack": 8,  "range": 130, "speed": 52, "cooldown": 1.4, "windup": 0.30,
                 "proj": "arrow", "projSpeed": 230, "w": 10, "h": 16 },
   "spearman": { "role": "reach",  "hp": 85,  "cost": 60,  "attack": 12, "range": 28,  "speed": 50, "cooldown": 1.1, "windup": 0.30, "w": 10, "h": 17 },
-  "knight":   { "role": "heavy",  "hp": 140, "cost": 100, "attack": 16, "range": 18,  "speed": 72, "cooldown": 1.0, "windup": 0.30, "w": 14, "h": 20 },
+  "knight":   { "role": "heavy",  "hp": 140, "cost": 100, "attack": 16, "range": 18,  "speed": 72, "cooldown": 1.0, "windup": 0.30, "structMult": 1.5, "w": 14, "h": 20 },
   "healer":   { "role": "healer", "hp": 55,  "cost": 75,  "attack": 0,  "range": 90,  "speed": 52, "cooldown": 1.5, "windup": 0.20,
                 "heal": 10, "w": 10, "h": 16 },
   "siege":    { "role": "siege",  "hp": 180, "cost": 180, "attack": 45, "range": 170, "speed": 28, "cooldown": 3.0, "windup": 0.50,

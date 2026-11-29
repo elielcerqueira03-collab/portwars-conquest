@@ -38,6 +38,8 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         const ClassDef& cd = b.classes[h.cls];
         for (int a = 0; a < AB_COUNT; a++) o.cd[a] = pct(h.cd[a], std::max(0.01f, cd.ab[a].cooldown));
         o.respawn10 = uint8_t(clampf(h.respawn * 10.f, 0, 255));
+        o.buffEmber = uint8_t(clampf(h.buffEmber + 0.99f, 0, 255)); o.buffSap = uint8_t(clampf(h.buffSap + 0.99f, 0, 255));
+        o.launch = uint8_t(clampf(h.body.launch * 60.f, 0, 255));
         o.comboStep = uint8_t(h.comboStep);
         o.pendingClass = h.pendingClass; o.spawnChoice = h.spawnChoice;
         o.lastSeq = h.lastSeq;
@@ -88,7 +90,35 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         st.alarm = ts.coreAlarm > 0 ? 1 : 0;
         st.supplies = uint16_t(std::max(0.f, ts.supplies));
         st.castle = int8_t(ts.castle);
+        st.bossBuff = uint8_t(clampf(ts.bossBuff + 0.99f, 0, 255));
+        st.abyssBuff = uint8_t(clampf(ts.abyssBuff + 0.99f, 0, 255));
     }
+    {
+        const Boss& b = w.boss;
+        SnapBoss& sb = s.boss;
+        sb = SnapBoss();
+        sb.phase = b.phase; sb.cast = b.cast;
+        sb.castPct = b.cast != BC_NONE && b.castTotal > 0 ? pct(1.f - b.castLeft / b.castTotal, 1.f) : 0;
+        sb.flags = uint8_t((b.hurtFlash > 0 ? 1 : 0) | (b.resetting ? 2 : 0));
+        sb.facing = b.facing;
+        sb.x = b.pos.x; sb.y = b.pos.y; sb.homeX = b.home.x; sb.homeY = b.home.y;
+        sb.hp = uint16_t(clampf(b.hp, 0, 65535)); sb.maxHp = uint16_t(clampf(b.maxHp, 0, 65535));
+        sb.hpPct = b.maxHp > 0 ? pct(b.hp, b.maxHp) : 0;
+        sb.spawnIn = b.phase != BP_ALIVE && b.nextSpawn >= 0 ? uint16_t(clampf(b.nextSpawn - w.time + 0.99f, 0, 65535)) : 0;
+        sb.numMarks = b.cast == BC_RAIN ? b.numMarks : 0;
+        for (int i = 0; i < sb.numMarks; i++) { sb.mx[i] = b.marks[i].x; sb.my[i] = b.marks[i].y; }
+    }
+    s.creatures.clear();
+    for (auto& c : w.creatures) {
+        if (!c.active) continue;
+        SnapCreature sc;
+        sc.camp = uint8_t(c.camp); sc.type = c.type; sc.anim = c.anim; sc.facing = c.facing;
+        sc.flags = uint8_t((c.hurtFlash > 0 ? 1 : 0) | (c.resetting ? 2 : 0) | (c.windup > 0 ? 4 : 0) | (c.angryTeam != NO_TEAM ? 8 : 0));
+        sc.hpPct = pct(c.hp, c.maxHp);
+        sc.x = c.body.pos.x; sc.y = c.body.pos.y; sc.animTime = c.animTime;
+        s.creatures.push_back(sc);
+    }
+    for (int i = 0; i < MAX_TRAPS; i++) s.trapOpen[i] = w.trapOpen[i];
     if (withEvents) s.events = w.events;
     else s.events.clear();
 }
@@ -116,6 +146,7 @@ void writeSnapshot(const Snapshot& s, ByteWriter& o) {
         o.u16(h.hp); o.u16(h.maxHp); o.u16(h.gold); o.u16(h.xp);
         for (int a = 0; a < AB_COUNT; a++) o.u8(h.cd[a]);
         o.u8(h.respawn10); o.u8(h.comboStep); o.u8(h.pendingClass); o.u8(h.spawnChoice);
+        o.u8(h.buffEmber); o.u8(h.buffSap); o.u8(h.launch);
         o.u32(h.lastSeq);
         o.u16(h.stats.kills); o.u16(h.stats.deaths); o.u16(h.stats.assists); o.u16(h.stats.captures);
         o.u16(h.stats.builds); o.u16(h.stats.destroys); o.u16(h.stats.unitKills);
@@ -144,9 +175,31 @@ void writeSnapshot(const Snapshot& s, ByteWriter& o) {
     for (int t = 0; t < MAX_TEAMS; t++) {
         const SnapTeam& tm = s.teams[t];
         o.u8(uint8_t(tm.active | (tm.eliminated << 1) | (tm.ai << 2) | (tm.alarm << 3)));
-        o.u8(tm.flags); o.u16(tm.supplies); o.i8(tm.castle);
+        o.u8(tm.flags); o.u16(tm.supplies); o.i8(tm.castle); o.u8(tm.bossBuff); o.u8(tm.abyssBuff);
     }
-    size_t ne = std::min<size_t>(s.events.size(), 200);
+    {
+        const SnapBoss& b = s.boss;
+        o.u8(b.phase);
+        if (b.phase != BP_OFF) {
+            o.u8(b.cast); o.u8(b.castPct); o.u8(b.flags); o.i8(b.facing);
+            wpos(o, b.x); wpos(o, b.y); wpos(o, b.homeX); wpos(o, b.homeY);
+            o.u16(b.hp); o.u16(b.maxHp); o.u16(b.spawnIn);
+            o.u8(b.numMarks);
+            for (int i = 0; i < b.numMarks && i < BOSS_MAX_MARKS; i++) { wpos(o, b.mx[i]); wpos(o, b.my[i]); }
+        }
+    }
+    o.u8(uint8_t(std::min<size_t>(s.creatures.size(), MAX_CREATURES)));
+    for (size_t i = 0; i < s.creatures.size() && i < size_t(MAX_CREATURES); i++) {
+        const SnapCreature& c = s.creatures[i];
+        o.u8(c.camp); o.u8(c.type); o.u8(c.anim); o.u8(c.flags); o.u8(c.hpPct); o.i8(c.facing);
+        wpos(o, c.x); wpos(o, c.y); o.u8(uint8_t(clampf(c.animTime * 100.f, 0, 255)));
+    }
+    {
+        uint8_t bits = 0;
+        for (int i = 0; i < MAX_TRAPS; i++) if (s.trapOpen[i]) bits |= uint8_t(1u << i);
+        o.u8(bits);
+    }
+        size_t ne = std::min<size_t>(s.events.size(), 200);
     o.u8(uint8_t(ne));
     for (size_t i = 0; i < ne; i++) {
         const GameEvent& e = s.events[i];
@@ -172,6 +225,7 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         h.hp = r.u16(); h.maxHp = r.u16(); h.gold = r.u16(); h.xp = r.u16();
         for (int a = 0; a < AB_COUNT; a++) h.cd[a] = r.u8();
         h.respawn10 = r.u8(); h.comboStep = r.u8(); h.pendingClass = r.u8(); h.spawnChoice = r.u8();
+        h.buffEmber = r.u8(); h.buffSap = r.u8(); h.launch = r.u8();
         h.lastSeq = r.u32();
         h.stats.kills = r.u16(); h.stats.deaths = r.u16(); h.stats.assists = r.u16(); h.stats.captures = r.u16();
         h.stats.builds = r.u16(); h.stats.destroys = r.u16(); h.stats.unitKills = r.u16();
@@ -215,7 +269,33 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         SnapTeam& tm = s.teams[t];
         uint8_t bits = r.u8();
         tm.active = bits & 1; tm.eliminated = (bits >> 1) & 1; tm.ai = (bits >> 2) & 1; tm.alarm = (bits >> 3) & 1;
-        tm.flags = r.u8(); tm.supplies = r.u16(); tm.castle = r.i8();
+        tm.flags = r.u8(); tm.supplies = r.u16(); tm.castle = r.i8(); tm.bossBuff = r.u8(); tm.abyssBuff = r.u8();
+    }
+    {
+        SnapBoss& b = s.boss;
+        b = SnapBoss();
+        b.phase = r.u8();
+        if (b.phase > BP_DEAD) return false;
+        if (b.phase != BP_OFF) {
+            b.cast = r.u8(); b.castPct = r.u8(); b.flags = r.u8(); b.facing = r.i8();
+            b.x = rpos(r); b.y = rpos(r); b.homeX = rpos(r); b.homeY = rpos(r);
+            b.hp = r.u16(); b.maxHp = r.u16(); b.spawnIn = r.u16();
+            b.hpPct = b.maxHp ? uint8_t(std::min(255u, unsigned(b.hp) * 255u / b.maxHp)) : 0;
+            b.numMarks = r.u8();
+            if (b.cast > BC_RAIN || b.numMarks > BOSS_MAX_MARKS) return false;
+            for (int i = 0; i < b.numMarks; i++) { b.mx[i] = rpos(r); b.my[i] = rpos(r); }
+        }
+    }
+    size_t nc = r.u8();
+    if (nc > size_t(MAX_CREATURES)) return false;
+    s.creatures.resize(nc);
+    for (auto& c : s.creatures) {
+        c.camp = r.u8(); c.type = r.u8(); c.anim = r.u8(); c.flags = r.u8(); c.hpPct = r.u8(); c.facing = r.i8();
+        c.x = rpos(r); c.y = rpos(r); c.animTime = r.u8() / 100.f;
+    }
+    {
+        uint8_t bits = r.u8();
+        for (int i = 0; i < MAX_TRAPS; i++) s.trapOpen[i] = (bits >> i) & 1;
     }
     size_t ne = r.u8();
     s.events.resize(ne);
@@ -243,6 +323,10 @@ void interpolateSnapshot(const Snapshot& a, const Snapshot& b, float t, Snapshot
     for (auto& p : out.projs)
         for (auto& pa : a.projs)
             if (pa.id == p.id) { p.x = lerpf(pa.x, p.x, t); p.y = lerpf(pa.y, p.y, t); break; }
+    if (a.boss.phase == BP_ALIVE && out.boss.phase == BP_ALIVE) out.boss.x = lerpf(a.boss.x, out.boss.x, t);
+    for (auto& c : out.creatures)
+        for (auto& ca : a.creatures)
+            if (ca.camp == c.camp) { if (absf(ca.x - c.x) < 48) { c.x = lerpf(ca.x, c.x, t); c.y = lerpf(ca.y, c.y, t); } break; }
     out.time = lerpf(a.time, b.time, t);
     if (a.timeLeft >= 0 && b.timeLeft >= 0) out.timeLeft = lerpf(a.timeLeft, b.timeLeft, t);
 }
@@ -257,6 +341,8 @@ void heroFromSnap(const SnapHero& sh, Hero& h) {
     h.body.onGround = (sh.flags & SH_GROUND) != 0;
     h.body.jumpHeld = (sh.flags & SH_JUMPHELD) != 0;
     h.body.coyote = sh.coyote; h.body.jumpBuffer = sh.jumpBuffer; h.body.dropTimer = sh.dropTimer;
+    h.body.launch = sh.launch / 60.f;
+    h.buffEmber = sh.buffEmber; h.buffSap = sh.buffSap;
     h.blocking = (sh.flags & SH_BLOCK) != 0;
     h.stun = (sh.flags & SH_STUN) ? 0.1f : 0.f;
     h.freeze = (sh.flags & SH_FROZEN) ? 0.1f : 0.f;

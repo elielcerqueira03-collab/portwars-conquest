@@ -15,6 +15,14 @@ $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
 $cmakeDir = Join-Path $vs "Common7\IDE\CommonExtensions\Microsoft\CMake"
 $cmake = Join-Path $cmakeDir "CMake\bin\cmake.exe"
 $ninja = Join-Path $cmakeDir "Ninja\ninja.exe"
+# Saida do MSVC em ingles: em portugues o prefixo do /showIncludes ("Observacao: incluindo
+# arquivo:") perde o acento e o Ninja deixa de rastrear cabecalhos, misturando objetos antigos
+# e novos no binario (crash ao abrir). VSLANG so vale com o pacote de ingles instalado; sem ele,
+# o build com prefixo em portugues e sempre refeito do zero (mais lento, mas correto).
+$env:VSLANG = "1033"
+$rules = Join-Path $Build "CMakeFiles\rules.ninja"
+if (-not (Test-Path $rules)) { $rules = Join-Path $Build "rules.ninja" }
+if ((Test-Path $rules) -and (Select-String -Path $rules -Pattern "Observa" -Quiet)) { $Clean = $true }
 if ($Clean -and (Test-Path $Build)) { Remove-Item -Recurse -Force $Build }
 New-Item -ItemType Directory -Force $Build | Out-Null
 $game = if ($NoGame) { "OFF" } else { "ON" }

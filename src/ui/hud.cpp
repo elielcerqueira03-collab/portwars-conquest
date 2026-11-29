@@ -1,4 +1,4 @@
-﻿// Tela de partida: entrada do jogador, camera, HUD, menu radial, renascimento, placar, pausa, tutorial e resultados
+// Tela de partida: entrada do jogador, camera, HUD, menu radial, renascimento, placar, pausa, tutorial e resultados
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -75,6 +75,14 @@ bool App::buildPreview(int type, float& gx, float& gy, int& failKey) const {
     return true;
 }
 
+// troca {n} no texto traduzido por um numero (ex.: "desperta em {n} s")
+static std::string withNum(const char* text, int n) {
+    std::string s = text;
+    size_t p = s.find("{n}");
+    if (p != std::string::npos) s.replace(p, 3, std::to_string(n));
+    return s;
+}
+
 void App::handleFeed() {
     for (auto& e : session->feed) {
         FeedLine f;
@@ -112,6 +120,46 @@ void App::handleFeed() {
                 f.color = teamColor(e.a, 1);
                 toast(f.text, 4);
                 audio.play("alarm", 0.8f);
+                break;
+            case EV_BOSS_WARN:
+                f.text = withNum(T("boss.warn"), e.v);
+                f.color = rgba(255, 150, 70);
+                toast(f.text, 4);
+                audio.play("alarm", 0.8f);
+                break;
+            case EV_BOSS_SPAWN:
+                f.text = T("boss.spawn");
+                f.color = rgba(255, 150, 70);
+                toast(f.text, 4);
+                audio.play("explosion", 0.9f);
+                break;
+            case EV_BOSS_KILL:
+                f.text = (e.b < MAX_HEROES ? heroName(e.b) + " (" + teamName(e.a) + ")" : teamName(e.a)) + " " + withNum(T("boss.kill"), e.v);
+                f.color = e.a < MAX_TEAMS ? teamColor(e.a, 1) : rgba(255, 200, 120);
+                f.time = 8.f;
+                toast(teamName(e.a) + " " + withNum(T("boss.kill"), e.v), 5);
+                audio.play("levelup", 1.f);
+                break;
+            case EV_CAMP_KILL: {
+                std::string who = e.b < MAX_HEROES ? heroName(e.b) + " (" + teamName(e.a) + ")" : teamName(e.a);
+                std::string cid = e.c < content.bal.creatures.size() ? content.bal.creatures[e.c].id : "boar";
+                f.text = who + " " + T(("camp.kill." + cid).c_str());
+                f.color = e.a < MAX_TEAMS ? teamColor(e.a, 1) : rgba(255, 200, 120);
+                f.time = 7.f;
+                if (cid == "wyrm") { toast(teamName(e.a) + " " + T("camp.kill.wyrm"), 5); audio.play("levelup", 1.f); }
+                break;
+            }
+            case EV_CAMP_SPAWN: {
+                std::string cid = e.c < content.bal.creatures.size() ? content.bal.creatures[e.c].id : "wyrm";
+                f.text = withNum(T(("camp.spawn." + cid).c_str()), e.v);
+                f.color = rgba(120, 240, 220);
+                toast(f.text, 4);
+                audio.play("alarm", 0.6f);
+                break;
+            }
+            case EV_BOSS_BUFF_END:
+                f.text = teamName(e.a) + " " + T("boss.buff_end");
+                f.color = rgba(200, 200, 210);
                 break;
             case EV_FINAL_PHASE:
                 f.text = T("feed.final_phase");
@@ -446,6 +494,39 @@ void App::drawHud() {
         gfx.text(UI_W - 8, fy, f.text, 1, c, Align::Right);
         fy += 14;
     }
+    // Colosso de Basalto: contagem antes de despertar, barra de vida quando perto e bencao ativa
+    {
+        const SnapBoss& b = v.boss;
+        int by = 70;
+        if (b.phase != BP_OFF && b.phase != BP_ALIVE && b.spawnIn > 0 && b.spawnIn <= 30) {
+            gfx.panel(UI_W / 2 - 150, by, 300, 22, rgba(40, 16, 10, 210), rgba(255, 140, 60));
+            gfx.text(UI_W / 2, by + 6, withNum(T("boss.countdown"), b.spawnIn), 1, rgba(255, 190, 120), Align::Center);
+        } else if (b.phase == BP_ALIVE && absf(b.x - h.x) < 360.f && absf(b.y - h.y) < 200.f) {
+            gfx.panel(UI_W / 2 - 150, by, 300, 30, rgba(40, 16, 10, 210), rgba(255, 140, 60));
+            gfx.text(UI_W / 2, by + 4, T(b.flags & 2 ? "boss.resetting" : "boss.name"), 1, rgba(255, 200, 140), Align::Center);
+            bar(gfx, UI_W / 2 - 140, by + 17, 280, 8, b.hpPct / 255.f, rgba(255, 120, 40));
+        }
+        for (int t = 0; t < v.numTeams; t++) {
+            if (!v.teams[t].bossBuff) continue;
+            bool mine = t == h.team;
+            std::string txt = std::string(T(mine ? "boss.buff_mine" : "boss.buff_enemy")) + " " + std::to_string(v.teams[t].bossBuff) + " s";
+            if (!mine) txt = teamName(t) + ": " + txt;
+            gfx.panel(6, by, 200, 18, rgba(20, 18, 34, 200), mine ? rgba(255, 200, 90) : teamColor(t, 1));
+            gfx.text(12, by + 4, txt, 1, mine ? rgba(255, 220, 120) : teamColor(t, 1));
+            by += 20;
+        }
+        // bencaos da selva
+        auto chip = [&](const char* key, int secs, Color c) {
+            if (secs <= 0) return;
+            gfx.panel(6, by, 200, 18, rgba(20, 18, 34, 200), c);
+            gfx.text(12, by + 4, std::string(T(key)) + " " + std::to_string(secs) + " s", 1, c);
+            by += 20;
+        };
+        chip("buff.ember", h.buffEmber, rgba(255, 150, 70));
+        chip("buff.sap", h.buffSap, rgba(140, 240, 120));
+        for (int t = 0; t < v.numTeams; t++)
+            if (v.teams[t].abyssBuff) chip(t == h.team ? "buff.abyss_mine" : "buff.abyss_enemy", v.teams[t].abyssBuff, t == h.team ? rgba(90, 240, 220) : teamColor(t, 1));
+    }
     // alerta de nucleo
     if (v.teams[h.team].alarm && int(time_ * 4) % 2) {
         gfx.frame(0, 0, UI_W, UI_H, rgba(255, 60, 60));
@@ -474,6 +555,11 @@ void App::drawHud() {
     auto dot = [&](float x, float y, int s, Color c) { gfx.fill(mx + int(x * k) - s / 2, my + int(y * k) - s, s, s, c); };
     for (auto& c : m.castles) if (c.team < v.numTeams) dot(c.core.x, c.core.y, 6, teamColor(c.team, 2));
     for (int f = 0; f < v.numFlags; f++) dot(v.flags[f].x, v.flags[f].y, 4, v.flags[f].owner < 4 ? teamColor(v.flags[f].owner, 1) : rgba(220, 220, 220));
+    if (v.boss.phase == BP_ALIVE || (v.boss.spawnIn > 0 && v.boss.spawnIn <= 30 && int(time_ * 3) % 2)) {
+        float bx = v.boss.phase == BP_ALIVE ? v.boss.x : v.boss.homeX, byy = v.boss.phase == BP_ALIVE ? v.boss.y : v.boss.homeY;
+        dot(bx, byy, 7, rgba(255, 110, 30));
+        dot(bx, byy - 1.5f / k, 3, rgba(255, 230, 150));
+    }
     auto visible = [&](float x, float y) {
         for (auto& o : v.heroes) if (o.active && o.team == h.team && o.state == 0 && absf(o.x - x) < 170 && absf(o.y - y) < 120) return true;
         for (auto& u : v.units) if (u.team == h.team && absf(u.x - x) < 120 && absf(u.y - y) < 100) return true;
@@ -486,8 +572,13 @@ void App::drawHud() {
         if (o.team != h.team && !visible(o.x, o.y)) continue;
         dot(o.x, o.y, o.slot == session->localSlot ? 5 : 4, o.slot == session->localSlot ? rgba(255, 255, 255) : teamColor(o.team, 1));
     }
+    for (auto& c : v.creatures) {
+        bool big = c.type < content.bal.creatures.size() && (content.bal.creatures[c.type].big || content.bal.creatures[c.type].buff);
+        dot(c.x, c.y, big ? 4 : 2, big ? rgba(120, 255, 220) : rgba(200, 200, 140));
+    }
     float vx = wr.camX * k, vw = VIEW_W * k;
-    gfx.frame(mx + int(vx), my, int(vw), mh, rgba(255, 255, 255, 120));
+    if (m.pixelH() > VIEW_H * 1.5f) gfx.frame(mx + int(vx), my + int(wr.camY * k), int(vw), std::max(4, int(VIEW_H * k)), rgba(255, 255, 255, 120));
+    else gfx.frame(mx + int(vx), my, int(vw), mh, rgba(255, 255, 255, 120));
 
     // progresso de captura quando o jogador esta na zona
     for (int f = 0; f < v.numFlags; f++) {
@@ -499,7 +590,7 @@ void App::drawHud() {
             uint8_t owners[MAX_FLAGS]; float xs[MAX_FLAGS], ys[MAX_FLAGS];
             for (int i = 0; i < v.numFlags; i++) { owners[i] = v.flags[i].owner; xs[i] = v.flags[i].x; ys[i] = v.flags[i].y; }
             const CastleDef& cd = m.castles[size_t(ci)];
-            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, (cd.x1 + cd.x2) * 0.5f)) {
+            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, (cd.x1 + cd.x2) * 0.5f, m.lanes.empty() ? 0.f : 96.f)) {
                 gfx.panel(UI_W / 2 - 230, UI_H - 112, 460, 30, rgba(20, 18, 34, 210));
                 gfx.text(UI_W / 2, UI_H - 102, T("hud.flag_locked"), 1, rgba(255, 200, 140), Align::Center);
                 continue;

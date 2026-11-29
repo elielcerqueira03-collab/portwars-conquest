@@ -131,7 +131,11 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
             if (b.vel.y > 60) b.vel.y = 60;
         }
     }
-    if (!dashing) {
+    if (b.launch > 0) b.launch -= dt;
+    if (!dashing && b.launch > 0) {
+        // lancado pelo geiser: mantem a trajetoria, so corrige um pouco
+        if (control && in.mx != 0) b.vel.x = approach(b.vel.x, b.vel.x + in.mx * 40.f, bal.airAccel * 0.25f * dt);
+    } else if (!dashing) {
         if (control) {
             float target = in.mx * cd.speed * mult;
             float acc = b.onGround ? bal.groundAccel : bal.airAccel;
@@ -145,11 +149,12 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     if (!alive) { b.vel.x = 0; }
     if (b.onGround) b.coyote = bal.coyote; else b.coyote -= dt;
     if (jumpPress) b.jumpBuffer = bal.jumpBuffer; else b.jumpBuffer -= dt;
-    if (control && b.jumpBuffer > 0 && !dashing) {
-        bool onlyPlat = false;
-        if (in.my > 0 && b.onGround && supportUnder(m, b, true, &onlyPlat) && onlyPlat) {
-            b.dropTimer = 0.25f; b.jumpBuffer = 0; b.onGround = false; b.pos.y += 1.5f; b.vel.y = 40;
-        } else if (b.coyote > 0 && mult > 0.2f) {
+    // baixo sozinho (ou baixo + pulo) desce da plataforma de mao unica
+    bool onlyPlat = false;
+    if (control && !dashing && in.my > 0 && b.onGround && supportUnder(m, b, true, &onlyPlat) && onlyPlat) {
+        b.dropTimer = 0.25f; b.jumpBuffer = 0; b.coyote = 0; b.onGround = false; b.pos.y += 1.5f; b.vel.y = 40;
+    } else if (control && b.jumpBuffer > 0 && !dashing) {
+        if (b.coyote > 0 && mult > 0.2f) {
             b.vel.y = -cd.jump; b.coyote = 0; b.jumpBuffer = 0; b.onGround = false;
             if (jumped) *jumped = true;
         }
@@ -158,6 +163,7 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     b.jumpHeld = jumpHeld;
     b.vel.y = std::min(b.vel.y + bal.gravity * dt, bal.maxFall);
     moveBody(b, m, bl, h.team, dt, true);
+    if (b.onGround) b.launch = 0;
 }
 
 NavIntent navToward(const Map& m, const Body& b, float gx, float gy) {
@@ -187,6 +193,14 @@ NavIntent navToward(const Map& m, const Body& b, float gx, float gy) {
         case NE_DROPTHROUGH:
             if (absf(dx) < 5) { r.down = true; r.jump = true; }
             else r.mx = dx > 0 ? 1 : -1;
+            break;
+        case NE_PORTAL:
+            if (absf(dx) < 5) r.up = true;
+            else r.mx = dx > 0 ? 1 : -1;
+            break;
+        case NE_LAUNCH:
+            r.landX = e->landX;
+            if (absf(dx) >= 3) r.mx = dx > 0 ? 1 : -1;   // em cima do geiser: espera o disparo
             break;
         case NE_JUMP:
             if (absf(dx) < 6) {

@@ -14,7 +14,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOLID = set("#SRW")
-SUPPORT = SOLID | set("=B")
+SUPPORT = SOLID | set("=BT")
 MODES = {"castle", "duel", "ffa", "coop", "training"}
 
 
@@ -37,7 +37,7 @@ def validate(path):
     for i, r in enumerate(rows):
         if len(r) != w:
             errs.append("linha %d com largura %d (esperado %d)" % (i, len(r), w))
-        bad = set(r) - set(".#SRW=B")
+        bad = set(r) - set(".#SRW=BT")
         if bad:
             errs.append("linha %d com caracteres invalidos: %s" % (i, "".join(sorted(bad))))
     h = len(rows)

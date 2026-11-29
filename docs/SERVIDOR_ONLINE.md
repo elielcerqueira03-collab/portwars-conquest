@@ -77,7 +77,8 @@ O `install.sh`:
 2. Na VM:
    ```bash
    ssh -i <CAMINHO_CHAVE> ubuntu@<IP_PUBLICO>
-   sudo tar -xzf /tmp/PortWars-Server-ARM64.tar.gz -C /tmp/portwars-server-update
+   sudo rm -rf /tmp/portwars-server-update && sudo mkdir -p /tmp/portwars-server-update
+   sudo tar -xzf /tmp/PortWars-Server-ARM64.tar.gz -C /tmp/portwars-server-update --strip-components=1
    cd /tmp/portwars-server-update
    sudo bash scripts/server/update.sh
    ```
@@ -121,6 +122,12 @@ sudo netfilter-persistent save
 - Log do servidor: por padrão `$XDG_DATA_HOME/portwarsconquest/server.log` (ou `$HOME/.local/share/portwarsconquest/server.log` no serviço); configure `logFile` com um caminho absoluto para trocar. Rotação simples em 1 MB (`server.log.1`).
 
 - O log registra IP, criação/fechamento de sala, erros e início/fim de partida. Não registra outros dados pessoais.
+
+## Servidor padrão do cliente
+
+O cliente lê `data/online.json` (`{"defaultServer": "portwars.duckdns.org"}`). Se o jogador não configurou um servidor, o menu **Online** usa esse endereço; um servidor digitado nas configurações tem prioridade, e apagá-lo volta ao padrão. Para trocar de máquina (PC de casa → VM Oracle), basta apontar o nome DuckDNS para o novo IP, sem novo pacote.
+
+O IP do nome é mantido por `scripts/duckdns/atualizar_duckdns.ps1` (lê nome e token de `%USERPROFILE%\.portwars\duckdns.txt`, fora do repositório). `scripts/duckdns/instalar_tarefa.ps1` cria a tarefa agendada que roda no logon e a cada 5 minutos. Na VM Linux, use o cron equivalente: `*/5 * * * * curl -s "https://www.duckdns.org/update?domains=portwars&token=<TOKEN>&ip="`.
 
 ## Segurança/Operação
 

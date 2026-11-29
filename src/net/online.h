@@ -10,7 +10,7 @@
 constexpr uint16_t PW_MASTER_PORT = 47900;
 constexpr uint16_t PW_SERVER_ROOMS = 32;
 constexpr uint16_t PW_SERVER_FIRST_PORT = 47901;
-constexpr const char* PW_SERVER_VERSION = "0.10.0";
+constexpr const char* PW_SERVER_VERSION = "0.12.0";
 
 enum MasterError : uint8_t { ME_FULL = 1, ME_VERSION, ME_NAME, ME_LIMIT, ME_BAD };
 
@@ -27,6 +27,8 @@ bool masterParseError(const uint8_t* data, size_t len, uint8_t& reason, std::str
 bool masterParseStatus(const uint8_t* data, size_t len, MasterStatus& out);
 std::string sanitizeName(const std::string& s, const std::vector<std::string>& badWords);
 std::vector<std::string> loadBadWords(const std::string& baseDir);
+// Servidor online padrao do pacote (data/online.json, campo "defaultServer"); vazio se ausente/invalido.
+std::string loadDefaultServer(const std::string& baseDir);
 
 class MasterClient {
 public:

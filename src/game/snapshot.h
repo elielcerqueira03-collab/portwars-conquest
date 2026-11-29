@@ -19,6 +19,7 @@ struct SnapHero {
     uint16_t hp = 0, maxHp = 0, gold = 0, xp = 0;
     uint8_t cd[AB_COUNT] = {0, 0, 0, 0, 0};   // fracao restante 0..255
     uint8_t respawn10 = 0;                    // segundos * 10
+    uint8_t buffEmber = 0, buffSap = 0, launch = 0;   // segundos (launch em 1/60 s)
     uint8_t comboStep = 0, pendingClass = 255, spawnChoice = 0;
     uint32_t lastSeq = 0;
     HeroStats stats;
@@ -29,7 +30,15 @@ struct SnapUnit { uint16_t id; uint8_t type, team, anim, flags, hpPct; int8_t fa
 struct SnapStruct { uint16_t id; uint8_t type, team, built, progress, flags; int8_t spot; float x, y; uint16_t hp, maxHp; };
 struct SnapProj { uint16_t id; uint8_t type, team; float x, y, vx, vy; };
 struct SnapFlag { uint8_t owner = NO_TEAM, capTeam = NO_TEAM, progress = 0, contested = 0; float x = 0, y = 0; };
-struct SnapTeam { uint8_t active = 0, eliminated = 0, ai = 0, flags = 0, alarm = 0; uint16_t supplies = 0; int8_t castle = -1; };
+struct SnapTeam { uint8_t active = 0, eliminated = 0, ai = 0, flags = 0, alarm = 0, bossBuff = 0, abyssBuff = 0; uint16_t supplies = 0; int8_t castle = -1; };
+struct SnapCreature { uint8_t camp = 0, type = 0, anim = 0, flags = 0, hpPct = 0; int8_t facing = 1; float x = 0, y = 0; float animTime = 0; };  // flags: 1 ferido, 2 voltando, 4 preparando golpe, 8 bravo
+struct SnapBoss {
+    uint8_t phase = BP_OFF, cast = BC_NONE, castPct = 0, hpPct = 0, flags = 0, numMarks = 0;   // flags: 1 ferido, 2 voltando
+    int8_t facing = -1;
+    float x = 0, y = 0, homeX = 0, homeY = 0;
+    uint16_t hp = 0, maxHp = 0, spawnIn = 0;   // spawnIn: segundos ate despertar (0 = sem previsao)
+    float mx[BOSS_MAX_MARKS] = {0, 0, 0}, my[BOSS_MAX_MARKS] = {0, 0, 0};
+};
 
 struct Snapshot {
     uint32_t tick = 0;
@@ -41,6 +50,9 @@ struct Snapshot {
     std::vector<SnapProj> projs;
     SnapFlag flags[MAX_FLAGS];
     SnapTeam teams[MAX_TEAMS];
+    SnapBoss boss;
+    std::vector<SnapCreature> creatures;
+    uint8_t trapOpen[MAX_TRAPS] = {0};
     std::vector<GameEvent> events;
 };
 

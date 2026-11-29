@@ -136,7 +136,6 @@ RoomServer::IpLimit& RoomServer::limitFor(uint32_t ip) {
     IpLimit& l = limits_[ip];
     if (l.windowStart <= 0 || now_ - l.windowStart >= 60.0) {
         l.windowStart = now_;
-        l.packets = 0;
         l.creates = 0;
         l.connects = 0;
     }
@@ -144,7 +143,10 @@ RoomServer::IpLimit& RoomServer::limitFor(uint32_t ip) {
 }
 
 bool RoomServer::allowPacket(uint32_t ip) {
+    // 80 pacotes por SEGUNDO por IP (antes contava por minuto e bloqueava quem so
+    // estava com o menu Online aberto: 2 pacotes a cada 2 s por aparelho).
     IpLimit& l = limitFor(ip);
+    if (l.secondStart <= 0 || now_ - l.secondStart >= 1.0) { l.secondStart = now_; l.packets = 0; }
     l.packets++;
     return l.packets <= 80;
 }

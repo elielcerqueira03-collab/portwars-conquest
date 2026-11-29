@@ -1,6 +1,6 @@
 # DEVELOPMENT: etapas, decisões e estado real
 
-Última atualização: 2026-11-28, versão 0.10.0 (servidor online dedicado).
+Última atualização: 2026-11-29, versão 0.12.0 (mapa Santuário dos Titãs, selva e engenhocas).
 
 
 ## Ambiente usado
@@ -113,3 +113,80 @@ Medido em partidas só de bots (`portwars_headless --headless-local`), 15 min, s
 - No lobby, `MSG_ROOM_CONFIG`, `MSG_SLOT_KIND`, `MSG_START_REQUEST` e `MSG_KICK` são aceitos apenas do dono (`LobbyState::owner`); na ausência de dono, `PW_NO_OWNER` é usado.
 - O headless ganhou `--online`, `--create-room`, `--join-room`, `--owner-start` e `--start-delay`, permitindo testar o fluxo completo sem interface.
 - `python scripts\test_online.py` validou os cenários `status` e `match` com servidor + 3 clientes: versão `0.10.0`, criação no slot 0, 115 a 120 snapshots por cliente, 3 heróis vistos e erro médio de predição zero; o relatório fica em `builds/test_online_report.json`.
+
+## Colosso de Basalto e balanceamento do cerco (0.11.0, 2026-11-28)
+
+**Boss neutro.**
+- O código fica em `src/game/boss.cpp` e os dados no bloco `boss` de `data/balance.json`. A arena é a chave `"boss": [x, y]` de cada mapa (`tools/make_maps.py` a preenche pelo `BOSS_ARENAS`).
+- O boss é uma entidade própria (`World::boss`, equipe `BOSS_TEAM` = 254). Recebe dano pelos mesmos caminhos de golpe corpo a corpo, área, projétil e tropa (`damageBoss`).
+- As tropas só entram na luta quando a própria equipe já bateu nele ou quando ele está colado. O treino não tem boss.
+- O despertar segue `spawnFraction` × duração, com no mínimo `minSpawn`. Sem limite de tempo, vale `unlimitedSpawn`. Depois de derrotado, ele volta em `respawn` s se restarem pelo menos `minLeft` s de partida.
+- A Bênção (`TeamState::bossBuff`) vale em três lugares: `momentum` (dano das tropas), `damageUnit` (armadura das tropas) e `damageStruct` (dano em estruturas).
+- Rede: protocolo 3. `SnapBoss` vai depois das equipes, e cada `SnapTeam` leva os segundos de bênção.
+- Bots (objetivo 8): a pontuação cresce com o tempo que o boss está vivo e com os aliados indo até ele. Normal e Difícil saem da área do Pisão.
+- Arte: `python tools/art/generate_art.py boss` gera só `assets/sprites/boss.png`. Sem argumento, gera toda a arte.
+
+**Balanceamento medido** (`python scripts/measure_balance.py --exe builds/dev/portwars_headless.exe --maps vale,floresta,ruinas --seeds 1-5`, bots Normal, 15 min):
+
+| | Antes (0.10) | Depois (0.11) |
+|---|---|---|
+| Partidas encerradas por núcleo | 6 de 15 (Vale 1/5) | 14 de 15 (Vale 5/5, Floresta 4/5, Ruínas 5/5) |
+| Partidas com torre do castelo derrubada | 0 de 15 | 8 de 15 |
+| Duração das vitórias por núcleo | 2:15 a 15:00 | 4:52 a 14:57 (a maioria entre 6 e 11 min) |
+| Boss derrotado | — | 8 de 15 (entre 9:26 e 13:22) |
+
+- **Atenção:** a coluna "antes" foi medida com a primeira versão do contador, que só registrava estruturas derrubadas por heróis. Portões derrubados por tropas e cerco podem ter ficado de fora; núcleos e torres não são afetados, porque as tropas não alcançavam as torres.
+- **Causas encontradas:**
+  - as linhas de frente empacavam no meio do mapa;
+  - as torres ficam no alto da muralha, fora do alcance vertical de qualquer tropa;
+  - uma equipe batia no limite de 12 tropas e acumulava 600 de suprimentos sem gastar;
+  - quem defendia renascia em 7 s, ao lado do castelo.
+- **Ajustes:**
+  - portão 1500 → 1200 e torre do castelo 500 → 350, com 9 de dano a cada 1,6 s (antes 12 a cada 1,4 s);
+  - fortificação (40% do dano) até os 4 min, para evitar vitória antes dos 3 min;
+  - `respawnPerMin` 0,6 (7 s no início, cerca de 16 s aos 15 min);
+  - limite de 14 tropas;
+  - cavaleiro com 1,5× em estruturas;
+  - arqueiros e cerco alcançam torres até 190 px acima.
+- **Pendente:**
+  - calibrar com pessoas, que causam mais dano que os bots (45 a 85%);
+  - nesta rodada, os testes (`pwtests`, `test_online.py`) não foram executados até o fim por decisão do usuário. Os 2 testes novos do boss passaram numa execução intermediária, mas depois disso só os 3 testes de valores fixos foram ajustados;
+  - jogo e servidor oficiais em `builds/windows` e pacotes ainda não foram regenerados. O build de trabalho fica em `builds/dev`, porque `build_windows.ps1` apaga `builds/windows`, de onde roda o servidor online.
+
+## Santuário dos Titãs (0.12.0, 2026-11-29)
+
+### Onde está cada parte
+- **Mapa:** `tools/map_santuario.py`, chamado por `tools/make_maps.py`. O lado esquerdo é desenhado e espelhado. Camadas extras no JSON:
+  - `back` (parede de fundo `c`/`b`/`w`);
+  - `water` (`~` superfície, `w` funda, `|` cachoeira);
+  - `lanes`, `portals`, `pads`, `traps`, `camps`;
+  - `unitCap` 18, `laneCap` 5 e `structHpMult` 1.8, que valem só neste mapa;
+  - tile `T` = alçapão.
+- **Motor:** `src/game/jungle.cpp` (monstros, portais, gêiseres, alçapões).
+  - Nas rotas: `laneGoal` em `units.cpp` e as ondas por rota em `sim.cpp`.
+  - Na navegação: `NE_PORTAL` e `NE_LAUNCH` no grafo (`map.cpp`), e `NavIntent.up` para os portais.
+  - Alçapões: o estado fica em `World::trapOpen` e é copiado para `Map::trapOpen` (`setTraps`) antes da física, no servidor e no cliente.
+- **Dados:** os monstros ficam em `data/balance.json` → `jungle` (vida, dano, área, guia, renascimento, bênção, linha do sprite).
+- **Arte:** `tools/art/sanctuary_art.py`, que gera:
+  - `tilesets/sanctuary.png` (layout no topo de `sanct_tiles.py`);
+  - `backgrounds/sanctuary_*`;
+  - `sprites/decor_sanctuary.png`, `creatures.png`, `gadgets.png` e `light.png`.
+- **Desenho:** `src/rendering/sanctuary_render.cpp` (autotile, fundo, água, escuridão, luzes, monstros, engenhocas). Mapas com `"tileset": "sanctuary"` usam esse caminho; os outros seguem como antes.
+- **Ferramentas de desenvolvimento:** `PW_CAM="col,linha"` fixa a câmera e `PW_SHOT_FRAME=N` escolhe o quadro da captura com `--screenshot`.
+
+### Medição bot x bot (15 min, Normal, sementes 1 a 6, `scripts/measure_balance.py --maps santuario`)
+
+| versão | fim | por núcleo | 1ª torre | 1º portão |
+|---|---|---|---|---|
+| primeira montagem | 2:52 a 15:00 | 3 de 4 | 0:59 a 2:23 | 2:01 a 7:01 |
+| limite por rota + estruturas x1,8 | 4:07 a 8:44 | 6 de 6 | 1:06 a 2:46 | 2:11 a 6:47 |
+| tropas recrutadas na rota mais vazia (atual) | 8:43 a 15:00 | 3 de 6 | 2:29 a 5:21 | 5:33 a 11:59 |
+
+Na primeira montagem, cada equipe concentrava todas as tropas numa só rota. Como o portão do meio dá direto no núcleo, quem empurrava o meio vencia em menos de 5 min.
+
+### Pendências
+- Os bots chegam ao santuário do Colosso, mas não o derrotaram em nenhuma das 6 partidas. Pegaram de 0 a 3 bênçãos da selva por partida.
+- Os testes automatizados não foram rodados nem atualizados para o mapa novo (pedido do usuário). O teste `maps_loaded_and_navigable` deve incluir o Santuário.
+- Desempenho no R36S não medido. A escuridão desenha até cerca de 1200 retângulos por quadro, mais as luzes.
+- Os mapas antigos continuam com o tileset clássico. Dá para convertê-los gerando `back`/`water` e usando `"tileset": "sanctuary"`.
+- Os pacotes (`scripts/package.py`, `scripts/server/package_server.py`) e o build oficial em `builds/windows` não foram refeitos.

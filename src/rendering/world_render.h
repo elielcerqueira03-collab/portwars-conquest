@@ -36,6 +36,18 @@ private:
     float soundVol(float x, float y) const;
     void drawTiles(Gfx& g);
     void drawDecor(Gfx& g, float time);
+    // tileset "sanctuary" e elementos de selva (sanctuary_render.cpp)
+    bool sanct() const;
+    void prepareSanct();
+    void drawSanctBack(Gfx& g, float time);
+    void drawSanctTiles(Gfx& g, float time);
+    void drawSanctDecor(Gfx& g, float time, bool hanging);
+    void drawGadgets(Gfx& g, const Snapshot& s, float time);
+    void drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal, float time);
+    void drawSanctFront(Gfx& g, const Snapshot& s, float time);
+    std::vector<uint8_t> depth_, dark_;
+    std::vector<int8_t> decorIdx_;
+    std::vector<float> padFx_;
     const Map* map_ = nullptr;
     SDL_Texture* mini_ = nullptr;
     const Map* miniFor_ = nullptr;
