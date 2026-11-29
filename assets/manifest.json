@@ -20,8 +20,8 @@
   "roll"
  ],
  "heroRows": [
-  "equipe*7+heroi",
-  7
+  "equipe*8+heroi",
+  8
  ],
  "unitFrames": [
   "idle0",
@@ -130,7 +130,7 @@
   "hero_brunor",
   "hero_vithur",
   "hero_danyel",
-  "blank6",
+  "hero_carolyna",
   "ab_elyel_0",
   "ab_elyel_1",
   "ab_elyel_2",
@@ -166,6 +166,11 @@
   "ab_danyel_2",
   "ab_danyel_3",
   "ab_danyel_4",
+  "ab_carolyna_0",
+  "ab_carolyna_1",
+  "ab_carolyna_2",
+  "ab_carolyna_3",
+  "ab_carolyna_4",
   "blank7",
   "blank8",
   "blank9",
@@ -181,12 +186,7 @@
   "blank19",
   "blank20",
   "blank21",
-  "blank22",
-  "blank23",
-  "blank24",
-  "blank25",
-  "blank26",
-  "blank27"
+  "blank22"
  ],
  "tiles": [
   "dirt_top",
@@ -213,7 +213,8 @@
   67,
   68,
   69,
-  70
+  70,
+  71
  ],
  "skillSlots": [
   [
@@ -264,14 +265,13 @@
    104,
    105,
    106
+  ],
+  [
+   107,
+   108,
+   109,
+   110,
+   111
   ]
- ],
- "bossFrames": [
-  "idle0",
-  "idle1",
-  "windup",
-  "slam",
-  "punch",
-  "dormant"
  ]
 }

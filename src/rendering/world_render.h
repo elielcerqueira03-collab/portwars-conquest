@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../game/snapshot.h"
+#include "fx_effects.h"
 #include "gfx.h"
 #include "particles.h"
 
@@ -26,6 +27,7 @@ public:
     int shakeY() const { return shakeY_; }
     float camX = 0, camY = 0;
     Particles parts;
+    WorldFx fx;
     BuildGhost ghost;
     std::vector<std::string> messages;   // avisos para o jogador local (chaves de texto)
     std::vector<int> levelUps;
@@ -45,11 +47,23 @@ private:
     void drawGadgets(Gfx& g, const Snapshot& s, float time);
     void drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal, float time);
     void drawSanctFront(Gfx& g, const Snapshot& s, float time);
-    // estado visual por heroi: deformacao ao pousar/pular, rastro fantasma no dash
-    struct Ghost { float x = 0, y = 0, age = 9; int frame = 0; bool flip = false; };
-    struct HeroFx { bool wasGround = true; float lastVy = 0, land = 0, ghostT = 0, lastT = 0, deadT = 0; int lastHp = -1; Ghost ghosts[6]; int gi = 0; };
+    // estado visual por heroi: deformacao, inclinacao, rastro, poeira de passo e blessings
+    struct Ghost { float x = 0, y = 0, age = 9; int frame = 0; bool flip = false; float angle = 0; };
+    struct HeroFx {
+        bool wasGround = true, init = false;
+        float lastVy = 0, land = 0, ghostT = 0, lastT = 0, deadT = 0;
+        float lastX = 0, lastVx = 0, runDist = 0, lean = 0, squash = 0, turnT = 0, takeoffT = 0, wallT = 0, buffT = 0, lineT = 0;
+        int8_t lastFacing = 1;
+        int lastHp = -1, lastGold = -1;
+        float aliveT = 9.f, skidDir = 0;
+        float petX[4] = {0, 0, 0, 0}, petY[4] = {0, 0, 0, 0};   // pets de bencao seguindo o heroi
+        bool petOn[4] = {false, false, false, false};   // tempo desde que renasceu; sentido da derrapagem (velocidade)
+        Ghost ghosts[6]; int gi = 0;
+    };
     HeroFx hfx_[MAX_HEROES];
     void impact(float x, float y, int type, float scale, bool crit);
+    void drawNina(Gfx& g);
+    float ninaT_ = -1.f;   // evento da Nina: tempo desde que apareceu (-1 = fora de cena)
     std::vector<uint8_t> depth_, dark_;
     std::vector<int8_t> decorIdx_;
     std::vector<float> padFx_;
@@ -59,6 +73,7 @@ private:
     float shake_ = 0;
     int shakeX_ = 0, shakeY_ = 0;
     uint32_t rng_ = 99;
+    float camSlowT_ = 0;
 };
 
 int heroFrameFor(const SnapHero& h, const Balance& b, float time);

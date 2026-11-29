@@ -115,6 +115,6 @@ void Particles::drawText(Gfx& g, float cx, float cy) {
         if (!t.on) continue;
         Color c = t.c;
         c.a = Uint8(255 * std::fmin(1.f, t.life * 2.5f));
-        g.text(int((t.x - cx) * 2), int((t.y - cy) * 2), t.text, t.big ? 2 : 1, c, Align::Center);
+        g.text(int((t.x - cx) * WORLD_TO_UI), int((t.y - cy) * WORLD_TO_UI), t.text, t.big ? 2 : 1, c, Align::Center);
     }
 }

@@ -48,7 +48,9 @@ private:
     bool init(int argc, char** argv);
     void shutdown();
     void frame(float dt);
+    void drawTransition();
     void go(Screen s);
+    void beginLoading(GameMode mode, const std::string& mapId);
     void toast(const std::string& text, float secs = 2.5f);
     void applySettings();
     void saveAll();
@@ -65,6 +67,18 @@ private:
     void drawBackdrop(float dt);
     bool listNav(int& sel, int count);
     void drawList(const std::vector<std::string>& items, int sel, int x, int y, int w, const std::vector<std::string>* values = nullptr, int rowH = 34);
+    // componentes da interface v2 (painel de vidro, faixa inclinada com mola, cabecalho e rodape)
+    static float easeOut(float t);
+    static float easeIn(float t);
+    static float easeOutBack(float t);
+    void uiPanel(int x, int y, int w, int h, Uint8 alpha = 235, bool accent = false);
+    void uiCard(int x, int y, int w, int h, Uint8 alpha = 242, double angle = -2.0);
+    void uiBand(int x, int y, int w, int h, Color c = rgba(255, 179, 71, 235));
+    void uiListItem(int x, int y, int w, int h, const std::string& label, bool sel, int icon = -1, bool compact = false);
+    void uiHeader(const std::string& kicker, const std::string& title);
+    void uiFooter(const std::string& text);
+    void drawTitleScene();
+    void drawLoading();
     void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
     void createLanRoom();
     bool onlineTarget(std::string& host, uint16_t& port) const;
@@ -95,6 +109,14 @@ private:
 
     Screen screen_ = Screen::Title, prevScreen_ = Screen::Title;
     float time_ = 0, screenTime_ = 0;
+    // interface v2: transicoes, carregamento e animacao dos componentes
+    bool transActive_ = false;
+    float transT_ = 1.f;
+    float loading_ = 0.f;
+    std::string loadingMap_, loadingMode_, loadingTip_;
+    float uiSelPos_ = 0.f, uiSelVel_ = 0.f, uiCardPos_ = 0.f;
+    int settingsTab_ = 0, settingsRow_ = 0;
+    float pauseAnim_ = 0.f;
     bool running_ = true;
     std::string toast_;
     float toastTime_ = 0;

@@ -89,10 +89,11 @@ TEST(json_roundtrip) {
 TEST(balance_loaded) {
     bool ok = true;
     const Balance& b = gContent.bal;
-    CHECK(CL_COUNT == 7);
+    CHECK(CL_COUNT == 8);
     CHECK(b.classes[CL_ELYEL].hp == 150 && b.classes[CL_ELYEL].attack == 22);
     CHECK(b.classes[CL_YOHANN].hp == 80 && b.classes[CL_PEDRAGON].hp == 165 && b.classes[CL_LEONHART].hp == 120);
     CHECK(b.classes[CL_BRUNOR].hp == 145 && b.classes[CL_VITHUR].hp == 90 && b.classes[CL_DANYEL].hp == 105);
+    CHECK(b.classes[CL_CAROLYNA].hp == 95 && b.classes[CL_CAROLYNA].speed > 90);
     for (int c = 0; c < CL_COUNT; c++) {
         CHECK(std::string(heroKey(c)).rfind("class.", 0) == 0);
         CHECK(!b.classes[c].id.empty());
@@ -101,12 +102,30 @@ TEST(balance_loaded) {
     CHECK(b.classes[CL_DANYEL].buildSpeed > 2.f && b.classes[CL_BRUNOR].buildSpeed < 1.f);
     CHECK(b.classes[CL_YOHANN].ab[AB_BASIC].kind == AbKind::Projectile);
     CHECK(b.classes[CL_DANYEL].ab[AB_SKILL1].kind == AbKind::Repair);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_BASIC].kind == AbKind::Melee && b.classes[CL_CAROLYNA].ab[AB_BASIC].combo == 3);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL1].kind == AbKind::Dash);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL2].kind == AbKind::Spin);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SPECIAL].kind == AbKind::Rain);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_DEFENSE].kind == AbKind::Dodge);
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
     CHECK(b.structs[ST_GATE].hp == 1200 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 350);
     CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 14);
     CHECK(b.boss.enabled && b.boss.buffTime == 90 && b.fortifyUntil == 240);
     CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
     CHECK(b.hash != 0);
+    return ok;
+}
+
+TEST(ability_kind_keys) {
+    bool ok = true;
+    const AbKind kinds[] = {AbKind::Melee, AbKind::Slam, AbKind::Projectile, AbKind::Dash, AbKind::Block, AbKind::Dodge,
+                            AbKind::Spin, AbKind::Rain, AbKind::Explosion, AbKind::Barrier, AbKind::Repair,
+                            AbKind::Turret, AbKind::SiegeBoost};
+    for (AbKind k : kinds) {
+        const char* key = abilityKindKey(k);
+        CHECK(key != nullptr);
+        CHECK(std::string(key).rfind("ab.kind.", 0) == 0);
+    }
     return ok;
 }
 
@@ -121,11 +140,14 @@ TEST(hero_asset_layout) {
     CHECK(m["icons"].size() == 128);
     CHECK(m["icons"].at(64).asString() == "hero_elyel");
     CHECK(m["icons"].at(70).asString() == "hero_danyel");
+    CHECK(m["icons"].at(71).asString() == "hero_carolyna");
     CHECK(m["icons"].at(72).asString() == "ab_elyel_0");
     CHECK(m["icons"].at(106).asString() == "ab_danyel_4");
+    CHECK(m["icons"].at(107).asString() == "ab_carolyna_0");
+    CHECK(m["icons"].at(111).asString() == "ab_carolyna_4");
     CHECK(m["icons"].at(8).asString() == "cls0");
     CHECK(m["icons"].at(57).asString() == "shield");
-    CHECK(MAX_TEAMS == 4 && CL_COUNT == 7);
+    CHECK(MAX_TEAMS == 4 && CL_COUNT == 8);
     return ok;
 }
 
@@ -189,7 +211,8 @@ TEST(movement_jump_gravity) {
     in.seq++; s.setInput(0, in); s.step();
     CHECK(h.body.vel.y < 0);
     float minY = h.body.pos.y;
-    for (int i = 0; i < 40; i++) { in.seq++; s.setInput(0, in); s.step(); minY = std::min(minY, h.body.pos.y); }
+    in.mx = 0;   // solta a direcao: segurar contra uma colina agora agarra na parede (escorrega devagar)
+    for (int i = 0; i < 60; i++) { in.seq++; s.setInput(0, in); s.step(); minY = std::min(minY, h.body.pos.y); }
     CHECK(y0 - minY > 30);  // pulo alcanca altura
     CHECK(h.body.onGround);
     return ok;

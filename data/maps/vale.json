@@ -424,6 +424,55 @@
         98,
         13
       ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        28,
+        19
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        112,
+        19
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        120,
+        19
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        121,
+        19
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        122,
+        19
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        63,
+        20
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        95,
+        20
+      ]
     }
   ],
   "nameKey": "map.vale",
@@ -435,6 +484,7 @@
     "training"
   ],
   "advancedRespawn": true,
+  "tileset": "sanctuary",
   "boss": [
     74,
     24

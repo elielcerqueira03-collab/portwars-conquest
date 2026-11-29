@@ -842,18 +842,18 @@ def gen_fx():
     sheet.save(os.path.join(A, "sprites", "fx.png"))
 
 
-HERO_KEYS = ["elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel"]
+HERO_KEYS = ["elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel", "carolyna"]
 HERO_COLORS = [
     (126, 86, 210, 255), (110, 196, 236, 255), (156, 168, 188, 255), (238, 190, 62, 255),
-    (182, 104, 58, 255), (78, 196, 126, 255), (214, 148, 76, 255),
+    (182, 104, 58, 255), (78, 196, 126, 255), (214, 148, 76, 255), (255, 111, 145, 255),
 ]
 
 ICONS = (["gold", "supplies", "heart", "skull", "sword", "flag", "castle", "clock"] +
          ["cls%d" % c for c in range(4)] + ["ab%d_%d" % (c, s) for c in range(4) for s in range(5)] +
          ["unit%d" % u for u in range(6)] + ["st%d" % s for s in range(4, 12)] +
          ["cmd_attack", "cmd_defend", "cmd_follow", "cmd_regroup", "lock", "star", "wifi", "bot", "crown", "cape", "plume", "shield"] +
-         ["blank%d" % i for i in range(6)] + ["hero_%s" % k for k in HERO_KEYS] + ["blank6"] +
-         ["ab_%s_%d" % (k, s) for k in HERO_KEYS for s in range(5)] + ["blank%d" % i for i in range(7, 28)])
+         ["blank%d" % i for i in range(6)] + ["hero_%s" % k for k in HERO_KEYS] +
+         ["ab_%s_%d" % (k, s) for k in HERO_KEYS for s in range(5)] + ["blank%d" % i for i in range(7, 23)])
 
 
 def icon(name):
@@ -1249,7 +1249,7 @@ def gen_port_art():
 def gen_manifest():
     manifest = {
         "heroFrames": HERO_FRAMES,
-        "heroRows": ["equipe*7+heroi", len(HERO_KEYS)],
+        "heroRows": ["equipe*8+heroi", len(HERO_KEYS)],
         "unitFrames": UNIT_FRAMES,
         "decor": DECOR,
         "icons": ICONS,

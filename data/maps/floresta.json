@@ -438,6 +438,307 @@
         90,
         18
       ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        29,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        52,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        56,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        60,
+        18
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        61,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        68,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        72,
+        18
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        73,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        74,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        81,
+        18
+      ]
+    },
+    {
+      "type": "mushroom",
+      "at": [
+        82,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        85,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        86,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        95,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        103,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        108,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        112,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        115,
+        18
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        116,
+        18
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        129,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        137,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        139,
+        18
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        144,
+        18
+      ]
+    },
+    {
+      "type": "vines",
+      "at": [
+        41,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        44,
+        21
+      ]
+    },
+    {
+      "type": "vines",
+      "at": [
+        68,
+        21
+      ]
+    },
+    {
+      "type": "vines",
+      "at": [
+        73,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        85,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        94,
+        21
+      ]
+    },
+    {
+      "type": "vines",
+      "at": [
+        100,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        104,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        108,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        109,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        114,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        118,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        122,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        126,
+        21
+      ]
+    },
+    {
+      "type": "roots",
+      "at": [
+        132,
+        21
+      ]
+    },
+    {
+      "type": "rocks",
+      "at": [
+        52,
+        25
+      ]
+    },
+    {
+      "type": "rocks",
+      "at": [
+        65,
+        25
+      ]
+    },
+    {
+      "type": "rocks",
+      "at": [
+        68,
+        25
+      ]
+    },
+    {
+      "type": "rocks",
+      "at": [
+        123,
+        25
+      ]
+    },
+    {
+      "type": "rocks",
+      "at": [
+        124,
+        25
+      ]
     }
   ],
   "nameKey": "map.floresta",
@@ -449,6 +750,7 @@
     "training"
   ],
   "advancedRespawn": true,
+  "tileset": "sanctuary",
   "boss": [
     84,
     25

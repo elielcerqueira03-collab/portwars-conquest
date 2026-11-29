@@ -28,6 +28,11 @@ void WorldRenderer::prepareSanct() {
     for (auto& d : m.decor) {
         int idx = -1;
         for (int i = 0; i < int(sizeof kDecor / sizeof kDecor[0]); i++) if (d.type == kDecor[i]) { idx = i; break; }
+        if (idx < 0) {   // nomes da decoracao dos mapas antigos -> pecas equivalentes da folha nova
+            static const struct { const char* from; int to; } alias[] = {
+                {"pine", 0}, {"bush", 1}, {"grass", 3}, {"rock", 6}, {"column", 21}, {"arch", 21}};
+            for (auto& al : alias) if (d.type == al.from) { idx = al.to; break; }
+        }
         decorIdx_.push_back(int8_t(idx));
     }
     if (!sanct()) return;
@@ -302,18 +307,5 @@ void WorldRenderer::drawSanctFront(Gfx& g, const Snapshot& s, float time) {
     for (auto& c : s.creatures) {
         if (c.type >= 3) glow(c.x, c.y - 16, 34, c.type == 4 ? rgba(80, 255, 220) : rgba(140, 255, 120), 40);
         else if (c.type == 2) glow(c.x, c.y - 6, 36, rgba(255, 120, 40), 120);
-    }
-    // vaga-lumes e esporos flutuando
-    for (int k = 0; k < 28; k++) {
-        float bx = std::fmod(float(hcell(k, 7) % 997) / 997.f * VIEW_W * 1.6f + camX * 0.15f, VIEW_W * 1.6f) - VIEW_W * 0.3f;
-        float by = std::fmod(float(hcell(k, 9) % 991) / 991.f * VIEW_H, float(VIEW_H));
-        float x = bx + std::sin(time * 0.7f + k) * 12.f, y = by + std::sin(time * 0.9f + k * 1.7f) * 8.f;
-        int cx = clampi(int((x + camX) / TILE), 0, m.w - 1), cy = clampi(int((y + camY) / TILE), 0, m.h - 1);
-        if (Map::isSolid(m.raw(cx, cy))) continue;
-        float tw = 0.5f + 0.5f * std::sin(time * 3.f + k * 2.3f);
-        bool cave = dark_[size_t(cy * m.w + cx)] > 60;
-        Color c = cave ? rgba(120, 230, 255) : rgba(220, 255, 140);
-        g.fill(int(x), int(y), 1, 1, rgba(c.r, c.g, c.b, Uint8(120 + 135 * tw)));
-        g.sprite(g.light, 0, 0, 64, 64, int(x) - 5, int(y) - 5, false, Uint8(60 * tw), c, 0, 10, 10);
     }
 }

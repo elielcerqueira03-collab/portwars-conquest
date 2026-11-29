@@ -29,13 +29,14 @@ A cor da equipe aparece apenas em faixas, detalhes de roupa/armadura, capa, esta
 
 ## Animação
 
-Cada herói tem 18 quadros: `idle0`, `idle1`, `run0` a `run3`, `jump`, `fall`, `atk0` a `atk2`, `cast0`, `cast1`, `block`, `hurt`, `dead0`, `dead1` e `roll`. A corrida tem quatro passos com deslocamento de pernas; o ataque tem postura de preparação, golpe e recuperação; conjuração, bloqueio, dano e derrota têm silhuetas próprias; capa e cabelo têm movimento secundário.
+Desde a 0.13.0 ("heróis reanimados") cada herói tem **41 quadros em `assets/sprites/heroes32.png`, célula 32x32**, gerados por `tools/art/hero_anim.py` (`HeroFrame32` em `src/rendering/gfx.h`): respiração, corrida de 6, salto/ápice/queda/pouso, dois ataques básicos em 4 fases, golpe pesado, conjuração em 4, guarda, dano, morte em 3, rolamento, parede e investida, com rastro de arma e brilho de conjuração. O sheet abaixo (`heroes.png`, 24x24, 18 quadros: `idle0`, `idle1`, `run0` a `run3`, `jump`, `fall`, `atk0` a `atk2`, `cast0`, `cast1`, `block`, `hurt`, `dead0`, `dead1`, `roll`) fica como **fallback** quando `heroes32.png` não existe. A corrida tem passos com deslocamento de pernas; o ataque tem preparação, golpe e recuperação; capa e cabelo têm movimento secundário.
 
 ## Layout dos arquivos
 
 | Arquivo | Dimensão | Organização |
 |---|---:|---|
-| `assets/sprites/heroes.png` | `432x672` | 18 colunas x 28 linhas, célula `24x24`; linha `equipe*7+herói` |
+| `assets/sprites/heroes32.png` | `1312x896` | 41 colunas x 28 linhas, célula `32x32`; linha `equipe*7+herói`; opcional (fallback abaixo) |
+| `assets/sprites/heroes.png` | `432x672` | 18 colunas x 28 linhas, célula `24x24`; linha `equipe*7+herói`; fallback |
 | `assets/sprites/units.png` | `352x576` | 11 colunas x 24 linhas, célula `32x24`; linha `equipe*6+tipo` |
 | `assets/sprites/structures.png` | `576x768` | 12 colunas x 12 linhas, célula `48x64`; coluna por tipo, linha `equipe*3+estado` |
 | `assets/tilesets/tiles.png` | `160x48` | 10 colunas x 3 linhas, célula `16x16` |

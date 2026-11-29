@@ -1,5 +1,7 @@
 # Relatório de testes (2026-11-28, v0.10.0)
 
+> **Reexecução em 2026-11-29, v0.13.0 (build limpo MSVC 2019 + CMake + Ninja):** 40 testes, **39 aprovados / 1 reprovado** (`movement_jump_gravity`, tests.cpp:194; ver DEVELOPMENT.md). O restante deste relatório é o histórico da v0.10.0.
+
 ## Aprovados (executados no Windows 11, x64)
 
 **Unidade e integração: `builds/windows/pwtests.exe`, 38 de 38 aprovados.**

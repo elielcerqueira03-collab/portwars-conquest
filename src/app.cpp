@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 
 #include "core/loc.h"
 #include "core/log.h"
@@ -75,8 +76,13 @@ bool App::init(int argc, char** argv) {
         else if (initialScreen_ == "settings") go(Screen::Settings);
         else if (initialScreen_ == "controls") go(Screen::Controls);
         else if (initialScreen_ == "credits") go(Screen::Credits);
+        else if (initialScreen_ == "loading") { go(Screen::Main); beginLoading(GameMode::CastleWar, "vale"); }
+        else if (initialScreen_ == "pause") autoMode_ = "castle";
         else logWarn("tela invalida em --screen: %s", initialScreen_.c_str());
     }
+    // a abertura inicial nao precisa de cortina: a propria cena faz a entrada
+    transActive_ = false;
+    transT_ = 1.f;
     if (!autoMode_.empty()) {
         // modo demonstracao (capturas de tela e teste visual): partida local so com bots
         GameMode m = autoMode_ == "ffa" ? GameMode::FourKingdoms : GameMode::CastleWar;
@@ -88,6 +94,10 @@ bool App::init(int argc, char** argv) {
         int cls = forcedHero_ >= 0 ? forcedHero_ : CL_ELYEL;
         startLocalMatch(m, map, Difficulty::Normal, 15, cls, false);
         if (host()) host()->sim.setBot(0, true);
+    }
+    if (initialScreen_ == "pause" && screen_ == Screen::Game) {
+        paused_ = true;
+        pauseAnim_ = 0.f;
     }
     return true;
 }
@@ -131,6 +141,13 @@ void App::go(Screen s) {
     screen_ = s;
     screenTime_ = 0;
     sel_ = 0;
+    uiSelPos_ = 0.f;
+    uiCardPos_ = 0.f;
+    settingsTab_ = 0;
+    settingsRow_ = 0;
+    if (loading_ <= 0.f && prevScreen_ != s) { transActive_ = true; transT_ = 0.f; }
+    else { transActive_ = false; transT_ = 1.f; }
+    if (s == Screen::Game) pauseAnim_ = 0.f;
     if (s == Screen::Browse) { disc_.rooms.clear(); disc_.start(uint16_t(settings.discoveryPort)); discPing_ = 0; }
     else if (s == Screen::Online) {
         disc_.rooms.clear();
@@ -142,6 +159,23 @@ void App::go(Screen s) {
     else disc_.stop();
     if (s == Screen::Game) audio.music("battle");
     else if (s != Screen::Results) audio.music("title");
+}
+
+void App::beginLoading(GameMode mode, const std::string& mapId) {
+    loading_ = 0.65f;   // nunca pisca: minimo 0,6 s
+    const Map* mp = content.find(mapId);
+    loadingMap_ = mp ? T(mp->nameKey.c_str()) : mapId;
+    loadingMode_ = T(modeKey(mode));
+    static const char* tips[] = {"ui.loading.tip.0", "ui.loading.tip.1", "ui.loading.tip.2", "ui.loading.tip.3", "ui.loading.tip.4"};
+    loadingTip_ = T(tips[size_t(SDL_GetTicks() / 1000) % 5]);
+}
+
+void App::drawTransition() {
+    if (!transActive_) return;
+    float t = transT_;
+    // ease-in na entrada e ease-out na saida da cortina
+    float e = t < 0.5f ? 4.f * t * t * t : 1.f - std::pow(-2.f * t + 2.f, 3.f) / 2.f;
+    gfx.transitionCurtain(e, rgba(15, 11, 36, 255));
 }
 
 std::string App::onlineServerAddr() const {
@@ -171,6 +205,16 @@ void App::frame(float dt) {
     time_ += dt;
     screenTime_ += dt;
     if (toastTime_ > 0) toastTime_ -= dt;
+    if (transActive_) {
+        transT_ += dt / 0.35f;
+        if (transT_ >= 1.f) { transT_ = 1.f; transActive_ = false; }
+    }
+    if (loading_ > 0.f) {
+        loading_ -= dt;
+        drawLoading();
+        if (transActive_) drawTransition();
+        return;
+    }
     if (screen_ == Screen::Game || screen_ == Screen::Results) {
         if (screen_ == Screen::Game) updateGame(dt);
         else updateResults(dt);
@@ -196,14 +240,18 @@ void App::frame(float dt) {
         drawMenus();
     }
     if (toastTime_ > 0 && !toast_.empty()) {
-        int w = gfx.textWidth(toast_, 2) + 24;
-        gfx.panel(UI_W / 2 - w / 2, 420, w, 34, rgba(30, 24, 48, 235), rgba(250, 210, 120));
-        gfx.text(UI_W / 2, 432, toast_, 2, rgba(255, 240, 210), Align::Center);
+        int w = gfx.textUiWidth(toast_, 0) + 28;
+        int y = 424;
+        gfx.shadowRounded(UI_W / 2 - w / 2, y, w, 28, 7, 4, 120);
+        gfx.fillRounded(UI_W / 2 - w / 2, y, w, 28, 7, rgba(18, 12, 38, 235));
+        gfx.frameRounded(UI_W / 2 - w / 2, y, w, 28, 7, 1, rgba(255, 179, 71, 190));
+        gfx.textUi(UI_W / 2, y + 8, toast_, 0, rgba(255, 240, 210), Align::Center);
     }
+    if (transActive_) drawTransition();
     if (showFps_) {
         fpsAcc_ += dt; fpsFrames_++;
         if (fpsAcc_ >= 1) { fpsShown_ = fpsFrames_; fpsFrames_ = 0; fpsAcc_ = 0; }
-        gfx.text(UI_W - 4, UI_H - 14, std::to_string(fpsShown_) + " FPS", 1, rgba(200, 255, 200), Align::Right);
+        gfx.textUi(UI_W - 6, UI_H - 16, std::to_string(fpsShown_) + " FPS", 0, rgba(200, 255, 200), Align::Right, false);
     }
 }
 

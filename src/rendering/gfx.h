@@ -7,15 +7,20 @@
 
 #include "../game/balance.h"
 
-constexpr int VIEW_W = 320, VIEW_H = 240;   // resolucao logica do mundo
 constexpr int UI_W = 640, UI_H = 480;       // resolucao fisica / interface
+constexpr int VIEW_W = 320, VIEW_H = 240;   // resolucao logica do mundo (ampliado 2x para a interface)
+constexpr int BG_W = 320, BG_H = 240;       // tamanho das imagens de fundo (desenhadas ampliadas para VIEW)
+constexpr float WORLD_TO_UI = float(UI_W) / float(VIEW_W);   // conversao de coordenadas do mundo para a interface
 
 // Layout das folhas geradas por tools/gen_assets.py (manter sincronizado)
 enum HeroFrame { HF_IDLE0, HF_IDLE1, HF_RUN0, HF_RUN1, HF_RUN2, HF_RUN3, HF_JUMP, HF_FALL, HF_ATK0, HF_ATK1, HF_ATK2,
                  HF_CAST0, HF_CAST1, HF_BLOCK, HF_HURT, HF_DEAD0, HF_DEAD1, HF_ROLL };
 // folha heroes32.png (tools/art/hero_anim.py): 41 quadros de 32x32
 enum HeroFrame32 { H2_IDLE = 0, H2_RUN = 4, H2_JUMP = 10, H2_APEX, H2_FALL, H2_LAND, H2_ATKA = 14, H2_ATKB = 18, H2_HEAVY = 22,
-                   H2_CAST = 25, H2_BLOCK = 29, H2_HURT = 30, H2_DEAD = 32, H2_ROLL = 35, H2_WALL = 39, H2_DASH = 40 };
+                   H2_CAST = 25, H2_BLOCK = 29, H2_HURT = 30, H2_DEAD = 32, H2_ROLL = 35, H2_WALL = 39, H2_DASH = 40,
+                   // quadros extras (folha com 48 colunas): preparacao do pulo, derrapagem, virada, arranque,
+                   // renascimento (2) e vitoria
+                   H2_PREJUMP = 41, H2_SKID, H2_TURN, H2_RUNSTART, H2_RESPAWN0, H2_RESPAWN1, H2_VICTORY, H2_COUNT_EXT };
 enum UnitFrame { UF_IDLE0, UF_IDLE1, UF_WALK0, UF_WALK1, UF_WALK2, UF_WALK3, UF_ATK0, UF_ATK1, UF_ATK2, UF_HURT, UF_DEAD };
 enum DecorIdx { DC_TREE, DC_PINE, DC_BUSH, DC_ROCK, DC_BANNER, DC_TORCH = 8, DC_MUSHROOM = 12, DC_COLUMN, DC_ARCH, DC_STATUE,
                 DC_GRASS, DC_FENCE, DC_CRATE, DC_SIGN };
@@ -33,6 +38,22 @@ Color teamColor(int team, int shade = 0);   // shade: 0 normal, 1 claro, 2 escur
 Color heroColor(int cls, int shade = 0);
 
 enum class Align { Left, Center, Right };
+
+// Celulas de 48x48 da folha assets/ui/ui_kit.png (gerada por tools/art/ui_art.py)
+enum UiKitIdx {
+    UK_CORNER_TL, UK_CORNER_TR, UK_CORNER_BL, UK_CORNER_BR,
+    UK_MARKER, UK_ARROW_R, UK_ARROW_L, UK_TOGGLE_OFF, UK_TOGGLE_ON,
+    UK_SLIDER_TRACK, UK_SLIDER_KNOB, UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA,
+    UK_MODE_COOP, UK_MODE_TRAINING, UK_SPARK, UK_KEY_A, UK_KEY_B, UK_KEY_L,
+    UK_CHECK, UK_LOCK
+};
+
+struct UiGlyph { int x = 0, y = 0, w = 0, h = 0, adv = 0, yoff = 0; };   // yoff: deslocamento a partir do topo das maiusculas
+struct UiFontData {
+    std::vector<UiGlyph> glyphs;
+    int lineHeight = 12, baseline = 9;
+    int scale = 1;   // supersampling: a folha tem 'scale' vezes a resolucao da interface (fica nitida na janela ampliada)
+};
 
 class Gfx {
 public:
@@ -56,8 +77,22 @@ public:
     // texto UTF-8 com a fonte bitmap (escala inteira)
     int text(int x, int y, const std::string& s, int scale = 2, Color c = Color{}, Align a = Align::Left, bool shadow = true);
     int textWidth(const std::string& s, int scale = 2) const;
+    // fonte de interface nova (largura variavel, acentos completos). size: 0 corpo, 1 titulo.
+    int textUi(int x, int y, const std::string& s, int size = 0, Color c = Color{}, Align a = Align::Left, bool shadow = true);
+    int textUiWidth(const std::string& s, int size = 0) const;
+    int textUiOutline(int x, int y, const std::string& s, int size = 0, Color c = Color{}, Align a = Align::Left,
+                      Color ol = rgba(8, 6, 16, 230));
+    void uiKit(int idx, int x, int y, Uint8 alpha = 255, Color tint = Color{});
+    // cortina diagonal das transicoes de tela: t em [0,1] (0/1 = sem cortina, 0.5 = tela coberta)
+    void transitionCurtain(float t, Color c = rgba(15, 11, 36, 255));
     void icon(int idx, int x, int y, int scale = 2, Uint8 alpha = 255, Color tint = Color{});
     void panel(int x, int y, int w, int h, Color fillC = rgba(20, 18, 34, 220), Color border = rgba(220, 200, 150));
+    // vetor (SDL_RenderGeometry, sem nova dependencia): gradiente vertical, cantos arredondados, moldura arredondada
+    void gradient(int x, int y, int w, int h, Color top, Color bottom);
+    void fillRounded(int x, int y, int w, int h, int r, Color c);
+    void frameRounded(int x, int y, int w, int h, int r, int thick, Color c);
+    // sombra suave arredondada sob um painel
+    void shadowRounded(int x, int y, int w, int h, int r, int blur, Uint8 alpha);
     // HUD moderno: barra inclinada (paralelogramo; skew > 0 inclina o topo para a direita), texto com
     // contorno escuro e icones de 24 px (hud_icons.png; sem a folha usa os icones antigos)
     void skewBar(int x, int y, int w, int h, int skew, Color c);
@@ -77,15 +112,22 @@ public:
     SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)
     SDL_Texture* worldTarget = nullptr;
     SDL_Texture* white = nullptr;
+    SDL_Texture* uiFontTex[2] = {};      // corpo e titulo
+    SDL_Texture* uiKitTex = nullptr, * logo = nullptr, * glassCard = nullptr;
+    SDL_Texture* titleSky = nullptr, * titleMountains = nullptr, * titleCastle = nullptr,
+               * titleForest = nullptr, * titleForeground = nullptr, * titleWindows = nullptr;
 
 private:
     SDL_Texture* load(const std::string& path, std::string& err);
     int glyph(uint32_t cp) const;
+    bool loadUiFont(const std::string& name, UiFontData& out, std::string& err);
+    const UiGlyph& uiGlyph(uint32_t cp, int size) const;
     SDL_Window* win_ = nullptr;
     SDL_Renderer* ren_ = nullptr;
     std::string base_;
     std::vector<uint32_t> chars_;
     int cw_ = 6, ch_ = 11, adv_ = 6;
+    UiFontData uiFonts_[2];
 };
 
 uint32_t nextCodepoint(const std::string& s, size_t& i);

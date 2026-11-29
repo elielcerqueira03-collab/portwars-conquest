@@ -38,9 +38,9 @@ before_after = [
 ]
 sheet(before_after, 2, (640, 480), REVIEW / "before_after.png", "PortWars Conquest - antes e depois")
 
-heroes = ["elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel"]
+heroes = ["elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel", "carolyna"]
 selection = [("selecao - " + name, AFTER / ("selection_" + name + ".png")) for name in heroes]
-sheet(selection, 4, (640, 480), AFTER / "selection_sheet.png", "Selecao dos 7 heroes")
+sheet(selection, 4, (640, 480), AFTER / "selection_sheet.png", "Selecao dos 8 heroes")
 
 gameplay = [("jogo - " + name, AFTER / ("gameplay_" + name + ".png")) for name in heroes]
 gameplay += [

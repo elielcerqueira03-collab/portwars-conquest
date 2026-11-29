@@ -1,6 +1,6 @@
 # DEVELOPMENT: etapas, decisões e estado real
 
-Última atualização: 2026-11-29, versão 0.12.0 (mapa Santuário dos Titãs, selva e engenhocas).
+Última atualização: 2026-11-29, versão 0.14.0 (combate com impacto, heróis reanimados, HUD neon; ver CHANGELOG.md).
 
 
 ## Ambiente usado
@@ -190,3 +190,41 @@ Na primeira montagem, cada equipe concentrava todas as tropas numa só rota. Com
 - Desempenho no R36S não medido. A escuridão desenha até cerca de 1200 retângulos por quadro, mais as luzes.
 - Os mapas antigos continuam com o tileset clássico. Dá para convertê-los gerando `back`/`water` e usando `"tileset": "sanctuary"`.
 - Os pacotes (`scripts/package.py`, `scripts/server/package_server.py`) e o build oficial em `builds/windows` não foram refeitos.
+
+## Acabamento visual v2 (2026-11-29)
+
+### Como o trabalho foi feito
+- **Organização:** direção em `docs/ART_DIRECTION_V2.md`. As tarefas grandes foram para o opencode (big-pickle) com especificação em `docs/tasks/OC_*.md`, e os resultados estão em `OC_*_RESULTADO.md`. Cada tarefa tinha a sua lista de arquivos, para rodarem em paralelo.
+- **Revisão:** feita por captura de tela. O opencode não vê imagens, então a revisão visual fica com quem coordena. Corrigido na revisão:
+  - fonte de pixel quebrada, depois substituída pela Exo 2;
+  - logotipo;
+  - heróis da abertura;
+  - névoa em blocos;
+  - lista do menu saindo da tela;
+  - "+1" de ouro poluindo.
+- **Compilação de desenvolvimento:** `scripts/dev/build_to.ps1 -Out builds\<pasta>`, que nunca toca `builds\windows`, onde roda o servidor.
+
+### Arte (regenerar)
+- `tools/art/ui_font_ttf.py`: fontes da interface (Exo 2).
+- `tools/art/ui_art.py`: abertura e kit de UI; chama `ui_logo.py`.
+- `tools/art/bg_v2.py`: fundos dos três temas antigos.
+- `tools/art/fx2_art.py`: efeitos.
+- `tools/art/hero_anim.py`: heróis, 48 quadros.
+- `tools/make_maps.py`: mapas antigos com `tileset: sanctuary` e decoração procedural.
+
+### Pendências
+- Ninguém jogou ainda para sentir o ritmo dos efeitos novos (poeira, inclinação, câmera lenta na morte).
+- A interface não foi testada com controle físico nem no R36S (desempenho das partículas e da gradação de cor).
+- Os testes automatizados não foram rodados nesta etapa. Só o teste de pulo foi ajustado, para o agarrar na parede.
+- Os ícones das habilidades dos heróis continuam os antigos (16x16).
+
+## 0.14.0: Carolyna, Nina e pets (2026-11-29)
+- **Carolyna:** 8ª heroína, `CL_CAROLYNA` em `data/classes/carolyna.json`. A arte sai de `generate_art.py` e `hero_anim.py`, com folhas de 4 equipes × 8 heróis.
+- **Nina:** lógica em `updateNina` (`src/game/jungle.cpp`), com o horário em `World::ninaNext` e o evento `EV_NINA` (efeito + feed). A cena é `WorldRenderer::drawNina`.
+- **Pets:** desenhados no laço de heróis de `world_render.cpp` a partir de `buffEmber`/`buffSap` e das bênçãos da equipe, com texturas em `fx_assets`.
+- **Variáveis de ambiente de desenvolvimento:**
+  - `PW_NINA_AT=segundos` força o horário da Nina;
+  - `PW_BUFFS=1` dá todas as bênçãos ao herói 0;
+  - `PW_WINSIZE=LxA` define o tamanho da janela;
+  - `PW_CAM` e `PW_SHOT_FRAME` como antes.
+- `generate_art.py` agora chama `bg_v2.gen()` no fim, para não voltar os fundos antigos.

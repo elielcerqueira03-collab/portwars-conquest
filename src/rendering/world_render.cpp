@@ -12,10 +12,13 @@ void WorldRenderer::reset(const Map* m) {
     map_ = m;
     prepareSanct();
     parts.clear();
+    fx.reset();
+    for (auto& hf : hfx_) hf = HeroFx();
     ghost = BuildGhost();
     messages.clear();
     levelUps.clear();
     shake_ = 0;
+    camSlowT_ = 0;
 }
 
 void WorldRenderer::clampCam() {
@@ -33,14 +36,18 @@ void WorldRenderer::follow(float tx, float ty, int facing, float peek, float dt)
     }
     float wantX = tx - VIEW_W / 2 + facing * 28.f + peek * 90.f;
     float wantY = ty - VIEW_H / 2 - 20.f;
-    float k = 1.f - std::exp(-dt * 6.f);
+    float cdt = dt * (camSlowT_ > 0 ? 0.38f : 1.f);
+    float k = 1.f - std::exp(-cdt * 6.f);
     camX += (wantX - camX) * k;
-    camY += (wantY - camY) * (1.f - std::exp(-dt * 4.f));
+    camY += (wantY - camY) * (1.f - std::exp(-cdt * 4.f));
     clampCam();
 }
 
 void WorldRenderer::update(float dt) {
     parts.update(dt);
+    if (ninaT_ >= 0.f) ninaT_ += dt;
+    fx.update(dt);
+    if (camSlowT_ > 0) camSlowT_ = std::max(0.f, camSlowT_ - dt);
     for (auto& f : padFx_) if (f > 0) f -= dt;
     if (shake_ > 0) {
         shake_ = std::max(0.f, shake_ - dt * 10.f);
@@ -55,6 +62,18 @@ float WorldRenderer::soundVol(float x, float y) const {
     float dx = x - (camX + VIEW_W / 2), dy = y - (camY + VIEW_H / 2);
     float d = std::sqrt(dx * dx + dy * dy);
     return clampf(1.f - (d - 120.f) / 360.f, 0, 1);
+}
+
+namespace {
+Color floorDust(const Map& m, float x, float y) {
+    if (m.tileset == "sanctuary") return rgba(150, 138, 182);
+    uint8_t t = m.at(int(x / TILE), int((y + 3.f) / TILE));
+    if (t == T_STONE || t == T_ROCK) return rgba(178, 176, 204);
+    if (t == T_WOOD || t == T_BRIDGE) return rgba(205, 158, 108);
+    if (t == T_PLATFORM) return rgba(216, 184, 130);
+    if (t == T_TRAP) return rgba(190, 150, 110);
+    return rgba(196, 154, 112);
+}
 }
 
 SDL_Texture* WorldRenderer::minimap(Gfx& g) {
@@ -211,8 +230,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         int oy = int((camMaxY - camY) * f * 0.6f);
         // fundo levemente apagado e frio: personagens e efeitos se destacam (leitura do combate)
         Color bgTint = l == 0 ? rgba(205, 205, 220) : rgba(170, 172, 195);
-        for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, VIEW_W, VIEW_H, ox + k * VIEW_W, oy, false, 255, bgTint);
+        for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * VIEW_W, oy, false, 255, bgTint, 0, VIEW_W, VIEW_H);
     }
+    fx.ensure(g);
+    fx.ambient(g, th, time, camX, camY, 0);
+    fx.fog(g, th, time, camX, camY);   // bruma so no fundo, atras do cenario (na frente lavava as cores)
     m.setTraps(s.trapOpen);
     int myTeam = -1;
     for (auto& h : s.heroes) if (h.active && h.slot == localSlot) myTeam = h.team;
@@ -226,6 +248,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         drawTiles(g);
     }
     drawGadgets(g, s, time);
+    fx.ambient(g, th, time, camX, camY, 1);
 
     // bandeiras
     for (int f = 0; f < s.numFlags; f++) {
@@ -241,6 +264,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (fl.contested && int(time * 6) % 2) c = rgba(255, 255, 255);
             g.fill(x - 2, y - 5, (bw - 2) * fl.progress / 255, 2, c);
         }
+        fx.capture(g, fl, time, camX, camY);
     }
 
     // pontos de construcao livres (placa com a cor de quem controla o territorio)
@@ -378,34 +402,115 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             const int cs = big ? 32 : 24;
             int x = int(h.x - camX) - cs / 2, y = int(h.y - camY) - cs;
             int sy = (h.team * CL_COUNT + h.cls) * cs;
-            // deformacao (pouso achata, salto estica) e rastro fantasma em movimentos rapidos
             HeroFx& hf = hfx_[h.slot % MAX_HEROES];
             float fdt = clampf(time - hf.lastT, 0.f, 0.1f);
+            if (!hf.init) { hf.lastT = time; hf.lastX = h.x; hf.lastVx = h.vx; hf.lastFacing = h.facing; hf.init = true; }
             hf.lastT = time;
             bool ground = (h.flags & SH_GROUND) != 0;
-            if (ground && !hf.wasGround && hf.lastVy > 140.f) hf.land = 0.14f;
-            hf.wasGround = ground; hf.lastVy = h.vy;
-            if (hf.land > 0) hf.land -= fdt;
-            if (h.state != uint8_t(HeroState::Alive)) hf.deadT += fdt; else hf.deadT = 0;
-            int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f) : heroFrameFor(h, bal, time);
-            const bool rolling = big ? (f >= H2_ROLL && f < H2_ROLL + 4) : f == HF_ROLL;
-            float kx = 1.f, ky = 1.f;
-            if (hf.land > 0) { float k = hf.land / 0.14f; kx = 1.f + 0.24f * k; ky = 1.f - 0.2f * k; }
-            else if (!ground && h.vy < -160.f) { kx = 0.88f; ky = 1.12f; }
-            else if (!ground && h.vy > 220.f) { kx = 0.93f; ky = 1.07f; }
-            bool fast = h.state == uint8_t(HeroState::Alive) && (rolling || (big && f == H2_DASH) || std::fabs(h.vx) > 150.f);
+            bool alive = h.state == uint8_t(HeroState::Alive);
+            Color accent = heroColor(h.cls, 1);
+            Color dc = floorDust(m, h.x, h.y);
+            float acc = fdt > 0.0001f ? (h.vx - hf.lastVx) / fdt : 0.f;
+            if (alive && ground && std::fabs(h.vx) > 35.f) {
+                hf.runDist += std::fabs(h.x - hf.lastX);
+                while (hf.runDist >= 14.f) {
+                    hf.runDist -= 14.f;
+                    parts.spawn(FX_DUST, h.x - h.facing * 3.f, h.y - 1.f,
+                                -h.facing * (16.f + std::fabs(h.vx) * 0.12f), -8.f - float((int(time * 60) + h.slot * 7) % 14), 0.32f, -25.f, dc);
+                }
+            } else if (hf.runDist > 7.f) hf.runDist = 7.f;
+            if (alive && hf.wasGround && !ground && h.vy < -20.f) {
+                hf.takeoffT = 0.1f;
+                parts.burst(FX_DUST, h.x, h.y - 1.f, 6, 46.f, 0.38f, -30.f, dc);
+                fx.ring(h.x, h.y, 3.f, 12.f, 0.24f, dc, 105, true);
+            }
+            if (alive && !hf.wasGround && ground && hf.lastVy > 140.f) {
+                hf.land = 0.14f;
+                float force = clampf(hf.lastVy / 520.f, 0.f, 1.f);
+                parts.burst(FX_DUST, h.x, h.y - 1.f, 3 + int(5.f * force), 40.f + 60.f * force, 0.42f, -20.f, dc);
+                fx.ring(h.x, h.y, 4.f, 13.f + 17.f * force, 0.32f, dc, Uint8(120 + 90 * force), true);
+            }
+            if (alive && ground && h.vx * hf.lastVx < 0.f && std::fabs(h.vx) > 85.f) {
+                hf.turnT = 0.18f;
+                parts.burst(FX_DUST, h.x + hf.lastFacing * 4.f, h.y - 1.f, 5, 55.f, 0.34f, -12.f, dc);
+                parts.sparks(h.x - h.facing * 2.f, h.y - 5.f, 2, 80.f, hf.lastFacing, 1.f, 0.2f, rgba(255, 220, 150));
+            }
+            hf.wasGround = ground;
+            hf.lastVy = h.vy;
+            hf.lastX = h.x;
+            hf.lastVx = h.vx;
+            hf.lastFacing = h.facing;
+            hf.wallT -= fdt;
+            hf.lineT -= fdt;
+            hf.buffT -= fdt;
             hf.ghostT -= fdt;
+            if (hf.land > 0) hf.land -= fdt;
+            if (hf.takeoffT > 0) hf.takeoffT -= fdt;
+            if (hf.turnT > 0) hf.turnT -= fdt;
+            if (alive) hf.deadT = 0; else hf.deadT += fdt;
+            float leanTarget = alive ? clampf(acc / 1300.f, -1.f, 1.f) * 5.f : 0.f;
+            if (!ground) leanTarget *= 0.35f;
+            hf.lean += (leanTarget - hf.lean) * (1.f - std::exp(-fdt * 11.f));
+            float sqTarget = 0.f;
+            if (alive && hf.takeoffT > 0.055f) sqTarget = 1.f;
+            else if (alive && !ground && h.vy < -70.f) sqTarget = -0.65f;
+            else if (alive && !ground && h.vy > 210.f) sqTarget = -0.45f;
+            else if (hf.land > 0) sqTarget = clampf(hf.land / 0.14f, 0.f, 1.f);
+            else if (hf.turnT > 0) sqTarget = 0.6f * (hf.turnT / 0.18f);
+            hf.squash += (sqTarget - hf.squash) * (1.f - std::exp(-fdt * 24.f));
+            // moedas so em ganhos que importam (abates, monstros, recompensas); a renda passiva de 1 em 1 nao aparece
+            if (alive && hf.lastGold >= 0 && int(h.gold) >= hf.lastGold + 10) {
+                int gain = int(h.gold) - hf.lastGold;
+                parts.burst(FX_COIN, h.x, h.y - 10.f, 3, 42.f, 0.5f, 120.f, rgba(255, 215, 105));
+                if (h.slot == localSlot) {
+                    char gb[12];
+                    std::snprintf(gb, sizeof gb, "+%d", gain);
+                    parts.number(h.x, h.y - 15.f, gb, rgba(255, 228, 140), 0);
+                }
+            }
+            if (alive) hf.lastGold = int(h.gold);
+            int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f) : heroFrameFor(h, bal, time);
+            // quadros extras de transicao (so quando a folha tem as 48 colunas)
+            static int sheetCols = -1;
+            if (big && sheetCols < 0) { int tw = 0, th = 0; SDL_QueryTexture(htex, nullptr, nullptr, &tw, &th); sheetCols = tw / 32; }
+            if (alive) hf.aliveT += fdt; else hf.aliveT = 0;
+            hf.skidDir = 0;
+            if (big && sheetCols >= H2_COUNT_EXT && h.act < 0) {
+                bool won = s.state == uint8_t(MatchState::Ended) && s.winner == h.team;
+                bool idleish = f < H2_RUN + 6 || f == H2_LAND;   // idle, corrida ou pouso: pode trocar pela transicao
+                if (won && alive) f = H2_VICTORY;
+                else if (alive && hf.aliveT < 0.5f) f = hf.aliveT < 0.25f ? H2_RESPAWN0 : H2_RESPAWN1;
+                else if (alive && !ground && hf.takeoffT > 0.06f && h.vy < 0) f = H2_PREJUMP;
+                else if (alive && ground && idleish && std::fabs(h.vx) > 30.f && (h.vx > 0) != (h.facing > 0)) {
+                    f = H2_SKID; hf.skidDir = h.vx > 0 ? 1.f : -1.f;   // vira para onde ainda desliza
+                } else if (alive && ground && idleish && hf.turnT > 0.1f && std::fabs(h.vx) < 30.f) f = H2_TURN;
+                else if (alive && ground && f >= H2_RUN && f < H2_RUN + 6 && std::fabs(h.vx) < 55.f) f = H2_RUNSTART;
+            }
+            const bool rolling = big ? (f >= H2_ROLL && f < H2_ROLL + 4) : f == HF_ROLL;
+            const bool dash = alive && (rolling || (big && f == H2_DASH));
+            bool fast = alive && (dash || std::fabs(h.vx) > 150.f);
+            if (dash && hf.lineT <= 0) {
+                fx.line(h.x - h.vx * 0.05f, h.y - 12.f, h.vx, h.vy, 24.f, 0.16f, accent, 160);
+                hf.lineT = 0.035f;
+            } else if (alive && !ground && h.vy > 230.f && hf.lineT <= 0) {
+                fx.line(h.x + float((int(time * 37) + h.slot * 13) % 24 - 12), h.y - 22.f, 0, h.vy, 17.f, 0.14f, rgba(190, 220, 255), 110);
+                hf.lineT = 0.055f;
+            }
+            float kx = 1.f + 0.2f * hf.squash, ky = 1.f - 0.16f * hf.squash;
             if (fast && hf.ghostT <= 0) {
                 Ghost& gh = hf.ghosts[hf.gi]; hf.gi = (hf.gi + 1) % 6;
-                gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0;
-                hf.ghostT = 0.035f;
+                gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0; gh.angle = hf.lean;
+                hf.ghostT = dash ? 0.028f : 0.035f;
             }
-            Color ghostC = heroColor(h.cls, 1);
             for (auto& gh : hf.ghosts) {
                 gh.age += fdt;
-                if (gh.age > 0.22f) continue;
-                Uint8 ga = Uint8(150 * (1.f - gh.age / 0.22f));
-                g.sprite(htex, gh.frame * cs, sy, cs, cs, int(gh.x - camX) - cs / 2, int(gh.y - camY) - cs, gh.flip, ga, ghostC);
+                float life = dash ? 0.3f : 0.22f;
+                if (gh.age > life) continue;
+                Uint8 ga = Uint8((dash ? 195 : 150) * (1.f - gh.age / life));
+                int gx = int(gh.x - camX) - cs / 2, gy = int(gh.y - camY) - cs;
+                g.sprite(htex, gh.frame * cs, sy, cs, cs, gx, gy, gh.flip, ga, accent, gh.angle);
+                if (dash && gh.age < 0.12f)
+                    g.flash(htex, gh.frame * cs, sy, cs, cs, gx, gy, gh.flip, Uint8(70 * (1.f - gh.age / 0.12f)));
             }
             // dano no heroi local: tremida da camera
             if (h.slot == localSlot) {
@@ -422,25 +527,49 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 Color tc = teamColor(h.team, 1);
                 g.sprite(g.light, 0, 0, 64, 64, int(h.x - camX) - 16, int(h.y - camY) - 12, false, h.slot == localSlot ? 120 : 80, tc, 0, 32, 16);
             }
+            // bencaos ativas viram pets: bichinhos redondos que flutuam atras do heroi, com olhos na cor do monstro
+            if (alive) {
+                const SnapTeam& tm = s.teams[h.team < MAX_TEAMS ? h.team : 0];
+                const bool on[4] = {h.buffEmber > 0, h.buffSap > 0, tm.abyssBuff > 0, tm.bossBuff > 0};
+                static const Color eye[4] = {rgba(255, 150, 60), rgba(150, 255, 110), rgba(90, 240, 255), rgba(255, 215, 110)};
+                int k = 0;
+                for (int b = 0; b < 4; b++) {
+                    if (!on[b]) { hf.petOn[b] = false; continue; }
+                    float tx = h.x - float(h.facing) * (13.f + float(k) * 11.f);
+                    float ty = h.y - 28.f - float(k % 2) * 6.f + std::sin(time * 3.f + float(b) * 1.7f) * 2.5f;
+                    if (!hf.petOn[b]) { hf.petX[b] = h.x; hf.petY[b] = h.y - 20.f; hf.petOn[b] = true; }
+                    float kk = 1.f - std::exp(-fdt * (7.f - float(k)));
+                    hf.petX[b] += (tx - hf.petX[b]) * kk;
+                    hf.petY[b] += (ty - hf.petY[b]) * kk;
+                    int px = int(hf.petX[b] - camX), py = int(hf.petY[b] - camY);
+                    if (g.light) g.sprite(g.light, 0, 0, 64, 64, px - 9, py - 9, false, 60, eye[b], 0, 18, 18);
+                    if (fx.assets.pets) g.sprite(fx.assets.pets, (int(time * 5.f + b) % 4) * 16, b * 16, 16, 16, px - 8, py - 8, h.facing < 0);
+                    else g.fill(px - 3, py - 3, 6, 6, eye[b]);
+                    k++;
+                }
+            }
             if (h.fxFlags & 4) {
-                // agarrado na parede: quadro de queda e poeira raspando na parede
+                // agarrado na parede: quadro de queda, poeira e faiscas raspando na parede
                 if (h.act < 0 && !big) f = HF_FALL;
                 float wx = h.x + ((h.fxFlags & 8) ? 5.f : -5.f);
-                if (int(time * 30) % 4 == 0) parts.spawn(FX_DUST, wx, h.y - 4, 0, -12.f, 0.3f, 0);
+                if (hf.wallT <= 0) {
+                    parts.spawn(FX_DUST, wx, h.y - 4, 0, -14.f, 0.3f, -20.f, dc);
+                    parts.sparks(wx, h.y - 6.f, 1, 110.f, (h.fxFlags & 8) ? 1.f : -1.f, 0.8f, 0.2f, rgba(255, 215, 150));
+                    hf.wallT = 0.055f;
+                }
             }
             int dw = int(cs * kx + 0.5f), dh = int(cs * ky + 0.5f);
             int hx = int(h.x - camX) - dw / 2 + jx, hy = int(h.y - camY) - dh;
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
-            bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : h.facing < 0;
+            bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
             {
                 Color ol = h.slot == localSlot ? teamColor(h.team, 2) : rgba(10, 6, 18);
                 const int od[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-                for (auto& o : od) g.sprite(htex, f * cs, sy, cs, cs, hx + o[0], hy + o[1], flip, Uint8(a * 0.8f), rgba(ol.r / 3, ol.g / 3, ol.b / 3), 0, dw, dh);
+                for (auto& o : od) g.sprite(htex, f * cs, sy, cs, cs, hx + o[0], hy + o[1], flip, Uint8(a * 0.8f), rgba(ol.r / 3, ol.g / 3, ol.b / 3), hf.lean, dw, dh);
             }
-            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, 0, dw, dh);
-            if (h.fxFlags & 1) g.flash(htex, f * cs, sy, cs, cs, x + jx, y, flip, 220);
+            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean, dw, dh);
+            if (h.fxFlags & 1) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 220);
             if (big) { x += 4; y += 8; }   // enfeites abaixo foram posicionados para a celula 24x24
-            Color accent = heroColor(h.cls, 1);
             if (h.flags & SH_BARRIER) {
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 + int(std::cos(time * 6) * 9), y + 8 + int(std::sin(time * 6) * 9), false, 200, accent);
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 - int(std::cos(time * 6) * 9), y + 8 - int(std::sin(time * 6) * 9), false, 200, accent);
@@ -504,14 +633,47 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         g.sprite(g.proj, cell * 16, 0, 16, 16, x, y, false, 255, Color{}, ang);
     }
     drawSanctFront(g, s, time);
+    fx.ambient(g, th, time, camX, camY, 2);
+    fx.draw(g, camX, camY);
     parts.drawAnims(g, camX, camY);
     parts.draw(g, camX, camY);
+    fx.grade(g);
+}
+
+// Nina, a curandeira: aparece no centro da tela de todos enquanto cura
+void WorldRenderer::drawNina(Gfx& g) {
+    if (ninaT_ < 0.f) return;
+    const float dur = 3.6f;
+    float t = ninaT_;
+    if (t > dur) { ninaT_ = -1.f; return; }
+    float in = std::min(1.f, t / 0.35f), out = std::min(1.f, (dur - t) / 0.4f);
+    float pop = in < 1.f ? 0.6f + 0.55f * std::sin(in * 1.57f) : 1.f;   // entra com leve quique
+    Uint8 a = Uint8(255 * std::max(0.f, std::min(in, out)));
+    int cx = UI_W / 2, cy = UI_H / 2 - 30;
+    // halo verde de cura e aneis subindo
+    g.glow(cx, cy + 10, int(110 * pop), rgba(120, 255, 160), Uint8(a * 0.55f));
+    g.glow(cx, cy + 10, int(60 * pop), rgba(255, 255, 220), Uint8(a * 0.5f));
+    int frame = t < 0.6f ? int(t * 6) % 2 : t < 2.7f ? 4 + int(t * 5) % 2 : (t < 3.1f ? 6 : 7);
+    int sz = int(48 * 3 * pop);
+    if (fx.assets.nina) g.sprite(fx.assets.nina, frame * 48, 0, 48, 48, cx - sz / 2, cy - sz / 2, false, a, Color{}, 0, sz, sz);
+    else g.fill(cx - 30, cy - 30, 60, 60, rgba(150, 150, 160, a));
+    for (int k = 0; k < 10; k++) {   // coracoes/cruzes de cura flutuando em volta
+        float ph = std::fmod(t * 0.7f + k * 0.1f, 1.f);
+        float ang = k * 0.628f + t * 0.8f;
+        int x = cx + int(std::cos(ang) * (70 + 10 * std::sin(t * 3 + k)));
+        int y = cy + 40 - int(ph * 120);
+        Uint8 pa = Uint8(a * (1.f - ph));
+        g.fill(x - 1, y - 3, 3, 7, rgba(140, 255, 170, pa));
+        g.fill(x - 3, y - 1, 7, 3, rgba(140, 255, 170, pa));
+    }
+    g.textOutline(cx, cy + sz / 2 + 4, T("nina.title"), 2, rgba(170, 255, 190, a), Align::Center, rgba(8, 6, 16, a));
+    g.textOutline(cx, cy + sz / 2 + 30, T("nina.heal"), 1, rgba(240, 255, 245, a), Align::Center, rgba(8, 6, 16, a));
 }
 
 void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
     for (auto& h : s.heroes) {
         if (!h.active || h.state != uint8_t(HeroState::Alive) || h.slot == localSlot) continue;
-        int x = int((h.x - camX) * 2), y = int((h.y - camY) * 2) - 58;
+        int x = int((h.x - camX) * WORLD_TO_UI), y = int((h.y - camY - 29.f) * WORLD_TO_UI);
         if (x < -40 || x > UI_W + 40 || y < -20 || y > UI_H) continue;
         g.text(x, y, h.name, 1, teamColor(h.team, 1), Align::Center);
         int bw = 26;
@@ -519,6 +681,7 @@ void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
         g.fill(x - bw / 2, y + 10, std::max(1, bw * h.hp / std::max<int>(1, h.maxHp)), 3, teamColor(h.team));
     }
     parts.drawText(g, camX, camY);
+    drawNina(g);
 }
 
 void WorldRenderer::impact(float x, float y, int type, float scale, bool crit) {
@@ -538,6 +701,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
         float x = e.x, y = e.y;
         float vol = soundVol(x, y);
         bool near = vol > 0.05f;
+        fx.onEvent(e, s, parts, localSlot, vol);
         switch (e.type) {
             case EV_HIT:
                 if (e.a == 2) {   // projetil no chao/parede ou dissipando no ar
@@ -578,7 +742,10 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 parts.burst(FX_SMOKE, x, y - 10, 8, 50, 0.7f, -30);
                 parts.burst(FX_STAR, x, y - 10, 5, 80, 0.4f, 0);
                 au.play("death", std::max(vol, e.a == localSlot ? 1.f : 0.f));
-                if (e.a == localSlot && shakeOn) shake(4);
+                if (e.a == localSlot) {
+                    if (shakeOn) { shake(4); camSlowT_ = 0.55f; }
+                    else camSlowT_ = 0.35f;
+                }
                 break;
             case EV_UNIT_DIE:
                 parts.burst(FX_DUST, x, y - 6, 5, 50, 0.5f, -20);
@@ -687,6 +854,11 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
             case EV_FREEZE:
                 parts.burst(FX_ICE, x, y, 6, 50, 0.6f, 0);
                 au.play("ice", vol);
+                break;
+            case EV_NINA:
+                ninaT_ = 0.f;
+                au.play("heal", 1.f);
+                au.play("levelup", 0.6f);
                 break;
             case EV_PORTAL:
                 for (int k = 0; k < 10; k++) {

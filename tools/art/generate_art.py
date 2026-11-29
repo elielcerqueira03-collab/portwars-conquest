@@ -298,6 +298,18 @@ HEROES = [
             {"name": "Óculos de Campo", "description": "Ajusta as lentes e revela pontos fracos de estruturas.", "glyph": "goggles"},
             {"name": "Conserto", "description": "Recupera estrutura próxima com ferramentas da mochila.", "glyph": "repair"}
         ]
+    },
+    {
+        "key": "carolyna", "name": "Carolyna", "title": "A Lança do Vento",
+        "palette": ["#5A3548", "#C45878", "#FF6F91", "#D9D9E2"],
+        "attributes": {"role": "lanceira ágil", "build": "leve", "weapon": "lança longa com ponta de aço", "sigil": "lança com fita coral", "skin": "#F0D2B8", "hair": "#100C16", "freckles": "sardas rosadas nas bochechas", "ponytail": "rabo alto preto que balança"},
+        "skills": [
+            {"name": "Estocada do Vento", "description": "Estocada longa e baixa com a ponta de aço, em combo de três golpes.", "glyph": "lance"},
+            {"name": "Investida da Lança", "description": "Avança em linha reta com a lança, derrubando o primeiro alvo.", "glyph": "lunge"},
+            {"name": "Giro da Lança", "description": "Gira a lança em círculo, atingindo todos ao redor.", "glyph": "flurry"},
+            {"name": "Chuva de Dardos", "description": "Lança uma chuva de dardos de vento sobre a área marcada.", "glyph": "wind"},
+            {"name": "Esquiva Vulnerária", "description": "Desvia de lado com passo leve, escapando do próximo impacto.", "glyph": "plume"}
+        ]
     }
 ]
 
@@ -453,9 +465,9 @@ def draw_cape(P, spec, team, p):
 def draw_legs(P, spec, team, p):
     key = spec["key"]
     pants = {"elyel": STEEL_D, "yohann": NAVY, "pedragon": STEEL_D, "leonhart": GOLD_D,
-             "brunor": LEATHER, "vithur": EMERALD_D, "danyel": WOOD_D}[key]
+             "brunor": LEATHER, "vithur": EMERALD_D, "danyel": WOOD_D, "carolyna": C("#5A3548")}[key]
     boot = {"elyel": C("#181620"), "yohann": NAVY, "pedragon": C("#5A606B"), "leonhart": GOLD_D,
-            "brunor": C("#3B2A22"), "vithur": EMERALD_D, "danyel": WOOD_D}[key]
+            "brunor": C("#3B2A22"), "vithur": EMERALD_D, "danyel": WOOD_D, "carolyna": C("#3B2A32")}[key]
     if p["dead"] or p["roll"]:
         y = 22 if p["dead"] else 21
         P.poly([(5, y - 1), (12, y - 3), (17, y), (17, y + 1), (6, y + 1)], pants)
@@ -538,6 +550,17 @@ def draw_torso(P, spec, team, p):
         P.line(8 + lean, y1 - 1, 15 + lean, y1 - 1, C("#9ACBA2"))
         P.rect(9 + lean, y1 - 3, 15 + lean, y1 - 2, LEATHER)
         P.put(12 + lean, y1 - 3, team[0])
+    elif key == "carolyna":
+        P.poly([(9 + lean, y0), (15 + lean, y0), (16 + lean, y1), (8 + lean, y1)], LEATHER)
+        P.poly([(10 + lean, y0 + 1), (14 + lean, y0 + 1), (15 + lean, y1 - 1), (9 + lean, y1 - 1)], C("#B87938"))
+        P.line(10 + lean, y0 + 2, 14 + lean, y1 - 2, WOOD_D)
+        P.rect(7 + lean, y0 - 1, 10 + lean, y0 + 1, STEEL)
+        P.rect(14 + lean, y0 - 1, 17 + lean, y0 + 1, STEEL)
+        P.rect(7 + lean, y0, 8 + lean, y0, shade(STEEL, 1.2))
+        P.put(16 + lean, y0, shade(STEEL, 1.2))
+        P.rect(10 + lean, y0 + 2, 14 + lean, y0 + 3, C("#FF6F91"))
+        P.rect(9 + lean, y1 - 2, 15 + lean, y1 - 1, WOOD_D)
+        P.put(12 + lean, y1 - 2, team[0])
     else:
         P.poly([(9 + lean, y0), (15 + lean, y0), (16 + lean, y1), (8 + lean, y1)], LEATHER)
         P.poly([(10 + lean, y0 + 2), (14 + lean, y0 + 2), (15 + lean, y1 - 1), (9 + lean, y1 - 1)], C("#C8BC89"))
@@ -613,6 +636,24 @@ def draw_head(P, spec, team, p):
         P.rect(cx + 1, cy - 1, cx + 3, cy, EMERALD_L)
         P.line(cx - 4, cy - 1, cx - 2, cy + 3, C("#9ACBA2"))
         P.put(cx + 2, cy - 1, WHITE)
+    elif key == "carolyna":
+        hair = C("#100C16")
+        hair_l = C("#282032")
+        sway = -1 if p["lean"] <= 0 else 1
+        tail = (cx - 2 + sway, cy - 2)
+        P.line(cx + 1, cy - 2, tail[0], tail[1], hair, 2)
+        P.disc(tail[0], tail[1] + 1, 3.0, hair)
+        P.line(tail[0] - 2, tail[1], tail[0] - 4, tail[1] + 2 + sway, hair)
+        P.line(tail[0] - 1, tail[1] + 1, tail[0] - 4, tail[1] + 4 + sway, hair_l)
+        P.disc(cx, cy, 3.6, C("#F0D2B8"))
+        P.poly([(cx - 4, cy), (cx - 4, cy - 3), (cx - 1, cy - 5), (cx + 3, cy - 4), (cx + 4, cy - 1), (cx + 3, cy - 2), (cx, cy - 3), (cx - 3, cy - 1)], hair)
+        P.rect(cx - 1, cy - 5, cx + 3, cy - 4, C("#FF6F91"))
+        P.put(cx + 2, cy, eye)
+        P.put(cx + 1, cy - 1, shade(C("#F0D2B8"), 0.85))
+        P.put(cx - 2, cy + 1, C("#D98A96"))
+        P.put(cx - 1, cy + 2, C("#D98A96"))
+        P.put(cx + 3, cy + 1, C("#D98A96"))
+        P.put(cx + 2, cy + 2, C("#D98A96"))
     else:
         P.disc(cx, cy, 3.6, C("#C79A76"))
         P.put(cx + 2, cy, eye)
@@ -743,6 +784,33 @@ def draw_weapon(P, spec, team, p, frame):
             P.ring(hx + 2, hy - 2, 3, EMERALD_L)
         if p["slash"]:
             P.line(18, 7, 22, 11, WHITE)
+    elif key == "carolyna":
+        ang = {"idle0": -50, "idle1": -45, "run0": -30, "run1": -58, "run2": -25, "run3": -52,
+               "jump": -78, "fall": 32, "atk0": -100, "atk1": -4, "atk2": 28, "cast0": -84, "cast1": -90,
+               "block": -60, "hurt": -112}.get(frame, -50)
+        if p["dead"] or p["roll"]:
+            ang = 28
+        a = math.radians(ang)
+        dx, dy = math.cos(a), math.sin(a)
+        px, py = -dy, dx
+        tip = (hx + dx * 11, hy + dy * 11)
+        tail = (hx - dx * 5, hy - dy * 5)
+        P.line(tail[0], tail[1], hx + dx * 8, hy + dy * 8, WOOD_D, 2)
+        P.line(tail[0] + px, tail[1] + py, hx + dx * 8 + px, hy + dy * 8 + py, WOOD_L)
+        P.poly([(tip[0] + px * 2, tip[1] + py * 2),
+                (tip[0] + dx * 3, tip[1] + dy * 3),
+                (tip[0] - px * 2, tip[1] - py * 2),
+                (hx + dx * 7 + px, hy + dy * 7 + py)], STEEL_L)
+        P.line(tip[0], tip[1], tip[0] + dx * 3, tip[1] + dy * 3, WHITE)
+        P.line(hx + dx * 6, hy + dy * 6, hx + dx * 8, hy + dy * 8, C("#FF6F91"), 2)
+        P.put(hx + dx * 8 + px * 2, hy + dy * 8 + py * 2, C("#FF6F91"))
+        P.put(hx + dx * 8 - px * 2, hy + dy * 8 - py * 2, C("#FF6F91"))
+        P.rect(int(hx - 2), int(hy - 1), int(hx + 1), int(hy + 1), STEEL)
+        if p["slash"]:
+            P.line(18, 5, 22, 10, WHITE)
+            P.line(19, 4, 22, 8, C("#FF6F91"))
+        if p["glow"]:
+            P.ring(int(tip[0]), int(tip[1]), 4, C("#FF6F91"))
     else:
         P.poly([(hx - 2, hy - 2), (hx + 4, hy - 3), (hx + 6, hy), (hx + 3, hy + 2), (hx - 2, hy + 1)], WOOD)
         P.line(hx + 1, hy - 2, hx + 5, hy + 2, STEEL_D)
@@ -791,11 +859,11 @@ def hero_frame(hid, team_idx, frame):
 
 
 def gen_heroes():
-    sheet = Image.new("RGBA", (24 * 18, 24 * 28), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (24 * 18, 24 * 32), (0, 0, 0, 0))
     for t in range(4):
-        for hid in range(7):
+        for hid in range(8):
             for i, frame in enumerate(HERO_FRAMES):
-                sheet.paste(hero_frame(hid, t, frame), (i * 24, (t * 7 + hid) * 24))
+                sheet.paste(hero_frame(hid, t, frame), (i * 24, (t * 8 + hid) * 24))
     save(sheet, os.path.join(A, "sprites", "heroes.png"))
 
 
@@ -1888,6 +1956,17 @@ def glyph(P, name, accent):
         P.line(2, 12, 6, 6, accent, 2)
         P.line(6, 6, 9, 10, WHITE, 2)
         P.line(9, 10, 14, 3, accent, 2)
+    elif name == "wind":
+        for y, x0, x1 in ((4, 2, 11), (8, 4, 14), (12, 2, 10)):
+            P.line(x0, y, x1, y, accent, 2)
+            P.line(x1 - 1, y - 1, x1, y, WHITE)
+            P.line(x0, y + 1, x0 + 2, y + 1, WHITE)
+        P.line(7, 2, 10, 13, STEEL_L)
+    elif name == "plume":
+        P.line(8, 14, 9, 3, STEEL_L, 2)
+        for y, x in ((3, 9), (5, 7), (6, 11), (9, 6), (10, 12)):
+            P.put(x, y, accent)
+        P.put(9, 2, WHITE)
     elif name in ("oath", "crown", "rune"):
         P.poly([(2, 12), (3, 5), (6, 9), (8, 3), (10, 9), (13, 5), (14, 12)], accent)
         P.rect(2, 12, 14, 13, shade(accent, 0.6))
@@ -2124,7 +2203,7 @@ def draw_general_icon(P, slot):
 
 
 def accent_for(slot):
-    palette = [PURPLE_L, CYAN, GOLD_L, GOLD_L, C("#EA8840"), EMERALD_L, C("#C8BC89")]
+    palette = [PURPLE_L, CYAN, GOLD_L, GOLD_L, C("#EA8840"), EMERALD_L, C("#C8BC89"), C("#FF6F91")]
     return palette[slot % len(palette)]
 
 def portrait_image(hid):
@@ -2157,7 +2236,7 @@ def portrait_image(hid):
     return outline(im, C("#0A0810"))
 
 
-EMBLEM_GLYPHS = ["eclipse", "crystal", "shield", "lion", "axes", "daggers", "gear"]
+EMBLEM_GLYPHS = ["eclipse", "crystal", "shield", "lion", "axes", "daggers", "gear", "lance"]
 
 
 def emblem_image(hid):
@@ -2243,14 +2322,14 @@ def gen_icons():
         if slot < 64:
             draw_general_icon(P, slot)
         sheet.paste(P.im, ((slot % 16) * 16, (slot // 16) * 16))
-    for hid in range(7):
+    for hid in range(8):
         slot = 64 + hid
         sheet.paste(icon_portrait(hid), ((slot % 16) * 16, (slot // 16) * 16))
-    for hid in range(7):
+    for hid in range(8):
         for sid in range(5):
             slot = 72 + hid * 5 + sid
             sheet.paste(icon_skill(hid, sid), ((slot % 16) * 16, (slot // 16) * 16))
-    for slot in [71] + list(range(107, 128)):
+    for slot in range(112, 128):
         sheet.paste(icon_blank(slot), ((slot % 16) * 16, (slot // 16) * 16))
     save(sheet, os.path.join(A, "sprites", "icons.png"))
 
@@ -2302,7 +2381,7 @@ def gen_art_direction_board():
             d.rectangle((x0 + 360 + i * 44, y, x0 + 400 + i * 44, y + 20), outline=INK)
         d.text((x0, y + 22), spec["attributes"]["weapon"], fill=C("#B8B0C8"))
     heroes = Image.open(os.path.join(A, "sprites", "heroes.png")).convert("RGBA")
-    for hid in range(7):
+    for hid in range(8):
         im.paste(scaled(heroes.crop((0, hid * 24, 48, hid * 24 + 24)), 3), (700, 44 + hid * 86))
     struct = Image.open(os.path.join(A, "sprites", "structures.png")).convert("RGBA")
     for i in range(6):
@@ -2315,10 +2394,10 @@ def gen_art_direction_board():
 
 def gen_hero_roster_board():
     heroes = Image.open(os.path.join(A, "sprites", "heroes.png")).convert("RGBA")
-    im, d = board_base(160 + 18 * 48, 50 + 28 * 48, "Todos os herois - todas as equipes e frames")
+    im, d = board_base(160 + 18 * 48, 50 + 32 * 48, "Todos os herois - todas as equipes e frames")
     for team in range(4):
-        for hid in range(7):
-            row = team * 7 + hid
+        for hid in range(8):
+            row = team * 8 + hid
             y = 40 + row * 48
             d.text((8, y + 14), f"T{team} {HEROES[hid]['name'][:6]}", fill=WHITE)
             for frame in range(18):
@@ -2342,10 +2421,10 @@ def gen_tileset_board():
 def gen_animation_board():
     heroes = Image.open(os.path.join(A, "sprites", "heroes.png")).convert("RGBA")
     picks = [0, 2, 4, 8, 9, 11, 13, 15, 17]
-    im, d = board_base(240 + len(picks) * 72, 80 + 7 * 96, "Animacoes - antecipacao, impacto e recuperacao")
+    im, d = board_base(240 + len(picks) * 72, 80 + 8 * 96, "Animacoes - antecipacao, impacto e recuperacao")
     for i, frame in enumerate(picks):
         d.text((240 + i * 72, 38), HERO_FRAMES[frame], fill=C("#D8D0C0"))
-    for hid in range(7):
+    for hid in range(8):
         row = hid
         y = 48 + hid * 96
         d.text((8, y + 32), HEROES[hid]["name"], fill=WHITE)
@@ -2373,6 +2452,8 @@ def main():
     gen_structures()
     gen_tiles()
     gen_backgrounds()
+    import bg_v2   # fundos atmosfericos v2 substituem os antigos (valley/forest/ruins)
+    bg_v2.gen()
     gen_decor()
     gen_flags()
     gen_projectiles()

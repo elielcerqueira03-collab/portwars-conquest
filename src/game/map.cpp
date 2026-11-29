@@ -14,9 +14,15 @@
 #include <dirent.h>
 #endif
 
+// Mapas mais baixos que a tela do mundo (30 linhas de 16 px = 480 px) ganham linhas de ceu em cima;
+// todas as posicoes do JSON sao deslocadas juntas.
+static constexpr int MIN_ROWS = 0;    // sem linhas extras de ceu (mundo em 320x240)
+static constexpr int BOTTOM_ROWS = 0;  // sem rocha extra embaixo
+static int sPad = 0;
+
 static Vec2 tilePos(const Json& j) {
     // [tx, ty]: pes no topo da linha ty, centro da coluna tx
-    return Vec2(float(j.at(0).asNumber() * TILE + TILE / 2), float(j.at(1).asNumber() * TILE));
+    return Vec2(float(j.at(0).asNumber() * TILE + TILE / 2), float((j.at(1).asNumber() + sPad) * TILE));
 }
 
 bool Map::supportsMode(const std::string& mode) const {
@@ -34,12 +40,14 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
     for (auto& e : j["modes"].elements()) m.modes.push_back(e.asString());
     const Json& rows = j["rows"];
     if (!rows.isArray() || rows.size() < 8) { err = path + ": 'rows' invalido"; return false; }
-    m.h = int(rows.size());
+    sPad = std::max(0, MIN_ROWS - int(rows.size()));
+    m.h = int(rows.size()) + sPad + BOTTOM_ROWS;
     m.w = int(rows.at(0).asString().size());
     if (m.w < 20) { err = path + ": mapa estreito demais"; return false; }
     m.tiles.assign(size_t(m.w * m.h), T_EMPTY);
-    for (int y = 0; y < m.h; y++) {
-        const std::string& r = rows.at(size_t(y)).asString();
+    for (int y = sPad; y < m.h; y++) {
+        // as linhas extras de baixo repetem a ultima linha do mapa (chao/rocha continuos)
+        const std::string& r = rows.at(size_t(std::min(y - sPad, int(rows.size()) - 1))).asString();
         if (int(r.size()) != m.w) { err = path + ": linha " + std::to_string(y) + " com largura diferente"; return false; }
         for (int x = 0; x < m.w; x++) {
             uint8_t t = T_EMPTY;
@@ -84,11 +92,11 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
         const Json& lr = j[key];
         if (!lr.isArray()) return;
         out.assign(size_t(m.w * m.h), 0);
-        for (int y = 0; y < m.h && y < int(lr.size()); y++) {
+        for (int y = 0; y + sPad < m.h && y < int(lr.size()); y++) {
             const std::string& r = lr.at(size_t(y)).asString();
             for (int x = 0; x < m.w && x < int(r.size()); x++) {
                 const char* p = std::strchr(codes, r[size_t(x)]);
-                out[size_t(y * m.w + x)] = (p && r[size_t(x)]) ? uint8_t(p - codes) : 0;
+                out[size_t((y + sPad) * m.w + x)] = (p && r[size_t(x)]) ? uint8_t(p - codes) : 0;
             }
         }
     };
@@ -104,7 +112,7 @@ bool loadMap(const std::string& path, Map& m, std::string& err) {
     m.trapOf.assign(size_t(m.w * m.h), -1);
     for (auto& t : j["traps"].elements()) {
         TrapDef td;
-        td.row = int(t.num("row", 0)); td.x0 = int(t.num("x0", 0)); td.x1 = int(t.num("x1", 0));
+        td.row = int(t.num("row", 0)) + sPad; td.x0 = int(t.num("x0", 0)); td.x1 = int(t.num("x1", 0));
         td.lever = tilePos(t["lever"]);
         int idx = int(m.traps.size());
         if (idx >= 8) break;

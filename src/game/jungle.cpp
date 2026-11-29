@@ -1,6 +1,7 @@
 // Selva e engenhocas do mapa: monstros neutros em acampamentos (com bencaos para quem mata),
 // portais ligados, geiseres que lancam para outra camada e alcapoes abertos por alavanca.
 #include <cmath>
+#include <cstdlib>
 
 #include "sim.h"
 
@@ -18,6 +19,13 @@ void setupJungle(World& w) {
     for (auto& c : w.creatures) c = Creature();
     for (auto& t : w.traps) t = TrapState();
     for (auto& o : w.trapOpen) o = 0;
+    // Nina, a curandeira: aparece em momentos aleatorios (nao no treino) e cura todos os herois
+    w.ninaNext = w.settings.mode == GameMode::Training ? -1.f : 150.f + w.rng.range(0.f, 90.f);
+    if (const char* at = std::getenv("PW_NINA_AT")) w.ninaNext = float(std::atof(at));   // desenvolvimento: forca o horario
+    if (std::getenv("PW_BUFFS")) {   // desenvolvimento: todas as bencaos no heroi 0 (ver os pets)
+        w.heroes[0].buffEmber = w.heroes[0].buffSap = 999.f;
+        w.teams[w.heroes[0].team].abyssBuff = w.teams[w.heroes[0].team].bossBuff = 999.f;
+    }
     for (int i = 0; i < MAX_CREATURES; i++) {
         CampState& cs = w.camps[i];
         cs = CampState();
@@ -268,8 +276,23 @@ void hitLevers(World& w, const Rect& box) {
     }
 }
 
+static void updateNina(World& w) {
+    if (w.ninaNext < 0 || w.time < w.ninaNext || w.state == MatchState::Ended) return;
+    w.ninaNext = w.time + w.rng.range(150.f, 270.f);
+    for (int i = 0; i < MAX_HEROES; i++) {
+        Hero& h = w.heroes[i];
+        if (!h.active || h.state != HeroState::Alive) continue;
+        h.hp = std::min(h.maxHp, h.hp + h.maxHp * 0.6f);   // cura 60% da vida de todos, das duas equipes
+        w.emit(EV_HEAL, h.body.pos.x, h.body.pos.y - 12, 0, h.team);
+    }
+    w.emit(EV_NINA, w.map->pixelW() * 0.5f, 0);
+    GameEvent fe; fe.type = EV_NINA;
+    w.feed.push_back(fe);
+}
+
 void updateJungle(World& w) {
     const Map& m = *w.map;
+    updateNina(w);
     m.setTraps(w.trapOpen);
     // alcapoes
     for (size_t i = 0; i < m.traps.size() && i < size_t(MAX_TRAPS); i++) {

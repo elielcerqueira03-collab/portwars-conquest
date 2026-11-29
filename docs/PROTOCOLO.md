@@ -23,7 +23,7 @@ Inteiros little-endian; `str` = u8 tamanho + UTF-8. O nonce é o tempo em ms usa
 | Servidor → cliente | `PWQA` (`0x41515750`) | `u32 magic`, `u16 protocolo`, `u32 nonce`, `str versão(32)`, `u16 salas`, `u16 jogadores`, `str motd(128)` |
 | Servidor → cliente | `PWQX` (`0x58515750`) | `u32 magic`, `u16 protocolo`, `u32 nonce`, `u8 motivo`, `str mensagem(64)` |
 
-Motivos de `PWQX`: `1` sala cheia, `2` versão, `3` nome inválido, `4` limite de taxa, `5` palavra bloqueada. A versão anunciada em `PWQA` é `0.10.0`. A resposta `PWQR` mantém o mesmo formato da descoberta LAN; em sala dedicada, `anfitrião` é o nome do criador ou `Servidor`.
+Motivos de `PWQX`: `1` sala cheia, `2` versão, `3` nome inválido, `4` limite de taxa, `5` palavra bloqueada. A versão anunciada em `PWQA` é `0.13.0`. A resposta `PWQR` mantém o mesmo formato da descoberta LAN; em sala dedicada, `anfitrião` é o nome do criador ou `Servidor`.
 
 ## Descoberta LAN
 

@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum ClassId : uint8_t { CL_ELYEL, CL_YOHANN, CL_PEDRAGON, CL_LEONHART, CL_BRUNOR, CL_VITHUR, CL_DANYEL, CL_COUNT };
+enum ClassId : uint8_t { CL_ELYEL, CL_YOHANN, CL_PEDRAGON, CL_LEONHART, CL_BRUNOR, CL_VITHUR, CL_DANYEL, CL_CAROLYNA, CL_COUNT };
 enum UnitType : uint8_t { UT_SOLDIER, UT_ARCHER, UT_SPEAR, UT_KNIGHT, UT_HEALER, UT_SIEGE, UT_COUNT };
 enum StructType : uint8_t {
     ST_GATE, ST_CORE, ST_CTOWER, ST_TURRET,
@@ -19,6 +19,9 @@ enum ProjType : uint8_t {
 };
 
 enum class AbKind : uint8_t { Melee, Slam, Projectile, Dash, Block, Dodge, Spin, Rain, Explosion, Barrier, Repair, Turret, SiegeBoost };
+
+// chave de localizacao do tipo da habilidade (ex.: "ab.kind.melee")
+const char* abilityKindKey(AbKind k);
 
 enum AbilitySlot { AB_BASIC, AB_SKILL1, AB_SKILL2, AB_SPECIAL, AB_DEFENSE, AB_COUNT };
 

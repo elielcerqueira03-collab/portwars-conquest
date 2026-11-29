@@ -53,10 +53,15 @@ void VKeyboard::draw(Gfx& g) const {
     int cols = hostMode ? 10 : ipMode ? 3 : 10;
     int cw = 44, chh = 34;
     int w = cols * cw + 40, x0 = UI_W / 2 - w / 2, y0 = 70;
-    g.panel(x0, y0 - 50, w, (rows + 1) * chh + 110);
-    g.text(UI_W / 2, y0 - 38, title, 2, rgba(250, 220, 140), Align::Center);
-    g.fill(x0 + 20, y0 - 12, w - 40, 30, rgba(10, 8, 20, 230));
-    g.text(x0 + 30, y0 - 4, text + ((int(SDL_GetTicks() / 400) % 2) ? "_" : ""), 2);
+    int ph = (rows + 1) * chh + 110;
+    g.shadowRounded(x0, y0 - 47, w, ph, 7, 5, 110);
+    g.fillRounded(x0, y0 - 50, w, ph, 7, rgba(15, 11, 36, 242));
+    g.frameRounded(x0, y0 - 50, w, ph, 7, 1, rgba(191, 244, 255, 90));
+    g.fill(x0 + 8, y0 - 50, 34, 1, rgba(255, 179, 71, 220));
+    g.textUi(UI_W / 2, y0 - 38, title, 1, rgba(255, 217, 119), Align::Center, false);
+    g.fillRounded(x0 + 20, y0 - 12, w - 40, 30, 5, rgba(8, 6, 20, 235));
+    g.frameRounded(x0 + 20, y0 - 12, w - 40, 30, 5, 1, rgba(191, 244, 255, 80));
+    g.textUi(x0 + 30, y0 - 5, text + ((int(SDL_GetTicks() / 400) % 2) ? "_" : ""), 0, rgba(255, 244, 230), Align::Left, false);
     for (int r = 0; r <= rows; r++) {
         int y = y0 + 34 + r * chh;
         if (r == rows) {
@@ -64,8 +69,9 @@ void VKeyboard::draw(Gfx& g) const {
             for (int k = 0; k < 2; k++) {
                 int bx = x0 + 20 + k * (w - 40) / 2, bw = (w - 40) / 2 - 6;
                 bool selb = row == rows && ((col < cols / 2) == (k == 0));
-                g.fill(bx, y, bw, chh - 6, selb ? rgba(250, 200, 90) : rgba(60, 54, 90));
-                g.text(bx + bw / 2, y + 8, labels[k], 2, selb ? rgba(30, 20, 30) : Color{}, Align::Center, !selb);
+                g.fillRounded(bx, y, bw, chh - 6, 5, selb ? rgba(255, 179, 71, 235) : rgba(27, 22, 64, 235));
+                g.frameRounded(bx, y, bw, chh - 6, 5, 1, selb ? rgba(255, 244, 230, 210) : rgba(191, 244, 255, 70));
+                g.textUi(bx + bw / 2, y + 9, labels[k], 0, selb ? rgba(15, 11, 36) : rgba(255, 244, 230), Align::Center, false);
             }
             continue;
         }
@@ -73,9 +79,11 @@ void VKeyboard::draw(Gfx& g) const {
         for (int c = 0; c < cols && c < int(chars.size()); c++) {
             int x = x0 + 20 + c * cw;
             bool s = r == row && c == col;
-            g.fill(x, y, cw - 6, chh - 6, s ? rgba(250, 200, 90) : rgba(60, 54, 90));
-            g.text(x + (cw - 6) / 2, y + 8, chars[size_t(c)], 2, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
+            if (s) g.sprite(g.uiKitTex, (UK_MARKER % 8) * 48, (UK_MARKER / 8) * 48, 48, 48, x - 4, y - 4, false, 220, Color{}, 0, cw + 2, chh - 2);
+            g.fillRounded(x, y, cw - 6, chh - 6, 5, s ? rgba(255, 179, 71, 220) : rgba(27, 22, 64, 230));
+            g.frameRounded(x, y, cw - 6, chh - 6, 5, 1, s ? rgba(255, 244, 230, 200) : rgba(191, 244, 255, 60));
+            g.textUi(x + (cw - 6) / 2, y + 9, chars[size_t(c)], 0, s ? rgba(15, 11, 36) : rgba(255, 244, 230), Align::Center, false);
         }
     }
-    g.text(UI_W / 2, y0 + (rows + 1) * chh + 44, T(hostMode ? "vk.help_host" : "vk.help"), 1, rgba(200, 200, 220), Align::Center);
+    g.textUi(UI_W / 2, y0 + (rows + 1) * chh + 46, T(hostMode ? "vk.help_host" : "vk.help"), 0, rgba(191, 244, 255), Align::Center, false);
 }

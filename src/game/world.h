@@ -197,6 +197,7 @@ enum EventType : uint8_t {
     EV_LAUNCH,       // efeito: geiser disparou
     EV_TRAP,         // efeito: a = alcapao, b = 1 abriu / 0 fechou
     EV_CAMP_ATTACK,  // efeito: a = monstro
+    EV_NINA,         // efeito + feed: Nina, a curandeira, curou todos os herois
     EV_SLASH         // efeito: golpe corpo a corpo ativo; a = heroi, b = estilo (0 leve,1 pesado,2 estocada,3 giro), c = classe, v = largura
 };
 // tipo de impacto visual (GameEvent.c de EV_HIT = tipo + 1)
@@ -307,6 +308,7 @@ struct World {
     CampState camps[MAX_CREATURES];
     TrapState traps[MAX_TRAPS];
     uint8_t trapOpen[MAX_TRAPS] = {0};   // 1 = aberto (lido pela fisica via Map::trapOpen)
+    float ninaNext = -1;                 // quando a Nina, a gata curandeira, aparece de novo (-1 = nunca)
     std::vector<GameEvent> events;   // eventos deste tick (efeitos/sons)
     std::vector<GameEvent> feed;     // eventos importantes (enviados de forma confiavel)
     Rng rng;

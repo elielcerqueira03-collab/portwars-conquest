@@ -1,8 +1,12 @@
 #include "gfx.h"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <SDL_image.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "../core/json.h"
 #include "../core/log.h"
@@ -29,6 +33,7 @@ Color heroColor(int cls, int shade) {
         {{182, 104, 58, 255}, {230, 158, 96, 255}, {96, 48, 26, 255}},
         {{78, 196, 126, 255}, {144, 240, 180, 255}, {30, 104, 66, 255}},
         {{214, 148, 76, 255}, {250, 198, 124, 255}, {118, 72, 30, 255}},
+        {{255, 111, 145, 255}, {255, 176, 198, 255}, {150, 48, 84, 255}},
     };
     if (cls < 0 || cls >= CL_COUNT) cls = 0;
     return hc[cls][shade < 0 || shade > 2 ? 0 : shade];
@@ -70,8 +75,13 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     SDL_Rect usable;
     if (!fullscreen && !fixedSize && SDL_GetDisplayUsableBounds(0, &usable) == 0) {
         int maxH = usable.h - 60, maxW = usable.w - 40;
-        wh = std::max(UI_H / 2, std::min(maxH, maxW * 3 / 4));
-        ww = wh * 4 / 3;
+        // janela em multiplo inteiro da resolucao logica (2x, 3x...): todos os pixels do mesmo tamanho
+        int k = std::max(1, std::min(maxH / UI_H, maxW / UI_W));
+        ww = UI_W * k; wh = UI_H * k;
+    }
+    if (const char* ws = std::getenv("PW_WINSIZE")) {   // desenvolvimento: tamanho da janela (capturas como o jogador ve)
+        int a = 0, b = 0;
+        if (std::sscanf(ws, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 240) { ww = a; wh = b; }
     }
     win_ = SDL_CreateWindow("PortWars: Conquest", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
     if (!win_) { err = std::string("janela: ") + SDL_GetError(); return false; }
@@ -85,6 +95,8 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     SDL_RendererInfo info;
     if (SDL_GetRendererInfo(ren_, &info) == 0) logInfo("video: renderizador %s", info.name);
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
+    // ampliacao so por numero inteiro (como em Celeste): sem pixels de tamanhos diferentes; sobra vira borda preta
+    SDL_RenderSetIntegerScale(ren_, SDL_TRUE);
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
     worldTarget = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, VIEW_W, VIEW_H);
     if (!worldTarget) { err = std::string("alvo de renderizacao: ") + SDL_GetError(); return false; }
@@ -136,16 +148,64 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     white = SDL_CreateTextureFromSurface(ren_, ws);
     SDL_FreeSurface(ws);
 
+    // Interface v2: fontes de largura variavel e arte da abertura
+    if (!(uiFontTex[0] = load("fonts/ui_body.png", err))) return false;
+    if (!(uiFontTex[1] = load("fonts/ui_title.png", err))) return false;
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+    // fonte suavizada desenhada reduzida: filtro linear para nao pular pixels
+    SDL_SetTextureScaleMode(uiFontTex[0], SDL_ScaleModeLinear);
+    SDL_SetTextureScaleMode(uiFontTex[1], SDL_ScaleModeLinear);
+#endif
+    uiKitTex = loadOptional("ui/ui_kit.png");
+    logo = loadOptional("ui/logo.png");
+    glassCard = loadOptional("ui/glass_card.png");
+    titleSky = loadOptional("ui/title_sky.png");
+    titleMountains = loadOptional("ui/title_mountains.png");
+    titleCastle = loadOptional("ui/title_castle.png");
+    titleWindows = loadOptional("ui/title_windows.png");
+    titleForest = loadOptional("ui/title_forest.png");
+    titleForeground = loadOptional("ui/title_foreground.png");
+
     Json fj;
     if (!loadJsonFile(joinPath(base_, "assets/fonts/font.json"), fj, err)) return false;
     cw_ = int(fj.num("cw", 6)); ch_ = int(fj.num("ch", 11)); adv_ = int(fj.num("advance", 6));
     std::string chars = fj.str("chars");
     for (size_t i = 0; i < chars.size();) chars_.push_back(nextCodepoint(chars, i));
+    if (!loadUiFont("ui_body", uiFonts_[0], err) || !loadUiFont("ui_title", uiFonts_[1], err)) return false;
     return true;
 }
 
+bool Gfx::loadUiFont(const std::string& name, UiFontData& out, std::string& err) {
+    Json j;
+    if (!loadJsonFile(joinPath(base_, "assets/fonts/" + name + ".json"), j, err)) return false;
+    out.lineHeight = int(j.num("lineHeight", 12));
+    out.baseline = int(j.num("baseline", 9));
+    out.scale = std::max(1, int(j.num("scale", 1)));
+    out.glyphs.clear();
+    size_t n = j["glyphs"].size();
+    for (size_t i = 0; i < n; i++) {
+        const Json& g = j["glyphs"].at(i);
+        uint32_t cp = uint32_t(g.num("cp", 0));
+        if (cp >= out.glyphs.size()) out.glyphs.resize(size_t(cp) + 1);
+        out.glyphs[cp] = UiGlyph{int(g.num("x", 0)), int(g.num("y", 0)), int(g.num("w", 0)),
+                                 int(g.num("h", 0)), int(g.num("advance", 0)), int(g.num("yoff", 0))};
+    }
+    if (out.glyphs.empty()) { err = "fonte de interface vazia: " + name; return false; }
+    return true;
+}
+
+const UiGlyph& Gfx::uiGlyph(uint32_t cp, int size) const {
+    const UiFontData& f = uiFonts_[size ? 1 : 0];
+    static const UiGlyph empty;
+    if (cp < f.glyphs.size() && f.glyphs[cp].w > 0) return f.glyphs[cp];
+    if ('?' < f.glyphs.size() && f.glyphs['?'].w > 0) return f.glyphs['?'];
+    return empty;
+}
+
 void Gfx::shutdown() {
-    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons};
+    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons,
+                           uiFontTex[0], uiFontTex[1], uiKitTex, logo, glassCard, titleSky, titleMountains, titleCastle,
+                           titleWindows, titleForest, titleForeground};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
@@ -225,12 +285,15 @@ int Gfx::glyph(uint32_t cp) const {
 }
 
 int Gfx::textWidth(const std::string& s, int scale) const {
+    if (uiFontTex[0]) return textUiWidth(s, scale >= 2 ? 1 : 0);   // tudo na fonte da interface (Exo 2)
     int n = 0;
     for (size_t i = 0; i < s.size();) { nextCodepoint(s, i); n++; }
     return n * adv_ * scale;
 }
 
 int Gfx::text(int x, int y, const std::string& s, int scale, Color c, Align a, bool shadow) {
+    // a fonte de pixel 6x11 antiga ficou so de reserva: com a fonte da interface carregada, todo texto usa ela
+    if (uiFontTex[0]) return textUi(x, y, s, scale >= 2 ? 1 : 0, c, a, shadow);
     int w = textWidth(s, scale);
     if (a == Align::Center) x -= w / 2;
     else if (a == Align::Right) x -= w;
@@ -255,8 +318,173 @@ int Gfx::text(int x, int y, const std::string& s, int scale, Color c, Align a, b
     return w;
 }
 
+int Gfx::textUiWidth(const std::string& s, int size) const {
+    int w = 0;
+    for (size_t i = 0; i < s.size();) w += uiGlyph(nextCodepoint(s, i), size).adv;
+    int sc = uiFonts_[size ? 1 : 0].scale;
+    return (w + sc / 2) / sc;
+}
+
+int Gfx::textUi(int x, int y, const std::string& s, int size, Color c, Align a, bool shadow) {
+    int idx = size ? 1 : 0;
+    SDL_Texture* t = uiFontTex[idx];
+    if (!t) return 0;
+    int w = textUiWidth(s, size);
+    if (a == Align::Center) x -= w / 2;
+    else if (a == Align::Right) x -= w;
+    for (int pass = shadow ? 0 : 1; pass < 2; pass++) {
+        if (pass == 0) { SDL_SetTextureColorMod(t, 12, 9, 26); SDL_SetTextureAlphaMod(t, c.a); }
+        else { SDL_SetTextureColorMod(t, c.r, c.g, c.b); SDL_SetTextureAlphaMod(t, c.a); }
+        // a folha pode ter resolucao maior (scale): desenha reduzido, em coordenadas fracionarias, e o
+        // ampliamento da janela devolve os pixels da folha quase 1:1 (texto nitido e sem esticar)
+        const float sc = float(uiFonts_[idx].scale);
+        float cx = float(x);
+        for (size_t i = 0; i < s.size();) {
+            uint32_t cp = nextCodepoint(s, i);
+            const UiGlyph& g = uiGlyph(cp, size);
+            if (g.w > 0 && g.h > 0 && cp != ' ') {
+                SDL_Rect src{g.x, g.y, g.w, g.h};
+                float off = pass ? 0.f : 1.f;
+#if SDL_VERSION_ATLEAST(2, 0, 10)
+                SDL_FRect dst{cx + off, float(y) + float(g.yoff) / sc + off, float(g.w) / sc, float(g.h) / sc};
+                SDL_RenderCopyF(ren_, t, &src, &dst);
+#else
+                SDL_Rect dst{int(cx + off), y + int(float(g.yoff) / sc + off), int(float(g.w) / sc + 0.5f), int(float(g.h) / sc + 0.5f)};
+                SDL_RenderCopy(ren_, t, &src, &dst);
+#endif
+            }
+            cx += float(g.adv) / sc;
+        }
+    }
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+    SDL_SetTextureAlphaMod(t, 255);
+    return w;
+}
+
+int Gfx::textUiOutline(int x, int y, const std::string& s, int size, Color c, Align a, Color ol) {
+    static const int d[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+    for (auto& o : d) textUi(x + o[0], y + o[1], s, size, ol, a, false);
+    return textUi(x, y, s, size, c, a, false);
+}
+
+void Gfx::uiKit(int idx, int x, int y, Uint8 alpha, Color tint) {
+    if (!uiKitTex || idx < 0 || idx >= 22) return;
+    sprite(uiKitTex, (idx % 8) * 48, (idx / 8) * 48, 48, 48, x, y, false, alpha, tint);
+}
+
+void Gfx::transitionCurtain(float t, Color c) {
+    if (t <= 0.f || t >= 1.f) return;
+    float p = t < 0.5f ? t * 2.f : (1.f - t) * 2.f;
+    const int skew = 96;
+    for (int y = 0; y < UI_H; y++) {
+        int extent = int(p * float(UI_W + skew) - float(y) / float(UI_H) * float(skew));
+        if (extent <= 0) continue;
+        int e = std::min(extent, UI_W);
+        fill(0, y, e, 1, c);
+        if (e < UI_W) fill(e, y, 2, 1, rgba(255, 217, 119, 210));
+    }
+}
+
 void Gfx::icon(int idx, int x, int y, int scale, Uint8 alpha, Color tint) {
     sprite(icons, (idx % 16) * 16, (idx / 16) * 16, 16, 16, x, y, false, alpha, tint, 0, 16 * scale, 16 * scale);
+}
+
+namespace {
+constexpr float kPi = 3.14159265358979323846f;
+SDL_Color sc(Color c) { return SDL_Color{c.r, c.g, c.b, c.a}; }
+void srect(SDL_Renderer* ren, int x, int y, int w, int h, SDL_Color c) {
+    if (w <= 0 || h <= 0) return;
+    SDL_Rect rc{x, y, w, h};
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+    SDL_RenderFillRect(ren, &rc);
+}
+// triangulo preenchido por scanline (sem SDL_RenderGeometry; funciona em qualquer SDL2)
+void tri(SDL_Renderer* ren, float x0, float y0, float x1, float y1, float x2, float y2, SDL_Color c) {
+    float xs[3] = {x0, x1, x2}, ys[3] = {y0, y1, y2};
+    float minY = std::min(ys[0], std::min(ys[1], ys[2])), maxY = std::max(ys[0], std::max(ys[1], ys[2]));
+    int yStart = int(std::ceil(minY)), yEnd = int(std::floor(maxY));
+    const float ea[3][2] = {{0.f, 1.f}, {1.f, 2.f}, {2.f, 0.f}};
+    for (int yy = yStart; yy <= yEnd; yy++) {
+        float hit[2]; int n = 0;
+        float yc = float(yy);
+        for (auto& e : ea) {
+            float ax = xs[int(e[0])], ay = ys[int(e[0])], bx = xs[int(e[1])], by = ys[int(e[1])];
+            if ((ay <= yc && by > yc) || (by <= yc && ay > yc)) {
+                float t = (yc - ay) / (by - ay);
+                hit[n++] = ax + t * (bx - ax);
+                if (n == 2) break;
+            }
+        }
+        if (n == 2) {
+            int xa = int(std::ceil(std::min(hit[0], hit[1]))), xb = int(std::floor(std::max(hit[0], hit[1])));
+            srect(ren, xa, yy, xb - xa + 1, 1, c);
+        }
+    }
+}
+void fanCorner(SDL_Renderer* ren, float cx, float cy, float r, float a0, float a1, SDL_Color c) {
+    const int seg = 8;
+    for (int i = 0; i < seg; i++) {
+        float t0 = a0 + (a1 - a0) * float(i) / seg, t1 = a0 + (a1 - a0) * float(i + 1) / seg;
+        tri(ren, cx, cy, cx + std::cos(t0) * r, cy + std::sin(t0) * r, cx + std::cos(t1) * r, cy + std::sin(t1) * r, c);
+    }
+}
+void ringCorner(SDL_Renderer* ren, float cx, float cy, float ro, float ri, float a0, float a1, SDL_Color c) {
+    const int seg = 8;
+    for (int i = 0; i < seg; i++) {
+        float t0 = a0 + (a1 - a0) * float(i) / seg, t1 = a0 + (a1 - a0) * float(i + 1) / seg;
+        float ox0 = cx + std::cos(t0) * ro, oy0 = cy + std::sin(t0) * ro, ox1 = cx + std::cos(t1) * ro, oy1 = cy + std::sin(t1) * ro;
+        float ix0 = cx + std::cos(t0) * ri, iy0 = cy + std::sin(t0) * ri, ix1 = cx + std::cos(t1) * ri, iy1 = cy + std::sin(t1) * ri;
+        tri(ren, ox0, oy0, ix0, iy0, ix1, iy1, c);
+        tri(ren, ox0, oy0, ix1, iy1, ox1, oy1, c);
+    }
+}
+}  // namespace
+
+void Gfx::gradient(int x, int y, int w, int h, Color top, Color bottom) {
+    if (w <= 0 || h <= 0) return;
+    for (int i = 0; i < h; i++) {
+        float t = h > 1 ? float(i) / float(h - 1) : 0.f;
+        uint8_t r = uint8_t(top.r + (bottom.r - top.r) * t), g = uint8_t(top.g + (bottom.g - top.g) * t);
+        uint8_t b = uint8_t(top.b + (bottom.b - top.b) * t), a = uint8_t(top.a + (bottom.a - top.a) * t);
+        srect(ren_, x, y + i, w, 1, SDL_Color{r, g, b, a});
+    }
+}
+
+void Gfx::fillRounded(int x, int y, int w, int h, int r, Color c) {
+    if (w <= 0 || h <= 0) return;
+    if (r < 1) { fill(x, y, w, h, c); return; }
+    r = std::min(r, std::min(w, h) / 2);
+    SDL_Color col = sc(c);
+    fill(x + r, y, w - 2 * r, h, c);
+    fill(x, y + r, r, h - 2 * r, c);
+    fill(x + w - r, y + r, r, h - 2 * r, c);
+    fanCorner(ren_, float(x + r), float(y + r), float(r), kPi, kPi * 1.5f, col);
+    fanCorner(ren_, float(x + w - r), float(y + r), float(r), kPi * 1.5f, kPi * 2.f, col);
+    fanCorner(ren_, float(x + w - r), float(y + h - r), float(r), 0.f, kPi * 0.5f, col);
+    fanCorner(ren_, float(x + r), float(y + h - r), float(r), kPi * 0.5f, kPi, col);
+}
+
+void Gfx::frameRounded(int x, int y, int w, int h, int r, int thick, Color c) {
+    if (w <= 0 || h <= 0 || thick < 1) return;
+    if (r < 1) { fill(x, y, w, thick, c); fill(x, y + h - thick, w, thick, c); fill(x, y, thick, h, c); fill(x + w - thick, y, thick, h, c); return; }
+    r = std::min(r, std::min(w, h) / 2);
+    SDL_Color col = sc(c);
+    int ri = std::max(0, r - thick);
+    fill(x + r, y, w - 2 * r, thick, c);
+    fill(x + r, y + h - thick, w - 2 * r, thick, c);
+    fill(x, y + r, thick, h - 2 * r, c);
+    fill(x + w - thick, y + r, thick, h - 2 * r, c);
+    ringCorner(ren_, float(x + r), float(y + r), float(r), float(ri), kPi, kPi * 1.5f, col);
+    ringCorner(ren_, float(x + w - r), float(y + r), float(r), float(ri), kPi * 1.5f, kPi * 2.f, col);
+    ringCorner(ren_, float(x + w - r), float(y + h - r), float(r), float(ri), 0.f, kPi * 0.5f, col);
+    ringCorner(ren_, float(x + r), float(y + h - r), float(r), float(ri), kPi * 0.5f, kPi, col);
+}
+
+void Gfx::shadowRounded(int x, int y, int w, int h, int r, int blur, Uint8 alpha) {
+    for (int i = blur; i >= 1; i--) {
+        Uint8 a = Uint8(std::max(0, int(alpha) * (blur - i + 1) / (blur * 2)));
+        fillRounded(x - i, y - i + 2, w + 2 * i, h + 2 * i, r + i, rgba(0, 0, 0, a));
+    }
 }
 
 void Gfx::skewBar(int x, int y, int w, int h, int skew, Color c) {

@@ -12,7 +12,7 @@ sys.path.insert(0, HERE)
 from generate_art import A, ROOT as ART_ROOT, HEROES, HERO_FRAMES, UNIT_FRAMES, STRUCT_TYPES, THEMES, TILE_KINDS, DECOR_IDS, PROJ_IDS, FX_IDS
 
 EXPECTED = {
-    "sprites/heroes.png": (18 * 24, 28 * 24),
+    "sprites/heroes.png": (18 * 24, 32 * 24),
     "sprites/units.png": (11 * 32, 24 * 24),
     "sprites/structures.png": (12 * 48, 12 * 64),
     "sprites/boss.png": (6 * 48, 56),
@@ -36,9 +36,9 @@ EXPECTED = {
 
 REVIEW = {
     "art_review/art_direction_board.png": (1280, 720),
-    "art_review/hero_roster.png": (160 + 18 * 48, 50 + 28 * 48),
+    "art_review/hero_roster.png": (160 + 18 * 48, 50 + 32 * 48),
     "art_review/tileset_review.png": (200 + 10 * 64, 80 + 3 * 64),
-    "art_review/animation_review.png": (240 + 9 * 72, 80 + 7 * 96),
+    "art_review/animation_review.png": (240 + 9 * 72, 80 + 8 * 96),
 }
 
 
@@ -89,7 +89,7 @@ def check_identity(errors, heroes):
     for hid, x, y, expected in samples:
         values = []
         for team in range(4):
-            row = team * 7 + hid
+            row = team * 8 + hid
             values.append(heroes.getpixel((x, row * 24 + y))[:3])
         if any(v != values[0] for v in values):
             errors.append(f"Identidade muda por equipe no herói {hid}: {values}")
@@ -141,7 +141,7 @@ def main():
     sheets = {}
     for rel, size in EXPECTED.items():
         sheets[rel] = load_sheet(errors, rel, size)
-    check_cells(errors, sheets["sprites/heroes.png"], "sprites/heroes.png", 18, 28, 24, 24)
+    check_cells(errors, sheets["sprites/heroes.png"], "sprites/heroes.png", 18, 32, 24, 24)
     check_cells(errors, sheets["sprites/units.png"], "sprites/units.png", 11, 24, 32, 24)
     check_cells(errors, sheets["sprites/structures.png"], "sprites/structures.png", 12, 12, 48, 64)
     check_cells(errors, sheets["tilesets/tiles.png"], "tilesets/tiles.png", 10, 3, 16, 16)

@@ -246,6 +246,50 @@ def ruinas():
 BOSS_ARENAS = {"vale": [74, 24], "floresta": [84, 25], "ruinas": [100, 22]}
 
 
+def decorate_classic(data):
+    """Mapas antigos no visual novo: tileset 'sanctuary' e vegetacao/detalhes procedurais nas superficies."""
+    rows = data["rows"]
+    h, w = len(rows), len(rows[0])
+
+    def t(x, y):
+        return rows[y][x] if 0 <= x < w and 0 <= y < h else "S"
+
+    def rnd(x, y, s=0):
+        v = (x * 374761393 + y * 668265263 + s * 2246822519) & 0xFFFFFFFF
+        v = ((v ^ (v >> 13)) * 1274126177) & 0xFFFFFFFF
+        return ((v ^ (v >> 16)) & 0xFFFF) / 65535.0
+
+    taken = set(tuple(d["at"]) for d in data.get("decor", []))
+    for s in data.get("spots", []):
+        taken.add(tuple(s["at"]))
+    for f in data.get("flags", []):
+        taken.add(tuple(f))
+    extra = []
+    for y in range(1, h):
+        for x in range(w):
+            here, up = t(x, y), t(x, y - 1)
+            r = rnd(x, y, 7)
+            if (x, y) in taken or (x - 1, y) in taken or (x + 1, y) in taken:
+                continue
+            if here in "#R" and up == "." and t(x, y - 2) == ".":
+                kind = None
+                if here == "#":
+                    if r < 0.16: kind = "fern"
+                    elif r < 0.30: kind = "tallgrass"
+                    elif r < 0.38: kind = "flowers"
+                    elif r < 0.41 and data["theme"] == "forest": kind = "mushroom"
+                else:
+                    if r < 0.12: kind = "rocks"
+                if kind:
+                    extra.append({"type": kind, "at": [x, y]})
+            if here in "#R" and t(x, y + 1) == "." and t(x, y + 2) == ".":
+                if r > 0.9: extra.append({"type": "roots", "at": [x, y + 1]})
+                elif r > 0.82: extra.append({"type": "vines", "at": [x, y + 1]})
+    data["decor"] = data.get("decor", []) + extra
+    data["tileset"] = "sanctuary"
+    return data
+
+
 def dump(data):
     path = os.path.join(OUT, data["id"] + ".json")
     if data["id"] in BOSS_ARENAS:
@@ -266,7 +310,7 @@ def dump(data):
 def main():
     os.makedirs(OUT, exist_ok=True)
     for fn in (vale, floresta, ruinas):
-        dump(fn())
+        dump(decorate_classic(fn()))
     import map_santuario
 
     def rnd(x, y):

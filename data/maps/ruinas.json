@@ -523,8 +523,198 @@
         104,
         26
       ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        28,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        34,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        46,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        47,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        48,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        50,
+        26
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        55,
+        26
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        56,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        67,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        80,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        83,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        84,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        88,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        98,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        112,
+        26
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        117,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        128,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        129,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        142,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        143,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        150,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        153,
+        26
+      ]
+    },
+    {
+      "type": "fern",
+      "at": [
+        158,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        172,
+        26
+      ]
+    },
+    {
+      "type": "tallgrass",
+      "at": [
+        173,
+        26
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        174,
+        26
+      ]
+    },
+    {
+      "type": "flowers",
+      "at": [
+        178,
+        26
+      ]
     }
   ],
+  "tileset": "sanctuary",
   "boss": [
     100,
     22

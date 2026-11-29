@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.14.0 (2026-11-29): acabamento de indie premium
+
+- **Nova heroína, Carolyna, "A Lança do Vento":**
+  - pele clara, cabelo preto em rabo alto e sardas;
+  - lança com fita coral;
+  - golpes: estocada longa em combo, investida, giro, chuva de lanças de vento e esquiva;
+  - entra nas folhas de arte, ícones, retrato, menus (8 heróis em 2 linhas de 4) e bots.
+- **Evento Nina, a curandeira:**
+  - uma gata tigrada aparece pela primeira vez entre 2:30 e 4:00 de partida e depois a cada 2:30 a 4:30 (nunca no treino);
+  - cura 60% da vida de todos os heróis vivos das duas equipes;
+  - surge no centro da tela de todos com animação de cura, título e aviso no feed;
+  - arte em `assets/sprites/nina.png`.
+- **Pets de bênção:** cada bênção ativa vira um bichinho redondo que flutua atrás do herói, com olhos na cor do monstro (Salamandra, Brutamonte, Serpe, Colosso). Substitui a aura de fogo. Arte em `assets/sprites/pets.png`, gerada por `tools/art/pets_nina.py`.
+- Protocolo 6.
+
+- **Direção de arte v2** (`docs/ART_DIRECTION_V2.md`): paleta fria de azul, ciano, roxo e magenta com luzes quentes pontuais, regras de movimento e de leitura.
+- **Fonte nova:** Exo 2 (Google Fonts, OFL) em toda a interface e nos textos do mundo, com todos os acentos.
+  - Gerada por `python tools/art/ui_font_ttf.py`; fonte original e licença em `tools/art/fonts_src/`.
+  - O "Português" quebrado acabou.
+- **Logotipo novo:** Exo 2 no peso máximo, degradê de ciano-gelo para rosa, contorno, sombra violeta e "CONQUEST" em ouro (`tools/art/ui_logo.py`).
+- **Telas redesenhadas:**
+  - abertura em camadas com aurora, castelo com janelas acesas, névoa e heróis reais em contraluz no cume;
+  - menu principal e telas Jogar, Configurações (em abas), Treino, LAN, Online, Estatísticas, Créditos e Controles sobre a própria cena, com itens sem caixa, faixa de seleção inclinada que desliza e cartões de vidro;
+  - pausa, resultados e tela de carregamento no mesmo estilo;
+  - transições entre telas.
+- **Mapas antigos no visual novo:** Vale, Floresta e Ruínas usam o tileset com autotile do Santuário, com vegetação, raízes e detalhes gerados.
+- **Fundos novos dos três temas** (`tools/art/bg_v2.py`): crepúsculo rosado, noite de luar e aurora.
+- **Game feel:**
+  - poeira de corrida, decolagem, pouso e derrapagem;
+  - corpo inclinando na aceleração e deformação suave;
+  - linhas de velocidade;
+  - morte com estilhaços e alma, renascimento com coluna de luz;
+  - anéis de choque nos golpes fortes;
+  - partículas ambientes em três profundidades, névoa, gradação de cor e vinheta;
+  - efeitos de captura, construção, nível e bênçãos.
+  - Arquivos: `src/rendering/fx_*`, `tools/art/fx2_art.py`.
+- **Heróis com 7 poses novas:** preparação do pulo, derrapagem, virada, arranque, renascimento em 2 quadros e vitória. O jogo escolhe cada uma pelo que acontece em cena.
+- **Nitidez:**
+  - a tela é ampliada só por números inteiros (2×, 3×, como em Celeste), com a sobra virando borda;
+  - a janela abre num tamanho múltiplo exato;
+  - a fonte é gerada em dobro de resolução e desenhada pela metade, nítida e sem esticar;
+  - os tamanhos de texto foram reduzidos (corpo 11 px, títulos 17 px).
+- **Cores sem véu:**
+  - saiu a camada de gradação de cor por cima do mundo, que lavava contraste e saturação;
+  - a névoa ficou só atrás do cenário;
+  - a vinheta ficou mais leve.
+  - Experimentei o mundo em 640×480, com o dobro de detalhe e a câmera mostrando mais. Não ficou bom e voltou para 320×240.
+- Moedas flutuantes só em ganhos de 10 de ouro ou mais. O teste de pulo foi ajustado para o agarrar na parede.
+
 ## 0.13.0 (2026-11-29): combate com impacto
 
 - **Impacto:** parada de impacto (hitstop) em quem bate e em quem apanha, mais forte nos golpes pesados. Clarão branco e tremida no alvo, e câmera tremendo quando o herói local leva dano.

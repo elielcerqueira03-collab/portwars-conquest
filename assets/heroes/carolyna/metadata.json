@@ -1,0 +1,78 @@
+{
+  "id": 7,
+  "key": "carolyna",
+  "name": "Carolyna",
+  "title": "A Lança do Vento",
+  "palette": [
+    "#5A3548",
+    "#C45878",
+    "#FF6F91",
+    "#D9D9E2"
+  ],
+  "attributes": {
+    "role": "lanceira ágil",
+    "build": "leve",
+    "weapon": "lança longa com ponta de aço",
+    "sigil": "lança com fita coral",
+    "skin": "#F0D2B8",
+    "hair": "#100C16",
+    "freckles": "sardas rosadas nas bochechas",
+    "ponytail": "rabo alto preto que balança"
+  },
+  "skills": [
+    {
+      "name": "Estocada do Vento",
+      "description": "Estocada longa e baixa com a ponta de aço, em combo de três golpes.",
+      "glyph": "lance"
+    },
+    {
+      "name": "Investida da Lança",
+      "description": "Avança em linha reta com a lança, derrubando o primeiro alvo.",
+      "glyph": "lunge"
+    },
+    {
+      "name": "Giro da Lança",
+      "description": "Gira a lança em círculo, atingindo todos ao redor.",
+      "glyph": "flurry"
+    },
+    {
+      "name": "Chuva de Dardos",
+      "description": "Lança uma chuva de dardos de vento sobre a área marcada.",
+      "glyph": "wind"
+    },
+    {
+      "name": "Esquiva Vulnerária",
+      "description": "Desvia de lado com passo leve, escapando do próximo impacto.",
+      "glyph": "plume"
+    }
+  ],
+  "icon_slot": 71,
+  "skill_slots": [
+    107,
+    108,
+    109,
+    110,
+    111
+  ],
+  "frame_order": [
+    "idle0",
+    "idle1",
+    "run0",
+    "run1",
+    "run2",
+    "run3",
+    "jump",
+    "fall",
+    "atk0",
+    "atk1",
+    "atk2",
+    "cast0",
+    "cast1",
+    "block",
+    "hurt",
+    "dead0",
+    "dead1",
+    "roll"
+  ],
+  "frame_count": 18
+}
