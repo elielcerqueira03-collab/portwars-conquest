@@ -61,10 +61,13 @@ public:
     void shutdown();
     SDL_Renderer* r() const { return ren_; }
     SDL_Window* window() const { return win_; }
+    void setScaleFill(bool fill);   // Video: Inteira/Preencher
+    bool scaleFill() const { return scaleFill_; }
 
+    void beginFrame();             // prepara o alvo do quadro (uiTarget_ no modo Preencher)
     void beginWorld();             // desenha no alvo 320x240
     void endWorld(int shakeX, int shakeY);   // copia o mundo ampliado para a tela
-    void present() { SDL_RenderPresent(ren_); }
+    void present();                // copia o alvo intermediario para a tela (Preencher) ou apresenta
     bool screenshot(const std::string& path);
 
     // primitivas (no alvo atual)
@@ -107,6 +110,10 @@ public:
     SDL_Texture* emblems[CL_COUNT] = {};
     SDL_Texture* bg[4][4] = {};   // tema x camada
     SDL_Texture* heroes32 = nullptr;
+    // herois v3 (tools/art/hero_v3.py): folha propria por heroi, celulas 40x40, 48 quadros, 1 linha por equipe
+    SDL_Texture* heroesV3[CL_COUNT] = {};
+    int heroesV3Cell[CL_COUNT] = {};      // lado da celula de cada folha v3 (altura da folha / 4 equipes)
+    SDL_Texture* splash[CL_COUNT] = {};   // arte de menu (heroes/<id>/splash.png), opcional
     SDL_Texture* hudIcons = nullptr;   // icones modernos do HUD (24x24, opcional)   // herois reanimados: 41 quadros 32x32 (opcional; sem ele usa heroes)
     SDL_Texture* vfx = nullptr, * vfxAdd = nullptr;   // efeitos de combate (mesma folha, normal e aditiva)
     SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)
@@ -128,6 +135,8 @@ private:
     std::vector<uint32_t> chars_;
     int cw_ = 6, ch_ = 11, adv_ = 6;
     UiFontData uiFonts_[2];
+    bool scaleFill_ = false;
+    SDL_Texture* uiTarget_ = nullptr;   // alvo intermediario para modo Preencher
 };
 
 uint32_t nextCodepoint(const std::string& s, size_t& i);

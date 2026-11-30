@@ -1,9 +1,9 @@
 {
   "hp": 150,
-  "attack": 22,
+  "attack": 19,
   "speed": 82,
   "defense": 30,
-  "jump": 365,
+  "jump": 380,
   "buildSpeed": 1.0,
   "buildCost": 1.0,
   "abilities": {
@@ -28,7 +28,7 @@
     "skill1": {
       "id": "shadow_wave",
       "kind": "slam",
-      "cooldown": 4.0,
+      "cooldown": 5.5,
       "startup": 0.30,
       "active": 0.12,
       "recovery": 0.30,

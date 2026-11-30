@@ -81,17 +81,19 @@ struct StructDef {
 struct Balance {
     int version = 1;
     // fisica (pixels logicos e segundos)
-    float gravity = 900, maxFall = 420, groundAccel = 1100, airAccel = 700, friction = 1400;
+    float gravity = 900, fallGravityMult = 1.7f, apexGravityMult = 0.55f, maxFall = 520, groundAccel = 1100, airAccel = 700, friction = 1400;
     float jumpCut = 0.45f, coyote = 0.1f, jumpBuffer = 0.12f;
+    struct DashDef { float speed = 300, time = 0.16f, iframes = 0.10f, cooldown = 0.9f; int airDashes = 1; } dash;
     // combate
     float respawnTime = 7, spawnProtect = 2, stunImmunity = 1.0f, backstabMult = 1.25f;
     float critChance = 0.05f, critMult = 1.5f, assistWindow = 6, castleRegen = 12, blockReduction = 0.75f, maxStun = 1.2f;
     float defenseK = 60;
+    float blockMaxHold = 1.5f;   // tempo maximo da guarda quando a classe nao define "duration"
     float botDamage[3] = {0.45f, 0.65f, 0.85f};   // multiplicador de dano dos herois-bot por dificuldade
     float unitVsHero = 0.45f;                       // tropas causam pouco dano em herois
     // captura
     float captureTime = 6, neutralizeTime = 4, captureMaxMult = 2.0f, capturePerExtra = 0.35f, captureDecay = 0.25f;
-    float captureRadiusX = 36, captureRadiusY = 40;
+    float captureRadiusX = 36, captureRadiusY = 40, comebackAfter = 480;
     // economia
     float goldPerSec = 2, goldPerFlag = 1, suppliesBase = 1, suppliesPerFlag = 1;
     int goldKillUnit = 10, goldKillHero = 50, goldCapture = 40, goldAssist = 25, goldDestroy = 60, goldCastlePart = 150;

@@ -37,6 +37,7 @@ bool App::init(int argc, char** argv) {
     logInit(joinPath(paths.save, "log.txt"));
     logInfo("PortWars: Conquest - dados em %s, gravacao em %s", paths.base.c_str(), paths.save.c_str());
     std::string warn;
+    hadConfig_ = fileExists(joinPath(paths.save, "config.json"));
     loadSave(paths.save, settings, stats, warn);
     if (!warn.empty()) { logWarn("%s", warn.c_str()); toast_ = warn; toastTime_ = 4; }
     gLoc.load(paths.base, settings.lang);
@@ -69,7 +70,13 @@ bool App::init(int argc, char** argv) {
             go(Screen::Setup);
             if (forcedHero_ >= 0) setupClass_ = forcedHero_;
             sel_ = 3;
-        } else if (initialScreen_ == "lan") go(Screen::Lan);
+        } else if (initialScreen_ == "heroselect") {
+            go(Screen::HeroSelect);
+            heroSel_ = forcedHero_ >= 0 ? forcedHero_ : 0;
+            prevSetupSel_ = 3;
+        } else if (initialScreen_ == "firstrun") go(Screen::LangSelect);
+        else if (initialScreen_ == "tutorialask") go(Screen::TutorialAsk);
+        else if (initialScreen_ == "lan") go(Screen::Lan);
         else if (initialScreen_ == "online") go(Screen::Online);
         else if (initialScreen_ == "training") go(Screen::Training);
         else if (initialScreen_ == "stats") go(Screen::Stats);
@@ -113,9 +120,17 @@ void App::shutdown() {
     logShutdown();
 }
 
+void App::setFullscreen(bool on) {
+    fullscreen_ = on;
+    if (SDL_Window* w = gfx.window()) SDL_SetWindowFullscreen(w, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE);
+}
+
 void App::applySettings() {
     audio.setVolumes(settings.musicVol, settings.sfxVol);
     wr.parts.limit = settings.lowQuality ? 120 : (settings.particles ? Particles::MAX : 60);
+    gfx.setScaleFill(settings.scaleFill);
+    wr.fx.reduceFlashes = settings.reduceFlashes;
 }
 
 void App::saveAll() {
@@ -139,6 +154,7 @@ void App::toast(const std::string& t, float secs) {
 void App::go(Screen s) {
     prevScreen_ = screen_;
     screen_ = s;
+    inPauseMenu_ = session && paused_ && (s == Screen::Settings || s == Screen::Controls);
     screenTime_ = 0;
     sel_ = 0;
     uiSelPos_ = 0.f;
@@ -157,8 +173,8 @@ void App::go(Screen s) {
         else { disc_.stop(); onlineOffline_ = false; toast(T("online.no_server"), 4); }
     }
     else disc_.stop();
-    if (s == Screen::Game) audio.music("battle");
-    else if (s != Screen::Results) audio.music("title");
+    if (s == Screen::Game) { if (prevScreen_ != Screen::Settings && prevScreen_ != Screen::Controls) audio.music("battle"); }
+    else if (s != Screen::Results && !inPauseMenu_) audio.music("title");
 }
 
 void App::beginLoading(GameMode mode, const std::string& mapId) {
@@ -223,7 +239,8 @@ void App::frame(float dt) {
         if (screen_ == Screen::Results) drawResults();
     } else {
         // sessao de rede continua rodando nas telas de lobby/conexao
-        if (session) {
+        // (Configuracoes/Controles abertos pela pausa de uma partida local: a simulacao fica congelada)
+        if (session && !(inPauseMenu_ && offlinePausable_)) {
             LocalInput idle;
             session->update(dt, idle);
             if (session->matchStarted) { session->matchStarted = false; enterGame(); }
@@ -272,6 +289,11 @@ int App::run(int argc, char** argv) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) input.event(e);
         input.endFrame(dt);
+        gfx.beginFrame();   // modo Preencher: o quadro vai para o alvo intermediario
+        // controle desconectado ou janela sem foco: abre a pausa (fora do modo demonstracao)
+        if (input.takeFocusLost() && screen_ == Screen::Game && !paused_ && autoMode_.empty()) {
+            paused_ = true; pauseSel_ = 0; pauseAnim_ = 0.f; radialOpen_ = false;
+        }
         if (input.quitRequested()) running_ = false;
         if (input.hotkeyExit() && screen_ != Screen::Controls) running_ = false;   // Start + Select: sair (padrao PortMaster)
         if (!fatal_.empty()) {

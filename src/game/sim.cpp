@@ -42,6 +42,20 @@ bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, con
     return true;
 }
 
+bool flagRetakeable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX, float band) {
+    if (f < 0 || f >= n || owners[f] == NO_TEAM || owners[f] == team) return false;
+    float df = xs[f] - castleX;
+    for (int g = 0; g < n; g++) {
+        if (g == f) continue;
+        if (band > 0 && absf(ys[g] - ys[f]) > band) continue;
+        float dg = xs[g] - castleX;
+        bool sameSide = (dg >= 0) == (df >= 0) || absf(dg) < 24.f;
+        bool closer = absf(dg) < absf(df) - 24.f;
+        if (sameSide && closer && owners[g] != team) return false;
+    }
+    return true;
+}
+
 namespace simx {
 bool canCapture(const World& w, int f, int team) {
     int c = castleOfTeam(w, team);
@@ -52,9 +66,20 @@ bool canCapture(const World& w, int f, int team) {
     const CastleDef& cd = w.map->castles[size_t(c)];
     return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->lanes.empty() ? 0.f : 96.f);
 }
+bool canRetake(const World& w, int f, int team) {
+    if (f < 0 || f >= w.numFlags || w.flags[f].owner == NO_TEAM || w.flags[f].owner == team) return false;
+    int c = castleOfTeam(w, team);
+    if (c < 0) return false;
+    uint8_t owners[MAX_FLAGS];
+    float xs[MAX_FLAGS], ys[MAX_FLAGS];
+    for (int i = 0; i < w.numFlags; i++) { owners[i] = w.flags[i].owner; xs[i] = w.flags[i].pos.x; ys[i] = w.flags[i].pos.y; }
+    const CastleDef& cd = w.map->castles[size_t(c)];
+    return flagRetakeable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->lanes.empty() ? 0.f : 96.f);
+}
 bool gatesDown(const World& w, int team) {
     if (team < 0 || team >= MAX_TEAMS || !w.teams[team].active || w.teams[team].eliminated) return false;
-    for (auto& s : w.structs) if (s.active && s.team == team && s.type == ST_GATE) return false;
+    // o castelo so fica aberto quando cai todo portao, inclusive o reforcado
+    for (auto& s : w.structs) if (s.active && s.team == team && (s.type == ST_GATE || s.type == ST_REINFGATE)) return false;
     return true;
 }
 bool dominant(const World& w, int team) {
@@ -221,18 +246,28 @@ static void updateFlags(World& w) {
             if (!u.active) continue;
             if (absf(u.body.pos.x - fl.pos.x) <= b.captureRadiusX && absf(u.body.pos.y - fl.pos.y) <= b.captureRadiusY) cnt[u.team] += 0.5f;
         }
-        // bandeira com dono fica travada para sempre (como torre derrubada no LoL)
-        if (fl.owner != NO_TEAM) { fl.capTeam = fl.owner; fl.progress = 1.f; fl.contested = false; continue; }
         int present = 0, T = -1;
         for (int t = 0; t < MAX_TEAMS; t++) if (cnt[t] > 0) { present++; T = t; }
         fl.contested = present >= 2;
-        if (present == 1 && !canCapture(w, f, T)) present = -1;  // fora da frente de avanco: nao captura
+        if (present == 1 && fl.owner != NO_TEAM) {
+            bool reopen = w.time >= b.comebackAfter && T != fl.owner && w.teams[T].active &&
+                          w.teams[T].flags < w.teams[fl.owner].flags && canRetake(w, f, T);
+            if (!reopen) { fl.capTeam = fl.owner; fl.progress = 1.f; present = -1; }
+        }
+        if (present == 1 && fl.owner == NO_TEAM && !canCapture(w, f, T)) present = -1;
         if (present == 1) {
             float mult = std::min(b.captureMaxMult, 1.f + b.capturePerExtra * (cnt[T] - 1.f));
-            if (mult < 1.f) mult = 0.75f;  // apenas tropas capturam mais devagar
+            if (mult < 1.f) mult = 0.75f;
             if (fl.capTeam != T && fl.progress > 0) {
                 fl.progress -= SIM_DT / b.neutralizeTime * mult;
-                if (fl.progress <= 0) { fl.capTeam = uint8_t(T); fl.progress = 0; }
+                if (fl.progress <= 0) {
+                    fl.progress = 0;
+                    if (fl.owner != NO_TEAM) {
+                        w.emit(EV_NEUTRAL, fl.pos.x, fl.pos.y, uint8_t(f), fl.owner);
+                        fl.owner = NO_TEAM;
+                    }
+                    fl.capTeam = uint8_t(T);
+                }
             } else {
                 fl.capTeam = uint8_t(T);
                 fl.progress += SIM_DT / b.captureTime * mult;
@@ -448,10 +483,13 @@ void Sim::step() {
         const ClassDef& cd = b.classes[h.cls];
         // borda de CIMA calculada antes de prevInput ser atualizado (usada pelos portais em updateJungle)
         h.upPressed = h.input.my < 0 && h.prevInput.my >= 0;
+        bool inHitstop = h.state == HeroState::Alive && h.hitstop > 0;
         if (h.invuln > 0) h.invuln -= SIM_DT;
-        if (h.stun > 0) h.stun -= SIM_DT;
-        if (h.freeze > 0) h.freeze -= SIM_DT;
-        if (h.stunImmune > 0) h.stunImmune -= SIM_DT;
+        if (!inHitstop) {   // o hitstop nao pode "comer" o atordoamento de quem apanhou
+            if (h.stun > 0) h.stun -= SIM_DT;
+            if (h.freeze > 0) h.freeze -= SIM_DT;
+            if (h.stunImmune > 0) h.stunImmune -= SIM_DT;
+        }
         if (h.barrier > 0) h.barrier -= SIM_DT;
         if (h.siegeBoost > 0) h.siegeBoost -= SIM_DT;
         if (h.regenDelay > 0) h.regenDelay -= SIM_DT;
@@ -459,12 +497,22 @@ void Sim::step() {
         if (h.state == HeroState::Dead) {
             h.respawn -= SIM_DT;
             if (h.respawn <= 0 && !w.teams[h.team].eliminated) doRespawn(w, h);
-        } else if (h.state == HeroState::Alive && h.hitstop > 0) {
-            // parada de impacto: congela acao e movimento; a entrada fica guardada para depois
+        } else if (inHitstop) {
+            // parada de impacto: congela acao e movimento; os toques feitos agora sao guardados
+            // e entregues no primeiro passo livre (um toque curto dentro do hitstop nao se perde)
+            uint16_t latchable = BTN_JUMP | BTN_ATTACK | BTN_SKILL1 | BTN_SKILL2 | BTN_SPECIAL;
+            if (cd.ab[AB_DEFENSE].kind != AbKind::Block) latchable |= BTN_DEFEND;   // guarda e segurar, nao toque
+            h.pressLatch |= uint16_t(h.input.buttons & ~h.prevInput.buttons & latchable);
             h.hitstop -= SIM_DT;
             if (h.hurtFlash > 0) h.hurtFlash -= SIM_DT;
+            h.prevInput = h.input;
             continue;
         } else if (h.state == HeroState::Alive) {
+            if (h.pressLatch) {
+                h.input.buttons |= h.pressLatch;
+                h.prevInput.buttons &= uint16_t(~h.pressLatch);
+                h.pressLatch = 0;
+            }
             if (h.hurtFlash > 0) h.hurtFlash -= SIM_DT;
             updateHeroActions(w, h);
             bool jumped = false;

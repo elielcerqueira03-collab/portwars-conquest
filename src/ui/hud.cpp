@@ -261,12 +261,46 @@ void App::updateGame(float dt) {
         if (paused_) pauseAnim_ = 0.f;
         audio.play(paused_ ? "menu_select" : "menu_back");
     }
-    if (paused_) {
-        if (input.repeat(P_UP) || input.repeat(P_DOWN)) { pauseSel_ ^= 1; audio.play("menu_move", 0.6f); }
+    if (!paused_) { pauseConfirm_ = -1; pauseScore_ = false; }
+    if (paused_ && pauseScore_) {
+        // "Objetivos e placar" aberto pela pausa: qualquer botao volta
+        if (input.pressed(P_B) || input.pressed(P_A)) { pauseScore_ = false; audio.play("menu_back", 0.7f); }
+    } else if (paused_ && pauseConfirm_ >= 0) {
+        if (input.repeat(P_UP) || input.repeat(P_DOWN) || input.repeat(P_LEFT) || input.repeat(P_RIGHT)) { pauseConfirm_ ^= 1; audio.play("menu_move", 0.6f); }
+        if (input.pressed(P_B)) { pauseConfirm_ = -1; audio.play("menu_back"); }
+        else if (input.pressed(P_A)) {
+            if (pauseConfirm_ == 1) { pauseConfirm_ = -1; paused_ = false; leaveSession(); go(Screen::Main); return; }
+            pauseConfirm_ = -1; audio.play("menu_back");
+        }
+    } else if (paused_) {
+        // Continuar, Objetivos, Configuracoes, Controles, [Reiniciar], Sair
+        int n = offlinePausable_ ? 6 : 5;
+        if (input.repeat(P_UP)) { pauseSel_ = (pauseSel_ + n - 1) % n; audio.play("menu_move", 0.6f); }
+        if (input.repeat(P_DOWN)) { pauseSel_ = (pauseSel_ + 1) % n; audio.play("menu_move", 0.6f); }
         if (input.pressed(P_B) && !pauseToggled) paused_ = false;
         if (input.pressed(P_A)) {
-            if (pauseSel_ == 0) paused_ = false;
-            else { leaveSession(); go(Screen::Main); return; }
+            int item = pauseSel_;
+            if (!offlinePausable_ && item >= 4) item = 5;
+            audio.play("menu_select", 0.8f);
+            switch (item) {
+                case 0: paused_ = false; break;
+                case 1: pauseScore_ = true; break;
+                case 2: settingsReturn_ = Screen::Game; go(Screen::Settings); return;
+                case 3: controlsReturn_ = Screen::Game; go(Screen::Controls); return;
+                case 4: {   // reiniciar a partida local com as mesmas regras
+                    HostSession* hs = host();
+                    if (hs) {
+                        LobbyState L = hs->lobby;
+                        int cls = mh.cls;
+                        bool tut = tutorial_;
+                        paused_ = false;
+                        startLocalMatch(L.mode, L.mapId, L.difficulty, L.timeLimit, cls, tut);
+                        return;
+                    }
+                    break;
+                }
+                default: pauseConfirm_ = 0; break;
+            }
         }
     }
 
@@ -343,16 +377,33 @@ void App::updateGame(float dt) {
             if (input.actionHeld(e.a)) local_.held |= e.b;
             if (input.actionPressed(e.a)) local_.latched |= e.b;
         }
+        // dash universal: toque duplo esquerda/direita, Shift ou o botao remapeado
+        if (input.dashDoubleTap() || input.actionPressed(GA_DASH)) local_.latched |= BTN_DASH;
     }
 
     if (!(paused_ && offlinePausable_)) session->update(dt, local_);
     if (!session) return;
     if (session->phase == Session::Phase::Lobby && !session->isHost()) { go(Screen::Lobby); return; }
     const Snapshot& v = session->view();
+    if (settings.rumble) {
+        const SnapHero& lh = v.heroes[me];
+        for (auto& e : session->fx) {
+            if ((e.type == EV_HIT || e.type == EV_CRIT) && e.b == 1 && e.a != 2 && lh.active &&
+                absf(float(e.x) - lh.x) < 8.f && absf(float(e.y) - (lh.y - 12.f)) < 8.f)
+                input.rumble(e.type == EV_CRIT || e.v >= 25 ? 0.55f : 0.3f, e.type == EV_CRIT ? 140 : 90);
+            else if (e.type == EV_HERO_DIE && e.a == me) input.rumble(1.f, 380);
+            else if (e.type == EV_STRUCT_DIE && e.b == lh.team && (e.a == ST_GATE || e.a == ST_CORE || e.a == ST_CTOWER || e.a == ST_REINFGATE))
+                input.rumble(0.7f, 260);
+        }
+    }
     wr.onEvents(session->fx, v, audio, me, settings.shake);
     session->fx.clear();
     handleFeed();
-    for (auto& m : wr.messages) toast(T(m.c_str()), 2.5f);
+    for (auto& m : wr.messages) {
+        toast(T(m.c_str()), 2.5f);
+        if (m == "hud.core_attack" || m == "hud.gate_attack") defendT_ = 6.f;
+    }
+    if (defendT_ > 0.f) defendT_ -= dt;
     wr.messages.clear();
     wr.update(dt);
     for (auto& f : feed_) f.time -= dt;
@@ -469,7 +520,10 @@ void App::drawHud() {
         gfx.glow(px + 22, py + 20, 30, teamColor(h.team), 70);
         gfx.skewBar(px, py, 44, 40, 6, rgba(teamC.r, teamC.g, teamC.b, 230));
         gfx.skewBar(px + 2, py + 2, 40, 36, 6, rgba(14, 12, 26, 240));
-        gfx.icon(IC_HERO0 + h.cls, px + 7, py + 4, 2);
+        // herois v3 usam o retrato novo (96 px desenhado a 1/3 = 32 px); os outros, o icone antigo
+        if (h.cls < CL_COUNT && gfx.heroesV3[h.cls] && gfx.portraits[h.cls])
+            gfx.sprite(gfx.portraits[h.cls], 0, 0, 96, 96, px + 6, py + 4, false, 255, Color{}, 0, 32, 32);
+        else gfx.icon(IC_HERO0 + h.cls, px + 7, py + 4, 2);
         int nx = px + 54;
         hudTextOutline(gfx,nx, py, h.name, 1, teamC);
         int lw = hudTextWidth(gfx,h.name, 1);
@@ -548,6 +602,104 @@ void App::drawHud() {
         }
     }
 
+    // linha de objetivo (abaixo das bandeiras), seta na borda quando o alvo esta fora da tela e pontos por equipe
+    if (settings.hudHints && !tutorial_ && h.state == uint8_t(HeroState::Alive)) {
+        std::string obj, sub;   // sub: segunda linha (protecao do castelo inimigo)
+        float tx = -1.f, ty = -1.f;
+        int myCastle = v.teams[h.team].castle;
+        uint8_t owners[MAX_FLAGS]; float xs[MAX_FLAGS], ys[MAX_FLAGS];
+        for (int f = 0; f < v.numFlags; f++) { owners[f] = v.flags[f].owner; xs[f] = v.flags[f].x; ys[f] = v.flags[f].y; }
+        float castleX = 0.f;
+        if (myCastle >= 0 && myCastle < int(m.castles.size())) castleX = (m.castles[size_t(myCastle)].x1 + m.castles[size_t(myCastle)].x2) * 0.5f;
+        float band = m.lanes.empty() ? 0.f : 96.f;
+        // mesma regra de sim.cpp (flagCapturable / flagRetakeable), com os dados do retrato
+        int capFlag = -1; float capD = 1e9f;
+        for (int f = 0; f < v.numFlags; f++)
+            if (owners[f] == NO_TEAM && flagCapturable(f, h.team, owners, xs, ys, v.numFlags, castleX, band)) {
+                float d = absf(xs[f] - h.x);
+                if (d < capD) { capD = d; capFlag = f; }
+            }
+        int myFlags = v.teams[h.team].flags, bestEnemy = 0;
+        for (int t = 0; t < v.numTeams; t++) if (t != h.team) bestEnemy = std::max<int>(bestEnemy, v.teams[t].flags);
+        int retake = -1;
+        if (v.time >= content.bal.comebackAfter && myFlags < bestEnemy)
+            for (int f = 0; f < v.numFlags; f++)
+                if (flagRetakeable(f, h.team, owners, xs, ys, v.numFlags, castleX, band)) { retake = f; break; }
+        // portao/nucleo inimigo mais proximo
+        int enemyGate = -1, enemyCore = -1; float gd = 1e9f, cdd = 1e9f;
+        for (size_t i = 0; i < v.structs.size(); i++) {
+            const SnapStruct& st = v.structs[i];
+            if (st.team == h.team || st.team >= MAX_TEAMS) continue;
+            float d = absf(st.x - h.x);
+            if ((st.type == ST_GATE || st.type == ST_REINFGATE) && d < gd) { gd = d; enemyGate = int(i); }
+            if (st.type == ST_CORE && d < cdd) { cdd = d; enemyCore = int(i); }
+        }
+        bool fortified = v.time < content.bal.fortifyUntil;
+        bool domination = (v.numFlags > 0 && v.time >= 300.f && myFlags * 2 > v.numFlags);
+        char buf[96];
+        if (defendT_ > 0.f && myCastle >= 0 && myCastle < int(m.castles.size())) {
+            obj = T("obj.defend"); tx = m.castles[size_t(myCastle)].core.x; ty = m.castles[size_t(myCastle)].core.y;
+        } else if (retake >= 0) {
+            obj = T("obj.comeback"); tx = xs[retake]; ty = ys[retake];
+        } else if (capFlag >= 0) {
+            std::snprintf(buf, sizeof buf, "%s %d", T("obj.capture"), capFlag + 1);
+            obj = buf; tx = xs[capFlag]; ty = ys[capFlag];
+            if (fortified) {
+                int left = int(content.bal.fortifyUntil - v.time);
+                std::snprintf(buf, sizeof buf, "%s %d:%02d", T("obj.protected"), left / 60, left % 60);
+                sub = buf;
+            }
+        } else if (enemyGate >= 0) {
+            obj = T(domination ? "obj.domination" : "obj.gate"); tx = v.structs[size_t(enemyGate)].x; ty = v.structs[size_t(enemyGate)].y;
+        } else if (enemyCore >= 0) {
+            obj = T("obj.core"); tx = v.structs[size_t(enemyCore)].x; ty = v.structs[size_t(enemyCore)].y;
+        }
+        // parado numa bandeira neutra que ainda nao pode ser capturada: diz qual vem antes
+        for (int f = 0; f < v.numFlags; f++) {
+            if (owners[f] != NO_TEAM || absf(xs[f] - h.x) > content.bal.captureRadiusX || absf(ys[f] - h.y) > content.bal.captureRadiusY) continue;
+            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, castleX, band) && capFlag >= 0) {
+                std::snprintf(buf, sizeof buf, "%s %d", T("obj.locked"), capFlag + 1);
+                obj = buf; tx = xs[capFlag]; ty = ys[capFlag];
+            }
+        }
+        if (!obj.empty()) {
+            int sz = settings.bigText ? 1 : 0;
+            int ow = hudTextWidth(gfx, obj, sz);
+            int oy = 56;
+            gfx.fillRounded(UI_W / 2 - ow / 2 - 10, oy - 3, ow + 20, sz ? 22 : 17, 6, rgba(10, 8, 24, 170));
+            hudTextOutline(gfx, UI_W / 2, oy, obj, sz, rgba(255, 236, 190), Align::Center);
+            if (!sub.empty()) hudTextOutline(gfx, UI_W / 2, oy + (sz ? 22 : 17), sub, 0, rgba(191, 244, 255), Align::Center);
+            // seta na borda da tela apontando para o alvo
+            float sx = (tx - wr.camX) * WORLD_TO_UI, sy = (ty - 12.f - wr.camY) * WORLD_TO_UI;
+            if (tx >= 0 && (sx < 0 || sx > UI_W || sy < 0 || sy > UI_H)) {
+                float pulse = 0.5f + 0.5f * std::sin(time_ * 6.f);
+                int ax = int(clampf(sx, 18.f, float(UI_W - 38))), ay = int(clampf(sy, 96.f, float(UI_H - 130)));
+                int ic = sx < 0 ? UK_ARROW_L : UK_ARROW_R;
+                gfx.glow(ax + 10, ay + 10, 18, rgba(255, 179, 71), Uint8(60 + 60 * pulse));
+                gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, ax + (sx < 0 ? -int(3 * pulse) : int(3 * pulse)), ay, false, 255, Color{}, 0, 24, 24);
+            }
+        }
+        // pontos (mesma conta de teamScore em sim.cpp): bandeira 150, portao 200 x vida, nucleo 1000 x vida
+        if (v.numTeams == 2) {
+            int pts[2] = {0, 0};
+            for (int t = 0; t < 2; t++) {
+                float sc = float(v.teams[t].flags) * 150.f;
+                for (auto& st : v.structs) {
+                    if (st.team != t) continue;
+                    if (st.type == ST_CORE) sc += 1000.f * float(st.hp) / std::max(1.f, float(st.maxHp));
+                    else if (st.type == ST_GATE) sc += 200.f * float(st.hp) / std::max(1.f, float(st.maxHp));
+                }
+                pts[t] = int(sc);
+            }
+            char pb[48];
+            std::snprintf(pb, sizeof pb, "%d", pts[0]);
+            hudTextOutline(gfx, UI_W / 2 - 8, 92, pb, 0, teamColor(0, 1), Align::Right);
+            std::snprintf(pb, sizeof pb, "%d", pts[1]);
+            hudTextOutline(gfx, UI_W / 2 + 8, 92, pb, 0, teamColor(1, 1), Align::Left);
+            hudTextOutline(gfx, UI_W / 2, 92, "x", 0, rgba(154, 147, 184), Align::Center);
+        }
+    }
+
     // canto superior direito: ouro, suprimentos, tropas e ordem atual
     {
         int rx = UI_W - 12;
@@ -573,8 +725,8 @@ void App::drawHud() {
             gfx.hudIcon(HI_WIFI, rx - hudTextWidth(gfx,std::to_string(session->pingMs) + "ms", 1) - 24, 32, 22, 255, pc);
         }
     }
-    // mensagens (abates, capturas): texto contornado, sem caixa
-    int fy = 62;
+    // mensagens (abates, capturas): texto contornado, sem caixa (abaixo da linha de objetivo do centro)
+    int fy = 110;
     for (auto& f : feed_) {
         Color c = f.color;
         c.a = Uint8(255 * clampf(f.time, 0, 1));
@@ -855,20 +1007,31 @@ void App::drawPause() {
     gfx.fill(0, 0, UI_W, UI_H, rgba(10, 8, 24, 155));
     gfx.gradient(0, 0, UI_W, UI_H, rgba(27, 22, 64, 130), rgba(74, 47, 132, 70));
     gfx.gradient(0, UI_H / 2, UI_W, UI_H / 2, rgba(74, 47, 132, 0), rgba(210, 69, 127, 55));
+    if (pauseScore_) { drawScoreboard(true); uiFooter(TK("hint.back")); return; }
     int slide = int((1.f - e) * -420.f);
-    uiCard(148 + slide, 96, 344, 300, 244, -3.f);
-    gfx.glow(320 + slide, 136, 82, rgba(255, 121, 168), 48);
-    hudText(gfx,320 + slide, 122, T("pause.title"), 2, rgba(255, 217, 119), Align::Center);
-    gfx.fill(270 + slide, 148, 100, 2, rgba(255, 179, 71, 205));
-    static const char* keys[2] = {"pause.resume", "pause.leave"};
-    for (int i = 0; i < 2; i++) {
-        int y = 184 + i * 62;
+    uiCard(160 + slide, 60, 320, 362, 244, 0.0);
+    gfx.glow(320 + slide, 92, 82, rgba(255, 121, 168), 40);
+    hudText(gfx, 320 + slide, 76, T("pause.title"), 2, rgba(255, 217, 119), Align::Center);
+    gfx.fill(280 + slide, 104, 80, 2, rgba(255, 179, 71, 205));
+    static const char* keysOff[6] = {"pause.resume", "pause.objectives", "pause.settings", "pause.controls", "pause.restart", "pause.leave"};
+    static const char* keysNet[5] = {"pause.resume", "pause.objectives", "pause.settings", "pause.controls", "pause.leave"};
+    int n = offlinePausable_ ? 6 : 5;
+    for (int i = 0; i < n; i++) {
+        int y = 122 + i * 40;
         float dy = float(i) - float(pauseSel_);
         int shift = int(6.f * (1.f - std::min(1.f, std::abs(dy))));
-        uiListItem(178 + slide + shift, y, 284, 46, T(keys[i]), i == pauseSel_, i == 0 ? UK_CHECK : UK_ARROW_L, false);
+        uiListItem(190 + slide + shift, y, 260, 30, T(offlinePausable_ ? keysOff[i] : keysNet[i]), i == pauseSel_, -1, false);
     }
-    hudText(gfx,320 + slide, 326, T(offlinePausable_ ? "pause.offline" : "pause.online"), 0, rgba(191, 244, 255), Align::Center);
-    hudText(gfx,320 + slide, 354, TK("hint.menu"), 0, rgba(154, 147, 184), Align::Center);
+    hudText(gfx, 320 + slide, 372, T(offlinePausable_ ? "pause.offline" : "pause.online"), 0, rgba(191, 244, 255), Align::Center);
+    uiFooter(TK("hint.menu"));
+    if (pauseConfirm_ >= 0) {
+        gfx.fill(0, 0, UI_W, UI_H, rgba(8, 6, 20, 150));
+        uiCard(176, 164, 288, 150, 248, 0.0);
+        hudText(gfx, 320, 182, T("pause.confirm"), 1, rgba(255, 217, 119), Align::Center);
+        hudText(gfx, 320, 208, T("pause.confirm_desc"), 0, rgba(200, 196, 226), Align::Center);
+        uiListItem(200, 236, 240, 26, T("pause.no"), pauseConfirm_ == 0, -1, true);
+        uiListItem(200, 270, 240, 26, T("pause.yes"), pauseConfirm_ == 1, -1, true);
+    }
 }
 
 void App::drawTutorial() {

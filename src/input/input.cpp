@@ -25,8 +25,14 @@ void Input::open(int index) {
     if (j) { joys_.push_back(j); logInfo("joystick sem mapeamento (modo generico): %s", SDL_JoystickName(j)); }
 }
 
+void Input::releaseAll() {
+    for (int i = 0; i < 128; i++) rawHeld_[i] = false;
+    for (int p = 0; p < P_COUNT; p++) keyHeld_[p] = false;
+}
+
 void Input::beginFrame() {
     for (int i = 0; i < 128; i++) rawPressed_[i] = false;
+    dashTap_ = false;
 }
 
 void Input::setRaw(int code, bool down) {
@@ -48,8 +54,31 @@ void Input::event(const SDL_Event& e) {
         case SDL_CONTROLLERDEVICEREMOVED:
             for (size_t i = 0; i < pads_.size(); i++)
                 if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads_[i])) == e.cdevice.which) {
-                    SDL_GameControllerClose(pads_[i]); pads_.erase(pads_.begin() + long(i)); break;
+                    SDL_GameControllerClose(pads_[i]); pads_.erase(pads_.begin() + long(i));
+                    logInfo("controle desconectado");
+                    releaseAll(); focusLost_ = true;
+                    break;
                 }
+            break;
+        case SDL_JOYDEVICEADDED: {
+            // joystick sem mapeamento de GameController (os mapeados chegam por CONTROLLERDEVICEADDED)
+            if (SDL_IsGameController(e.jdevice.which)) break;
+            bool known = false;
+            for (auto* j : joys_) if (SDL_JoystickInstanceID(j) == SDL_JoystickGetDeviceInstanceID(e.jdevice.which)) known = true;
+            if (!known) open(e.jdevice.which);
+            break;
+        }
+        case SDL_JOYDEVICEREMOVED:
+            for (size_t i = 0; i < joys_.size(); i++)
+                if (SDL_JoystickInstanceID(joys_[i]) == e.jdevice.which) {
+                    SDL_JoystickClose(joys_[i]); joys_.erase(joys_.begin() + long(i));
+                    logInfo("joystick desconectado");
+                    releaseAll(); focusLost_ = true;
+                    break;
+                }
+            break;
+        case SDL_WINDOWEVENT:
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { releaseAll(); focusLost_ = true; }
             break;
         case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP:
             setRaw(e.cbutton.button, e.type == SDL_CONTROLLERBUTTONDOWN);
@@ -109,6 +138,16 @@ static int logicalToRaw(Pad p) {
 
 void Input::endFrame(float dt) {
     updateKeys();
+    // toque duplo esquerda/direita para dash (janela de 0.22 s)
+    if (dashTapT_ >= 0.f) {
+        dashTapT_ -= dt;
+        if (dashTapT_ < 0.f) { dashTapT_ = -1.f; dashTapDir_ = 0; }
+    }
+    auto tapDir = [&](int dir, bool just) {
+        if (!just) return;
+        if (dashTapDir_ == dir && dashTapT_ >= 0.f) { dashTap_ = true; dashTapT_ = -1.f; dashTapDir_ = 0; }
+        else { dashTapDir_ = dir; dashTapT_ = 0.22f; }
+    };
     // analogicos e direcionais
     ax_ = ay_ = rx_ = 0;
     for (auto* c : pads_) {
@@ -146,6 +185,8 @@ void Input::endFrame(float dt) {
             if (repeatT_[p] > 0.38f) { repeatT_[p] -= 0.09f; repeatFire_[p] = true; }
         } else repeatT_[p] = 0;
     }
+    tapDir(-1, pressed_[P_LEFT]);
+    tapDir(1, pressed_[P_RIGHT]);
     if (std::fabs(ax_) < dz) ax_ = 0;
     if (std::fabs(ay_) < dz) ay_ = 0;
     if (std::fabs(rx_) < dz) rx_ = 0;
@@ -156,7 +197,7 @@ static Pad defaultPadFor(GameAction a) {
     switch (a) {
         case GA_JUMP: return P_A; case GA_ATTACK: return P_B; case GA_SKILL1: return P_X; case GA_SKILL2: return P_Y;
         case GA_SPECIAL: return P_R1; case GA_DEFEND: return P_R2; case GA_INTERACT: return P_L1; case GA_MENU: return P_L2;
-        case GA_PAUSE: return P_START; case GA_MAP: return P_SELECT; default: return P_A;
+        case GA_PAUSE: return P_START; case GA_MAP: return P_SELECT; case GA_DASH: return P_A; default: return P_A; // dash: sem pad padrao (-1 no settings)
     }
 }
 
@@ -172,6 +213,7 @@ static const SDL_Scancode kKeyActions[GA_COUNT] = {
     SDL_SCANCODE_R,       // GA_MENU     (recrutar/construir)
     SDL_SCANCODE_ESCAPE,  // GA_PAUSE
     SDL_SCANCODE_TAB,     // GA_MAP
+    SDL_SCANCODE_LSHIFT,  // GA_DASH
 };
 
 const char* keyLabel(GameAction a) { return SDL_GetScancodeName(kKeyActions[a]); }
@@ -187,11 +229,21 @@ void Input::updateKeys() {
 
 bool Input::actionHeld(GameAction a) const {
     if (kbHeld_[a]) return true;
-    int raw = st_ ? st_->buttons[a] : logicalToRaw(defaultPadFor(a));
+    int raw = st_ ? st_->buttons[a] : -1;
+    if (raw < 0) return false;
     return rawHeld_[rawSlot(raw)];
 }
 
 bool Input::actionPressed(GameAction a) const {
-    int raw = st_ ? st_->buttons[a] : logicalToRaw(defaultPadFor(a));
-    return rawPressed_[rawSlot(raw)] || kbPressed_[a];
+    if (kbPressed_[a]) return true;
+    int raw = st_ ? st_->buttons[a] : -1;
+    if (raw < 0) return false;
+    return rawPressed_[rawSlot(raw)];
+}
+
+void Input::rumble(float strength, int ms) {
+    if (!st_ || !st_->rumble || pads_.empty()) return;
+    Uint16 lo = Uint16(std::max(0.f, std::min(1.f, strength * 0.6f)) * 65535.f);
+    Uint16 hi = Uint16(std::max(0.f, std::min(1.f, strength)) * 65535.f);
+    SDL_GameControllerRumble(pads_[0], lo, hi, Uint32(std::max(0, ms)));
 }

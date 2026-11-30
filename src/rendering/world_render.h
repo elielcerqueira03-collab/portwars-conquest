@@ -22,7 +22,7 @@ public:
     void onEvents(const std::vector<GameEvent>& evs, const Snapshot& s, Audio& audio, int localSlot, bool shakeOn);
     void update(float dt);
     SDL_Texture* minimap(Gfx& g);
-    void shake(float amount) { shake_ = std::max(shake_, amount); }
+    void shake(float amount, float dx = 0.f, float dy = 0.f);
     int shakeX() const { return shakeX_; }
     int shakeY() const { return shakeY_; }
     float camX = 0, camY = 0;
@@ -41,6 +41,7 @@ private:
     // tileset "sanctuary" e elementos de selva (sanctuary_render.cpp)
     bool sanct() const;
     void prepareSanct();
+    void ensureSanctDark(Gfx& g);
     void drawSanctBack(Gfx& g, float time);
     void drawSanctTiles(Gfx& g, float time);
     void drawSanctDecor(Gfx& g, float time, bool hanging);
@@ -55,22 +56,28 @@ private:
         float lastX = 0, lastVx = 0, runDist = 0, lean = 0, squash = 0, turnT = 0, takeoffT = 0, wallT = 0, buffT = 0, lineT = 0;
         int8_t lastFacing = 1;
         int lastHp = -1, lastGold = -1;
-        float aliveT = 9.f, skidDir = 0;
+        float aliveT = 9.f, skidDir = 0, dashBurst = 0;
         float petX[4] = {0, 0, 0, 0}, petY[4] = {0, 0, 0, 0};   // pets de bencao seguindo o heroi
         bool petOn[4] = {false, false, false, false};   // tempo desde que renasceu; sentido da derrapagem (velocidade)
         Ghost ghosts[6]; int gi = 0;
+        int lastFrame = 0, lastW = 0, lastH = 0;
+        float lastDX = 0, lastDY = 0;
+        bool lastFlip = false, lastDrawn = false;
     };
     HeroFx hfx_[MAX_HEROES];
+    uint8_t whiteHero_[MAX_HEROES] = {}, whiteUnit_[MAX_UNITS] = {}, whiteStruct_[MAX_STRUCTS] = {}, whiteCreature_[MAX_CREATURES] = {};
     void impact(float x, float y, int type, float scale, bool crit);
     void drawNina(Gfx& g);
     float ninaT_ = -1.f;   // evento da Nina: tempo desde que apareceu (-1 = fora de cena)
     std::vector<uint8_t> depth_, dark_;
+    SDL_Texture* darkTex_ = nullptr;
+    const Map* darkFor_ = nullptr;
     std::vector<int8_t> decorIdx_;
     std::vector<float> padFx_;
     const Map* map_ = nullptr;
     SDL_Texture* mini_ = nullptr;
     const Map* miniFor_ = nullptr;
-    float shake_ = 0;
+    float shake_ = 0, shakeDirX_ = 0, shakeDirY_ = 0;
     int shakeX_ = 0, shakeY_ = 0;
     uint32_t rng_ = 99;
     float camSlowT_ = 0;

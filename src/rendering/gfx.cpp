@@ -95,11 +95,15 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     SDL_RendererInfo info;
     if (SDL_GetRendererInfo(ren_, &info) == 0) logInfo("video: renderizador %s", info.name);
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
-    // ampliacao so por numero inteiro (como em Celeste): sem pixels de tamanhos diferentes; sobra vira borda preta
     SDL_RenderSetIntegerScale(ren_, SDL_TRUE);
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
     worldTarget = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, VIEW_W, VIEW_H);
     if (!worldTarget) { err = std::string("alvo de renderizacao: ") + SDL_GetError(); return false; }
+    // alvo do modo Preencher: ampliado com filtro linear (dica lida na criacao; nao exige SDL 2.0.12)
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W, UI_H);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    if (uiTarget_) SDL_SetTextureBlendMode(uiTarget_, SDL_BLENDMODE_BLEND);
     int imgFlags = IMG_INIT_PNG;
     if ((IMG_Init(imgFlags) & imgFlags) != imgFlags) logWarn("SDL_image sem PNG: %s", IMG_GetError());
 
@@ -133,6 +137,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
         std::string key = classKey(c);
         portraits[c] = loadOptional("heroes/" + key + "/portrait.png");
         emblems[c] = loadOptional("heroes/" + key + "/emblem.png");
+        std::string v3 = "sprites/heroes_v3/" + key + ".png";
+        if (fileExists(joinPath(base_, "assets/" + v3))) heroesV3[c] = loadOptional(v3);
+        if (heroesV3[c]) { int tw = 0, th = 0; SDL_QueryTexture(heroesV3[c], nullptr, nullptr, &tw, &th); heroesV3Cell[c] = th / 4; }
+        std::string sp = "heroes/" + key + "/splash.png";
+        if (fileExists(joinPath(base_, "assets/" + sp))) splash[c] = loadOptional(sp);
     }
     static const char* themes[4] = {"valley", "forest", "ruins", "sanctuary"};
     for (int t = 0; t < 3; t++)
@@ -210,6 +219,9 @@ void Gfx::shutdown() {
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
         if (emblems[c]) SDL_DestroyTexture(emblems[c]);
+        if (heroesV3[c]) SDL_DestroyTexture(heroesV3[c]);
+        if (splash[c]) SDL_DestroyTexture(splash[c]);
+        heroesV3[c] = splash[c] = nullptr;
         portraits[c] = emblems[c] = nullptr;
     }
     for (int l = 0; l < 4; l++) if (bg[3][l] && bg[3][l] != bg[0][l]) SDL_DestroyTexture(bg[3][l]);
@@ -220,6 +232,24 @@ void Gfx::shutdown() {
     IMG_Quit();
 }
 
+void Gfx::setScaleFill(bool fill) {
+    scaleFill_ = fill;
+    if (ren_) SDL_RenderSetIntegerScale(ren_, fill ? SDL_FALSE : SDL_TRUE);
+}
+
+void Gfx::beginFrame() {
+    // no modo Preencher a interface inteira e desenhada num alvo 640x480 e depois ampliada para a tela
+    if (scaleFill_ && uiTarget_) {
+        SDL_SetRenderTarget(ren_, uiTarget_);
+        SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
+        SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
+        SDL_RenderClear(ren_);
+    } else {
+        SDL_SetRenderTarget(ren_, nullptr);
+        SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
+    }
+}
+
 void Gfx::beginWorld() {
     SDL_SetRenderTarget(ren_, worldTarget);
     SDL_RenderSetLogicalSize(ren_, 0, 0);
@@ -228,7 +258,7 @@ void Gfx::beginWorld() {
 }
 
 void Gfx::endWorld(int sx, int sy) {
-    SDL_SetRenderTarget(ren_, nullptr);
+    SDL_SetRenderTarget(ren_, (scaleFill_ && uiTarget_) ? uiTarget_ : nullptr);
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
     SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
     SDL_RenderClear(ren_);
@@ -236,7 +266,36 @@ void Gfx::endWorld(int sx, int sy) {
     SDL_RenderCopy(ren_, worldTarget, nullptr, &dst);
 }
 
+void Gfx::present() {
+    if (scaleFill_ && uiTarget_) {
+        int outW = UI_W, outH = UI_H;
+        SDL_GetRendererOutputSize(ren_, &outW, &outH);
+        SDL_SetRenderTarget(ren_, nullptr);
+        SDL_RenderSetLogicalSize(ren_, 0, 0);
+        SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
+        SDL_RenderClear(ren_);
+        // maior 4:3 que ocupa a altura toda (sem faixas pretas em cima/embaixo)
+        int dstH = outH, dstW = outH * UI_W / UI_H;
+        if (dstW > outW) { dstW = outW; dstH = outW * UI_H / UI_W; }
+        int dstX = (outW - dstW) / 2, dstY = (outH - dstH) / 2;
+        SDL_Rect dst{dstX, dstY, dstW, dstH};
+        SDL_RenderCopy(ren_, uiTarget_, nullptr, &dst);
+        SDL_SetRenderTarget(ren_, nullptr);
+    }
+    SDL_RenderPresent(ren_);
+}
+
 bool Gfx::screenshot(const std::string& path) {
+    // no modo Preencher o quadro final esta no alvo intermediario (a janela so recebe a copia no present)
+    if (scaleFill_ && uiTarget_) {
+        SDL_SetRenderTarget(ren_, uiTarget_);
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, UI_W, UI_H, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!s) return false;
+        bool ok = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_RGBA32, s->pixels, s->pitch) == 0 && IMG_SavePNG(s, path.c_str()) == 0;
+        SDL_FreeSurface(s);
+        SDL_SetRenderTarget(ren_, nullptr);
+        return ok;
+    }
     int w, h;
     SDL_GetRendererOutputSize(ren_, &w, &h);
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);

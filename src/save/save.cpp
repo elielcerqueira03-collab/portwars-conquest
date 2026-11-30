@@ -23,6 +23,7 @@ void Settings::resetButtons() {
     buttons[GA_MENU] = GCB_LTRIGGER;
     buttons[GA_PAUSE] = GCB_START;
     buttons[GA_MAP] = GCB_BACK;
+    buttons[GA_DASH] = -1;          // padrao: toque duplo na direcao (remapeavel)
 }
 
 const char* achievementKey(int a) {
@@ -61,6 +62,11 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.particles = j.flag("particles", st.particles);
             st.parallax = j.flag("parallax", st.parallax);
             st.shake = j.flag("shake", st.shake);
+            st.hudHints = j.flag("hudHints", st.hudHints);
+            st.rumble = j.flag("rumble", st.rumble);
+            st.bigText = j.flag("bigText", st.bigText);
+            st.reduceFlashes = j.flag("reduceFlashes", st.reduceFlashes);
+            st.scaleFill = j.flag("scaleFill", st.scaleFill);
             st.fps = int(j.num("fps", st.fps)) == 30 ? 30 : 60;
             st.lastIp = j.str("lastIp", st.lastIp).substr(0, 40);
             st.onlineServer = j.str("onlineServer", "").substr(0, 128);
@@ -71,11 +77,13 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.prefClass = int(j.num("prefClass", 0));
             st.cosmetic = int(j.num("cosmetic", 0));
             st.tutorialDone = j.flag("tutorialDone", false);
+            st.firstRunDone = j.flag("firstRunDone", st.firstRunDone);
             st.lastToken = uint32_t(j.num("lastToken", 0));
             st.lastHost = j.str("lastHost", "");
             const Json& b = j["buttons"];
-            if (b.isArray() && int(b.size()) == GA_COUNT)
-                for (int i = 0; i < GA_COUNT; i++) st.buttons[i] = int(b.at(size_t(i)).asNumber(st.buttons[i]));
+            // config antigo pode nao ter GA_DASH: mantem padrao seguro sem quebrar
+            if (b.isArray() && int(b.size()) <= GA_COUNT)
+                for (int i = 0; i < int(b.size()); i++) st.buttons[i] = int(b.at(size_t(i)).asNumber(st.buttons[i]));
             auto clampv = [](int& v, int lo, int hi) { if (v < lo) v = lo; if (v > hi) v = hi; };
             clampv(st.musicVol, 0, 100); clampv(st.sfxVol, 0, 100);
             clampv(st.gamePort, 1024, 65535); clampv(st.discoveryPort, 1024, 65535);
@@ -114,6 +122,11 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("particles", Json::boolean(st.particles));
     j.set("parallax", Json::boolean(st.parallax));
     j.set("shake", Json::boolean(st.shake));
+    j.set("hudHints", Json::boolean(st.hudHints));
+    j.set("rumble", Json::boolean(st.rumble));
+    j.set("bigText", Json::boolean(st.bigText));
+    j.set("reduceFlashes", Json::boolean(st.reduceFlashes));
+    j.set("scaleFill", Json::boolean(st.scaleFill));
     j.set("fps", Json::number(st.fps));
     j.set("lastIp", Json::string(st.lastIp));
     j.set("onlineServer", Json::string(st.onlineServer));
@@ -126,6 +139,7 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("prefClass", Json::number(st.prefClass));
     j.set("cosmetic", Json::number(st.cosmetic));
     j.set("tutorialDone", Json::boolean(st.tutorialDone));
+    j.set("firstRunDone", Json::boolean(st.firstRunDone));
     j.set("lastToken", Json::number(double(st.lastToken)));
     j.set("lastHost", Json::string(st.lastHost));
     Json b = Json::array();

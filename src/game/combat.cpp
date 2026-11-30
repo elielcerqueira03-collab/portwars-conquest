@@ -6,6 +6,7 @@
 namespace simx {
 
 static constexpr uint16_t HERO_HIT_BASE = 65000;
+static constexpr float kLightStun = 0.25f;   // ate aqui e hitstun leve (sem imunidade); acima, controle pesado
 
 float heroMaxHp(const World& w, const Hero& h) {
     return w.bal->classes[h.cls].hp * (1.f + w.bal->lvlHp * float(h.level - 1));
@@ -49,6 +50,10 @@ static void heroDie(World& w, Hero& h, int killer) {
     h.hp = 0;
     h.act = -1;
     h.blocking = false;
+    h.blockTime = 0;
+    h.pressLatch = 0;
+    h.dashTime = h.dashIframes = h.dashCd = 0;
+    h.airDashLeft = int8_t(w.bal->dash.airDashes);
     h.stun = h.freeze = 0;
     h.respawn = (b.respawnTime + b.respawnPerMin * w.time / 60.f) * (w.state == MatchState::SuddenDeath ? 1.5f : 1.f);
     // equipe em desvantagem renasce um pouco mais rapido
@@ -94,6 +99,7 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     Hero& h = w.heroes[slot];
     const Balance& b = *w.bal;
     if (!h.active || h.state != HeroState::Alive || h.invuln > 0 || d.team == h.team) return false;
+    if (h.dashIframes > 0) return false;   // inicio do dash atravessa golpes
     float amt = d.amount;
     bool fromFront = (d.srcX - h.body.pos.x) * float(h.facing) >= 0;
     bool crit = false;
@@ -107,7 +113,8 @@ bool damageHero(World& w, int slot, DmgInfo d) {
         d.knockX *= 0.3f; d.knockY = 0; d.stun = 0; d.freeze *= 0.5f;
         w.emit(EV_BLOCK, h.body.pos.x + h.facing * 6.f, h.body.pos.y - 12, h.slot);
     }
-    if (h.barrier > 0) amt *= (1.f - h.barrierMult);
+    // barreira: "value" no JSON e o divisor do dano (1,6 = toma 62%; 2,0 = toma 50%)
+    if (h.barrier > 0 && h.barrierMult > 1.f) amt /= h.barrierMult;
     if (d.fromUnit) amt *= b.unitVsHero;
     if (w.teams[h.team].abyssBuff > 0) amt *= b.abyssArmor;   // Folego do Abismo
     float def = heroDefense(w, h);
@@ -121,19 +128,36 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     }
     h.body.vel.x = d.knockX;
     if (d.knockY > 0) { h.body.vel.y = -d.knockY; h.body.onGround = false; }
-    if (d.stun > 0 && h.stunImmune <= 0) {
-        h.stun = std::min(d.stun, b.maxStun);
-        h.stunImmune = h.stun + b.stunImmunity;
-        if (h.stun >= 0.15f) { h.act = -1; h.blocking = false; }
+    // a imunidade e lida uma vez: o atordoamento do mesmo golpe nao pode bloquear o congelamento
+    bool immune = h.stunImmune > 0;
+    if (d.stun > 0 && d.freeze <= 0) {
+        if (d.stun <= kLightStun) {
+            // hitstun leve (golpes basicos): atordoa sem ligar a imunidade, para nao "gastar" o controle pesado
+            h.stun = std::max(h.stun, std::min(d.stun, b.maxStun));
+            if (h.stun >= 0.15f) { h.act = -1; h.blocking = false; }
+        } else if (!immune) {
+            // controle pesado: usa e respeita a imunidade (sem travar o alvo em sequencia)
+            h.stun = std::min(d.stun, b.maxStun);
+            h.stunImmune = h.stun + b.stunImmunity;
+            h.act = -1; h.blocking = false;
+        }
     }
-    if (d.freeze > 0 && h.stunImmune <= 0) {
+    if (d.freeze > 0 && !immune) {
         h.freeze = std::min(d.freeze, b.maxStun * 1.5f);
         h.stunImmune = h.freeze + b.stunImmunity;
         h.act = -1;
         w.emit(EV_FREEZE, h.body.pos.x, h.body.pos.y - 10, h.slot);
     }
     h.hurtFlash = 0.1f;
-    h.hitstop = std::max(h.hitstop, d.hitstop > 0 ? d.hitstop : clampf(0.035f + amt * 0.0025f, 0.035f, 0.12f) * (blocked ? 0.5f : 1.f));
+    // parada de impacto igual para quem bate e quem apanha (corpo a corpo); critico e golpe final pesam mais
+    float hs = d.hitstop > 0 ? d.hitstop : clampf(0.045f + amt * 0.0015f, 0.045f, 0.09f) + (crit ? 0.02f : 0.f);
+    if (h.hp <= 0) hs = 0.12f;
+    if (blocked) hs *= 0.5f;
+    h.hitstop = std::max(h.hitstop, hs);
+    if (!d.projectile && !d.fromUnit && d.srcHero >= 0 && d.srcHero < MAX_HEROES) {
+        Hero& atk = w.heroes[d.srcHero];
+        if (atk.active && atk.state == HeroState::Alive) atk.hitstop = std::max(atk.hitstop, hs);
+    }
     w.emit(crit ? EV_CRIT : EV_HIT, h.body.pos.x, h.body.pos.y - 12, blocked ? 1 : 0, 1, uint16_t(amt), uint8_t(d.fx + 1));
     if (h.hp <= 0) heroDie(w, h, d.srcHero);
     return true;
@@ -187,7 +211,7 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     float amt = d.amount * d.structMult;
     if (!s.built) amt *= 1.5f;
     if (d.team < MAX_TEAMS && w.teams[d.team].bossBuff > 0) amt *= b.boss.buffStructMult;   // Bencao do Colosso
-    if (w.time < b.fortifyUntil && (s.type == ST_GATE || s.type == ST_CORE || s.type == ST_CTOWER)) amt *= b.fortifyMult;
+    if (w.time < b.fortifyUntil && (s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE || s.type == ST_CTOWER)) amt *= b.fortifyMult;
     // dominio do mapa ou fase final: portoes e nucleo ficam frageis
     if ((s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE) && d.team < MAX_TEAMS && pressure(w, d.team)) amt *= 2.0f;
     if (amt < 1) amt = 1;
@@ -328,7 +352,7 @@ static bool alreadyHit(Hero& h, uint16_t id) {
     return false;
 }
 
-static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, float mult) {
+static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, float mult, float knockMult = 1.f) {
     DmgInfo d;
     d.amount = heroAttack(w, h) * a.dmg * mult * (h.siegeBoost > 0 ? 1.15f : 1.f);
     d.team = h.team; d.srcHero = h.slot; d.srcX = h.body.pos.x;
@@ -343,7 +367,7 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         if (!o.body.rect().overlaps(box)) continue;
         if (alreadyHit(h, uint16_t(HERO_HIT_BASE + i))) continue;
         DmgInfo dd = d;
-        if (a.kind == AbKind::Spin) dd.knockX = (o.body.pos.x >= h.body.pos.x ? 1.f : -1.f) * a.knock;
+        if (a.kind == AbKind::Spin) { dd.knockX = (o.body.pos.x >= h.body.pos.x ? 1.f : -1.f) * a.knock * knockMult; dd.knockY *= knockMult; }
         damageHero(w, i, dd);
     }
     for (int i = 0; i < MAX_UNITS; i++) {
@@ -351,7 +375,7 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         if (!u.active || u.team == h.team || !u.body.rect().overlaps(box)) continue;
         if (alreadyHit(h, u.id)) continue;
         DmgInfo dd = d;
-        if (a.kind == AbKind::Spin) dd.knockX = (u.body.pos.x >= h.body.pos.x ? 1.f : -1.f) * a.knock;
+        if (a.kind == AbKind::Spin) { dd.knockX = (u.body.pos.x >= h.body.pos.x ? 1.f : -1.f) * a.knock * knockMult; dd.knockY *= knockMult; }
         damageUnit(w, i, dd);
     }
     if (w.boss.alive() && w.boss.rect().overlaps(box) && !alreadyHit(h, BOSS_HIT_ID)) {
@@ -365,14 +389,17 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         damageCreature(w, i, dd);
     }
     hitLevers(w, box);
-    if (h.hitCount > hitsBefore) h.hitstop = std::max(h.hitstop, a.kind == AbKind::Slam || a.dmg >= 1.5f ? 0.08f : 0.05f);
+    // herois: a parada do atacante sai em damageHero (simetrica); tropas, chefe e monstros dao uma curta
+    if (h.hitCount > hitsBefore) h.hitstop = std::max(h.hitstop, 0.04f);
+    bool hitStruct = false;
     for (int i = 0; i < MAX_STRUCTS; i++) {
         Structure& s = w.structs[i];
         if (!s.active || s.team == h.team || !s.rect().overlaps(box)) continue;
         if (alreadyHit(h, s.id)) continue;
         DmgInfo dd = d; dd.srcX = h.body.pos.x + h.facing * 4.f;
-        damageStruct(w, i, dd);
+        if (damageStruct(w, i, dd)) hitStruct = true;
     }
+    if (hitStruct) h.hitstop = std::max(h.hitstop, 0.03f);   // estrutura tambem "segura" o golpe
 }
 
 static void startAction(World& w, Hero& h, int slot) {
@@ -507,15 +534,25 @@ static void fireAbility(World& w, Hero& h, const AbilityDef& a) {
 void updateHeroActions(World& w, Hero& h) {
     const ClassDef& cd = w.bal->classes[h.cls];
     for (float& c : h.cd) c = std::max(0.f, c - SIM_DT);
+    if (h.dashCd > 0) h.dashCd -= SIM_DT;
+    if (h.dashIframes > 0) h.dashIframes -= SIM_DT;
     bool canAct = h.state == HeroState::Alive && h.stun <= 0 && h.freeze <= 0;
     auto pressed = [&](uint16_t bt) { return (h.input.buttons & bt) && !(h.prevInput.buttons & bt); };
     const AbilityDef& def = cd.ab[AB_DEFENSE];
     if (def.kind == AbKind::Block) {
         bool want = canAct && (h.input.buttons & BTN_DEFEND) && h.act < 0 && h.cd[AB_DEFENSE] <= 0;
+        // a guarda tem tempo maximo ("duration" da classe ou blockMaxHold); passou disso, entra em recarga
+        float maxHold = def.duration > 0.f ? def.duration : w.bal->blockMaxHold;
+        if (want) {
+            h.blockTime += SIM_DT;
+            if (h.blockTime > maxHold) want = false;
+        }
         if (h.blocking && !want) h.cd[AB_DEFENSE] = def.cooldown * heroCooldownMult(w, h);
+        if (!want) h.blockTime = 0.f;
         h.blocking = want;
     } else {
         h.blocking = false;
+        h.blockTime = 0.f;
     }
     if (canAct) {
         int want = -1;
@@ -530,7 +567,32 @@ void updateHeroActions(World& w, Hero& h) {
             const AbilityDef& cur = cd.ab[h.act];
             if (h.actTime >= cur.startup + cur.active) h.act = -1;
         }
+        // habilidade cancela a recuperacao do ataque basico (golpe -> habilidade sem espera)
+        if ((want == AB_SKILL1 || want == AB_SKILL2 || want == AB_SPECIAL) && h.act == AB_BASIC && h.cd[want] <= 0) {
+            const AbilityDef& cur = cd.ab[AB_BASIC];
+            if (h.actTime >= cur.startup + cur.active) { h.act = -1; h.comboQueued = false; }
+        }
         if (want >= 0 && h.act < 0 && h.cd[want] <= 0 && !h.blocking) startAction(w, h, want);
+        // dash universal: cancela a recuperacao de qualquer acao; 1 por pulo no ar
+        if (pressed(BTN_DASH) && h.dashCd <= 0 && h.dashTime <= 0 && (h.body.onGround || h.airDashLeft > 0)) {
+            bool canDash = h.act < 0;
+            if (!canDash) {
+                const AbilityDef& cur = cd.ab[h.act];
+                canDash = h.actTime >= cur.startup + cur.active;
+            }
+            if (canDash) {
+                const Balance::DashDef& dd = w.bal->dash;
+                h.act = -1; h.comboQueued = false; h.blocking = false; h.blockTime = 0.f;
+                h.dashDir = int8_t(h.input.mx != 0 ? (h.input.mx > 0 ? 1 : -1) : h.facing);
+                h.facing = h.dashDir;
+                h.dashTime = dd.time;
+                h.dashIframes = dd.iframes;
+                h.dashCd = dd.cooldown;
+                bool air = !h.body.onGround;
+                if (air) h.airDashLeft--;
+                w.emit(EV_DASH, h.body.pos.x, h.body.pos.y, h.slot, air ? 1 : 0);
+            }
+        }
     }
     if (h.comboWindow > 0) h.comboWindow -= SIM_DT;
     if (h.act < 0) return;
@@ -564,7 +626,9 @@ void updateHeroActions(World& w, Hero& h) {
                 h.spinTick -= SIM_DT;
                 if (h.spinTick <= 0) { h.hitCount = 0; h.spinTick = 0.2f; }
                 Rect box(h.body.pos.x - a.radius, h.body.pos.y - a.hitY - a.hitH * 0.5f, a.radius * 2, a.hitH);
-                meleeHit(w, h, a, box, 1.f);
+                // acertos do meio empurram pouco (o alvo fica na area); so a ultima volta lanca longe
+                bool lastTurn = e - t1 < 0.2f;
+                meleeHit(w, h, a, box, 1.f, lastTurn ? 1.f : 0.25f);
                 break;
             }
             case AbKind::Dodge:

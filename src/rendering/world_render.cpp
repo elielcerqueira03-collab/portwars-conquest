@@ -3,9 +3,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "../audio/audio.h"
 #include "../core/loc.h"
+#include "../core/log.h"
 #include "../game/sim.h"
 
 void WorldRenderer::reset(const Map* m) {
@@ -14,11 +16,25 @@ void WorldRenderer::reset(const Map* m) {
     parts.clear();
     fx.reset();
     for (auto& hf : hfx_) hf = HeroFx();
+    std::memset(whiteHero_, 0, sizeof whiteHero_);
+    std::memset(whiteUnit_, 0, sizeof whiteUnit_);
+    std::memset(whiteStruct_, 0, sizeof whiteStruct_);
+    std::memset(whiteCreature_, 0, sizeof whiteCreature_);
+    if (darkTex_) SDL_DestroyTexture(darkTex_);
+    darkTex_ = nullptr;
+    darkFor_ = nullptr;
     ghost = BuildGhost();
     messages.clear();
     levelUps.clear();
     shake_ = 0;
     camSlowT_ = 0;
+}
+
+void WorldRenderer::shake(float amount, float dx, float dy) {
+    shake_ = std::max(shake_, amount);
+    float len = std::sqrt(dx * dx + dy * dy);
+    if (len > 0.001f) { shakeDirX_ = dx / len; shakeDirY_ = dy / len; }
+    else { shakeDirX_ = shakeDirY_ = 0.f; }
 }
 
 void WorldRenderer::clampCam() {
@@ -50,11 +66,21 @@ void WorldRenderer::update(float dt) {
     if (camSlowT_ > 0) camSlowT_ = std::max(0.f, camSlowT_ - dt);
     for (auto& f : padFx_) if (f > 0) f -= dt;
     if (shake_ > 0) {
-        shake_ = std::max(0.f, shake_ - dt * 10.f);
+        shake_ = std::max(0.f, shake_ - dt * 13.f);
         rng_ = rng_ * 1664525u + 1013904223u;
-        shakeX_ = int((float((rng_ >> 8) & 255) / 255.f - 0.5f) * shake_ * 2);
+        float jx = (float((rng_ >> 8) & 255) / 255.f - 0.5f);
         rng_ = rng_ * 1664525u + 1013904223u;
-        shakeY_ = int((float((rng_ >> 8) & 255) / 255.f - 0.5f) * shake_ * 2);
+        float jy = (float((rng_ >> 8) & 255) / 255.f - 0.5f);
+        bool directional = shakeDirX_ != 0.f || shakeDirY_ != 0.f;
+        if (directional) {
+            float ax = shakeDirX_ * shake_ * (1.3f + 0.4f * std::fabs(jx));
+            float ay = shakeDirY_ * shake_ * (1.3f + 0.4f * std::fabs(jy));
+            shakeX_ = int(ax + jx * shake_ * 0.45f);
+            shakeY_ = int(ay + jy * shake_ * 0.45f);
+        } else {
+            shakeX_ = int(jx * shake_ * 2.f);
+            shakeY_ = int(jy * shake_ * 2.f);
+        }
     } else shakeX_ = shakeY_ = 0;
 }
 
@@ -73,6 +99,18 @@ Color floorDust(const Map& m, float x, float y) {
     if (t == T_PLATFORM) return rgba(216, 184, 130);
     if (t == T_TRAP) return rgba(190, 150, 110);
     return rgba(196, 154, 112);
+}
+
+Color lighter(Color c, int k) {
+    return rgba(std::min(255, int(c.r) + k), std::min(255, int(c.g) + k), std::min(255, int(c.b) + k));
+}
+
+void teamOutline(Gfx& g, SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 alpha,
+                 Color tint, double angle, int dw, int dh) {
+    if (!t || alpha == 0) return;
+    static const int off[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    for (auto& o : off)
+        g.sprite(t, sx, sy, sw, sh, dx + o[0], dy + o[1], flip, alpha, tint, angle, dw, dh);
 }
 }
 
@@ -218,6 +256,9 @@ void WorldRenderer::drawDecor(Gfx& g, float time) {
 
 void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int localSlot, float time, bool parallax) {
     if (!map_) return;
+    const char* prof = std::getenv("PW_PROFILE");
+    const bool doProfile = prof && std::strcmp(prof, "1") == 0;
+    const Uint64 profStart = doProfile ? SDL_GetPerformanceCounter() : 0;
     const Map& m = *map_;
     int th = themeIndex(m.theme);
     // fundo em camadas (parallax)
@@ -228,13 +269,14 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         float f = fac[l];
         int ox = -int(std::fmod(camX * f, float(VIEW_W)));
         int oy = int((camMaxY - camY) * f * 0.6f);
-        // fundo levemente apagado e frio: personagens e efeitos se destacam (leitura do combate)
-        Color bgTint = l == 0 ? rgba(205, 205, 220) : rgba(170, 172, 195);
+        // fundo apagado e frio: personagens e efeitos saltam na leitura do combate
+        Color bgTint = l == 0 ? rgba(172, 172, 198) : rgba(142, 144, 178);
         for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * VIEW_W, oy, false, 255, bgTint, 0, VIEW_W, VIEW_H);
     }
     fx.ensure(g);
     fx.ambient(g, th, time, camX, camY, 0);
     fx.fog(g, th, time, camX, camY);   // bruma so no fundo, atras do cenario (na frente lavava as cores)
+    g.fill(0, 0, VIEW_W, VIEW_H, rgba(12, 10, 34, 42));   // tinta fria entre o parallax e o terreno jogavel
     m.setTraps(s.trapOpen);
     int myTeam = -1;
     for (auto& h : s.heroes) if (h.active && h.slot == localSlot) myTeam = h.team;
@@ -335,7 +377,8 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     drawCreatures(g, s, bal, time);
 
     // estruturas
-    for (auto& st : s.structs) {
+    for (size_t si = 0; si < s.structs.size() && si < MAX_STRUCTS; si++) {
+        const SnapStruct& st = s.structs[si];
         int x = int(st.x - camX) - 24, y = int(st.y - camY) - 64;
         if (x < -48 || x > VIEW_W || y < -64 || y > VIEW_H + 4) continue;
         int state = !st.built ? 1 : (st.hp * 10 < st.maxHp * 4 ? 2 : 0);
@@ -346,7 +389,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             tint = rgba(int(255 * pulse), int(255 * pulse), 255);
         }
         g.sprite(g.structs, st.type * 48, (team * 3 + state) * 64, 48, 64, x, y, false, 255, tint);
-        if (st.flags & 1) g.flash(g.structs, st.type * 48, (team * 3 + state) * 64, 48, 64, x, y, false, 160);
+        if ((st.flags & 1) || whiteStruct_[si]) g.flash(g.structs, st.type * 48, (team * 3 + state) * 64, 48, 64, x, y, false, 255);
         if (st.flags & 2 && int(time * 8) % 2) g.flash(g.structs, st.type * 48, (team * 3 + state) * 64, 48, 64, x, y, false, 60);
         const StructDef& d = bal.structs[st.type];
         bool showBar = !st.built || st.hp < st.maxHp;
@@ -371,7 +414,8 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     }
 
     // tropas
-    for (auto& u : s.units) {
+    for (size_t ui = 0; ui < s.units.size() && ui < MAX_UNITS; ui++) {
+        const SnapUnit& u = s.units[ui];
         int x = int(u.x - camX) - 16, y = int(u.y - camY) - 24;
         if (x < -32 || x > VIEW_W || y < -24 || y > VIEW_H) continue;
         int f;
@@ -382,7 +426,10 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         // tropas um pouco mais escuras e frias que os herois: ficam no segundo plano da leitura
         Color tint = (u.flags & 1) ? rgba(140, 210, 255) : rgba(200, 200, 215);
         if (u.flags & 32) x += (int(time * 60) & 1) ? 1 : -1;   // tremida na parada de impacto
+        Uint8 outlineA = (myTeam >= 0 && u.team != myTeam) ? 218 : 176;
+        teamOutline(g, g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, outlineA, teamColor(u.team, 1), 0, 32, 24);
         g.sprite(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 235, tint);
+        if ((u.flags & 1) || whiteUnit_[ui]) g.flash(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 255);
         if (u.flags & 16) g.flash(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 200);
         if (u.flags & 4 && int(time * 6) % 2) g.flash(g.units, f * 32, (u.team * 6 + u.type) * 24, 32, 24, x, y, u.facing < 0, 70);
         if (u.hpPct < 250) {
@@ -392,17 +439,20 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     }
 
     // herois (o local por ultimo, por cima)
+    for (auto& hf : hfx_) hf.lastDrawn = false;
     for (int pass = 0; pass < 2; pass++) {
         for (auto& h : s.heroes) {
             if (!h.active || h.state == uint8_t(HeroState::Eliminated)) continue;
             if ((h.slot == localSlot) != (pass == 1)) continue;
             // folha nova (32x32, 41 quadros) se existir; senao a antiga (24x24)
-            const bool big = g.heroes32 != nullptr;
-            SDL_Texture* htex = big ? g.heroes32 : g.heroes;
-            const int cs = big ? 32 : 24;
+            SDL_Texture* v3 = h.cls < CL_COUNT ? g.heroesV3[h.cls] : nullptr;
+            const bool big = v3 != nullptr || g.heroes32 != nullptr;
+            SDL_Texture* htex = v3 ? v3 : big ? g.heroes32 : g.heroes;
+            const int cs = v3 ? g.heroesV3Cell[h.cls] : big ? 32 : 24;
             int x = int(h.x - camX) - cs / 2, y = int(h.y - camY) - cs;
-            int sy = (h.team * CL_COUNT + h.cls) * cs;
+            int sy = v3 ? h.team * cs : (h.team * CL_COUNT + h.cls) * cs;
             HeroFx& hf = hfx_[h.slot % MAX_HEROES];
+            hf.lastDrawn = false;
             float fdt = clampf(time - hf.lastT, 0.f, 0.1f);
             if (!hf.init) { hf.lastT = time; hf.lastX = h.x; hf.lastVx = h.vx; hf.lastFacing = h.facing; hf.init = true; }
             hf.lastT = time;
@@ -444,6 +494,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             hf.lineT -= fdt;
             hf.buffT -= fdt;
             hf.ghostT -= fdt;
+            if (hf.dashBurst > 0) hf.dashBurst -= fdt;
             if (hf.land > 0) hf.land -= fdt;
             if (hf.takeoffT > 0) hf.takeoffT -= fdt;
             if (hf.turnT > 0) hf.turnT -= fdt;
@@ -472,7 +523,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f) : heroFrameFor(h, bal, time);
             // quadros extras de transicao (so quando a folha tem as 48 colunas)
             static int sheetCols = -1;
-            if (big && sheetCols < 0) { int tw = 0, th = 0; SDL_QueryTexture(htex, nullptr, nullptr, &tw, &th); sheetCols = tw / 32; }
+            if (big && sheetCols < 0) { int tw = 0, th = 0; SDL_QueryTexture(htex, nullptr, nullptr, &tw, &th); sheetCols = tw / cs; }
             if (alive) hf.aliveT += fdt; else hf.aliveT = 0;
             hf.skidDir = 0;
             if (big && sheetCols >= H2_COUNT_EXT && h.act < 0) {
@@ -487,7 +538,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 else if (alive && ground && f >= H2_RUN && f < H2_RUN + 6 && std::fabs(h.vx) < 55.f) f = H2_RUNSTART;
             }
             const bool rolling = big ? (f >= H2_ROLL && f < H2_ROLL + 4) : f == HF_ROLL;
-            const bool dash = alive && (rolling || (big && f == H2_DASH));
+            const bool dash = alive && (rolling || (big && f == H2_DASH) || hf.dashBurst > 0);
             bool fast = alive && (dash || std::fabs(h.vx) > 150.f);
             if (dash && hf.lineT <= 0) {
                 fx.line(h.x - h.vx * 0.05f, h.y - 12.f, h.vx, h.vy, 24.f, 0.16f, accent, 160);
@@ -500,7 +551,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (fast && hf.ghostT <= 0) {
                 Ghost& gh = hf.ghosts[hf.gi]; hf.gi = (hf.gi + 1) % 6;
                 gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0; gh.angle = hf.lean;
-                hf.ghostT = dash ? 0.028f : 0.035f;
+                hf.ghostT = hf.dashBurst > 0 ? 0.012f : dash ? 0.028f : 0.035f;
             }
             for (auto& gh : hf.ghosts) {
                 gh.age += fdt;
@@ -562,14 +613,15 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             int hx = int(h.x - camX) - dw / 2 + jx, hy = int(h.y - camY) - dh;
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
             bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
-            {
-                Color ol = h.slot == localSlot ? teamColor(h.team, 2) : rgba(10, 6, 18);
-                const int od[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-                for (auto& o : od) g.sprite(htex, f * cs, sy, cs, cs, hx + o[0], hy + o[1], flip, Uint8(a * 0.8f), rgba(ol.r / 3, ol.g / 3, ol.b / 3), hf.lean, dw, dh);
-            }
+            Color outline = teamColor(h.team, 1);
+            if (h.slot == localSlot) outline = lighter(outline, 45);
+            Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
+            teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean, dw, dh);
             g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean, dw, dh);
-            if (h.fxFlags & 1) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 220);
-            if (big) { x += 4; y += 8; }   // enfeites abaixo foram posicionados para a celula 24x24
+            if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255);
+            hf.lastFrame = f; hf.lastW = dw; hf.lastH = dh;
+            hf.lastDX = float(hx); hf.lastDY = float(hy); hf.lastFlip = flip; hf.lastDrawn = true;
+            if (big) { x += (cs - 24) / 2; y += cs - 24; }   // enfeites abaixo foram posicionados para a celula 24x24
             if (h.flags & SH_BARRIER) {
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 + int(std::cos(time * 6) * 9), y + 8 + int(std::sin(time * 6) * 9), false, 200, accent);
                 g.sprite(g.fx, FX_ICE * 8, 0, 8, 8, x + 8 - int(std::cos(time * 6) * 9), y + 8 - int(std::sin(time * 6) * 9), false, 200, accent);
@@ -579,12 +631,12 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 if (h.cosmetic > 0) {
                     static const int cic[4] = {0, IC_CROWN, IC_CAPE, IC_PLUME};
                     int icx = h.facing < 0 ? x + 9 : x + 7;
-                    g.sprite(g.icons, (cic[h.cosmetic] % 16) * 16, (cic[h.cosmetic] / 16) * 16, 16, 16, icx, y - 4, h.facing < 0, 255, accent, 0, 8, 8);
+                    g.sprite(g.icons, (cic[h.cosmetic] % 16) * 16, (cic[h.cosmetic] / 16) * 16, 16, 16, icx, y - 4 - (v3 ? cs - 24 : 0), h.facing < 0, 255, accent, 0, 8, 8);
                 }
             }
             if (h.slot == localSlot && h.state == uint8_t(HeroState::Alive)) {
                 int bob = int(std::sin(time * 6) * 1.5f);
-                g.sprite(g.fx, FX_STAR * 8, 0, 8, 8, x + 8, y - 12 + bob, false, 220, teamColor(h.team, 1));
+                g.sprite(g.fx, FX_STAR * 8, 0, 8, 8, x + 8, y - 12 + bob - (v3 ? cs - 24 : 0), false, 220, teamColor(h.team, 1));   // v3: heroi mais alto
             }
         }
     }
@@ -596,9 +648,13 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         double ang = std::atan2(p.vy, p.vx) * 180.0 / 3.14159;
         bool hostile = myTeam >= 0 && p.team != myTeam;
         if (hostile && g.light) {
-            // cor de perigo: todo projetil inimigo tem halo vermelho pulsante (aliado nao tem)
+            // cor de perigo: todo projetil inimigo tem halo vermelho pulsante
             int hr = 11 + int(std::sin(time * 18 + p.id) * 2);
             g.sprite(g.light, 0, 0, 64, 64, int(p.x - camX) - hr, int(p.y - camY) - hr, false, 170, rgba(255, 50, 60), 0, hr * 2, hr * 2);
+        } else if (g.light) {
+            Color pc = p.team < MAX_TEAMS ? lighter(teamColor(p.team, 1), 30) : rgba(200, 235, 255);
+            int pr = 8 + int(std::sin(time * 14 + p.id) * 1.5f);
+            g.sprite(g.light, 0, 0, 64, 64, int(p.x - camX) - pr, int(p.y - camY) - pr, false, 125, pc, 0, pr * 2, pr * 2);
         }
         if (g.vfx && p.type < 10) {
             // projetil animado + brilho + rastro
@@ -637,7 +693,24 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     fx.draw(g, camX, camY);
     parts.drawAnims(g, camX, camY);
     parts.draw(g, camX, camY);
+    // (removido: o passe que redesenhava inimigos tingidos POR CIMA cobria o sprite com a cor da equipe e
+    //  apagava o heroi; o contorno de equipe ja e desenhado por tras do sprite no laco dos herois e tropas)
     fx.grade(g);
+    for (auto& v : whiteHero_) if (v) --v;
+    for (auto& v : whiteUnit_) if (v) --v;
+    for (auto& v : whiteStruct_) if (v) --v;
+    for (auto& v : whiteCreature_) if (v) --v;
+    if (doProfile) {
+        static Uint64 profTicks = 0;
+        static int profFrames = 0;
+        profTicks += SDL_GetPerformanceCounter() - profStart;
+        if (++profFrames == 300) {
+            double ms = double(profTicks) * 1000.0 / double(SDL_GetPerformanceFrequency()) / double(profFrames);
+            logInfo("PW_PROFILE WorldRenderer::draw: %.3f ms/frame (300 frames)", ms);
+            profTicks = 0;
+            profFrames = 0;
+        }
+    }
 }
 
 // Nina, a curandeira: aparece no centro da tela de todos enquanto cura
@@ -671,9 +744,22 @@ void WorldRenderer::drawNina(Gfx& g) {
 }
 
 void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
+    const SnapHero* local = localSlot >= 0 && localSlot < MAX_HEROES && s.heroes[localSlot].active ? &s.heroes[localSlot] : nullptr;
+    int nearest = -1;
+    float nearestD2 = 1e9f;
+    for (auto& h : s.heroes) {
+        if (!h.active || h.state != uint8_t(HeroState::Alive) || h.slot == localSlot || !local) continue;
+        float dx = h.x - local->x, dy = h.y - local->y;
+        float d2 = dx * dx + dy * dy;
+        if (d2 < nearestD2) { nearestD2 = d2; nearest = int(h.slot); }
+    }
     for (auto& h : s.heroes) {
         if (!h.active || h.state != uint8_t(HeroState::Alive) || h.slot == localSlot) continue;
-        int x = int((h.x - camX) * WORLD_TO_UI), y = int((h.y - camY - 29.f) * WORLD_TO_UI);
+        bool human = !(h.flags & SH_BOT);
+        bool near = local && (h.x - local->x) * (h.x - local->x) + (h.y - local->y) * (h.y - local->y) < 90.f * 90.f;
+        if (!human && !near && int(h.slot) != nearest) continue;
+        float top = (h.cls < CL_COUNT && g.heroesV3[h.cls]) ? float(g.heroesV3Cell[h.cls]) + 5.f : 29.f;   // herois v3 sao mais altos
+        int x = int((h.x - camX) * WORLD_TO_UI), y = int((h.y - camY - top) * WORLD_TO_UI);
         if (x < -40 || x > UI_W + 40 || y < -20 || y > UI_H) continue;
         g.text(x, y, h.name, 1, teamColor(h.team, 1), Align::Center);
         int bw = 26;
@@ -701,6 +787,22 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
         float x = e.x, y = e.y;
         float vol = soundVol(x, y);
         bool near = vol > 0.05f;
+        const SnapHero& lh = s.heroes[localSlot];
+        float hdx = lh.active ? x - lh.x : 0.f, hdy = lh.active ? (y + 10.f) - lh.y : 0.f;
+        auto markFlash = [&]() {
+            auto nearest = [](float ax, float ay, float tx, float ty, float radius) {
+                float dx = tx - ax, dy = ty - ay;
+                return dx * dx + dy * dy < radius * radius;
+            };
+            for (auto& h : s.heroes)
+                if (h.active && h.state == uint8_t(HeroState::Alive) && nearest(x, y - 12.f, h.x, h.y, 18.f)) whiteHero_[h.slot] = 2;
+            for (size_t i = 0; i < s.units.size() && i < MAX_UNITS; i++)
+                if (nearest(x, y - 8.f, s.units[i].x, s.units[i].y, 16.f)) whiteUnit_[i] = 2;
+            for (size_t i = 0; i < s.structs.size() && i < MAX_STRUCTS; i++)
+                if (nearest(x, y, s.structs[i].x, s.structs[i].y, 30.f)) whiteStruct_[i] = 2;
+            for (size_t i = 0; i < s.creatures.size() && i < MAX_CREATURES; i++)
+                if (nearest(x, y, s.creatures[i].x, s.creatures[i].y, 28.f)) whiteCreature_[i] = 2;
+        };
         fx.onEvent(e, s, parts, localSlot, vol);
         switch (e.type) {
             case EV_HIT:
@@ -710,10 +812,17 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     break;
                 }
                 if (e.a != 1) impact(x, y, e.c ? e.c - 1 : (e.b == 3 ? IFX_BLUNT : IFX_CUT), e.v >= 30 ? 1.25f : 1.f, false);
-                // peso na tela: golpes fortes e de contusao tremem a camera (proporcional ao dano e a distancia)
+                if (e.a != 1 && e.a != 2) {
+                    markFlash();
+                    if (e.b == 3) {
+                        fx.glow(x, y, 3.f, 14.f, 0.16f, rgba(255, 220, 150), 170);
+                        parts.sparks(x, y, 6, 115.f, hdx >= 0.f ? -1.f : 1.f, 1.f, 0.24f, rgba(255, 225, 160));
+                    }
+                }
+                // peso na tela: o tremor acompanha a linha atacante -> vitima e decai rapido
                 if (shakeOn && near && e.a != 1) {
                     bool heavy = e.v >= 25 || (e.c && e.c - 1 == IFX_BLUNT);
-                    shake((heavy ? 2.2f + std::min<float>(e.v, 60.f) * 0.05f : 0.7f) * vol);
+                    shake((heavy ? 2.2f + std::min<float>(e.v, 60.f) * 0.05f : 0.7f) * vol, hdx, hdy);
                 }
                 if (e.a == 1) break;  // bloqueado (efeito em EV_BLOCK)
                 parts.spawn(FX_STAR, x, y, 0, 0, 0.15f);
@@ -727,7 +836,8 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 break;
             case EV_CRIT:
                 impact(x, y, e.c ? e.c - 1 : IFX_CUT, 1.5f, true);
-                if (shakeOn && near) shake(3.5f * vol);
+                markFlash();
+                if (shakeOn && near) shake(3.5f * vol, hdx, hdy);
                 parts.burst(FX_STAR, x, y, 4, 90, 0.3f, 0, rgba(255, 230, 120));
                 std::snprintf(buf, sizeof buf, "%d!", int(e.v));
                 parts.number(x, y - 8, buf, rgba(255, 210, 60), 1);
@@ -785,6 +895,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     Color mc = e.a == PJ_FIREBALL ? rgba(255, 170, 80) : e.a == PJ_ICE ? rgba(170, 230, 255)
                              : (e.a == PJ_ORB || e.a == PJ_BOLT) ? rgba(220, 150, 255) : rgba(255, 240, 200);
                     parts.anim(384, 224, 32, 32, 4, 30.f, x, y, false, 0, 0.6f, mc, true);
+                    fx.glow(x, y, 4.f, 15.f, 0.14f, mc, 130);
                 }
                 if (!near) break;
                 const char* snd = "arrow";
@@ -839,6 +950,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, tint, false);
                     parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, rgba(120, 110, 90), true);
                 };
+                fx.glow(x, y - 4.f, 5.f, e.b == 1 ? 22.f : 16.f, 0.14f, lighter(acc, 35), 140);
                 if (e.b == 1 && shakeOn && near) shake(1.2f * vol);
                 if (e.b == 3) { slash(x + 14, false); slash(x - 14, true); }
                 else slash(x, flip);
@@ -894,6 +1006,13 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
             case EV_DODGE:
                 parts.burst(FX_DUST, x, y, 4, 40, 0.3f, 0);
                 au.play("dodge", vol * 0.7f);
+                break;
+            case EV_DASH:
+                // dash universal: rastro fantasma denso + linhas de velocidade (no laco dos herois) e poeira no chao
+                if (e.a < MAX_HEROES) hfx_[e.a].dashBurst = 0.2f;
+                if (e.b == 0) parts.burst(FX_DUST, x, y, 5, 55, 0.3f, 0);
+                fx.glow(x, y - 12.f, 3.f, 12.f, 0.12f, rgba(200, 235, 255), 120);
+                au.play("dodge", vol * 0.6f);
                 break;
             case EV_BARRIER:
                 for (int k = 0; k < 12; k++) {

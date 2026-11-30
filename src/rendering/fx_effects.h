@@ -19,6 +19,7 @@ struct FxDecal {
 class WorldFx {
 public:
     FxAssets assets;
+    bool reduceFlashes = false;   // acessibilidade: sem clarao branco de tela cheia
     void ensure(Gfx& g) { assets.ensure(g); }
     void reset();
     void update(float dt);

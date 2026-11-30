@@ -15,6 +15,7 @@ struct BotBrain {
     int targetHero = -1, targetUnit = -1, targetStruct = -1;
     bool wantDefend = false;
     float buildCheck = 0, recruitCheck = 0, blockHold = 0, airX = -1, classCheck = 0;
+    int8_t blockFace = 1;
     uint16_t lastButtons = 0;
     uint32_t seq = 0;
 };
@@ -116,6 +117,7 @@ void botUpdate(World& w, int slot, BotBrain* brains, InputCmd& out, std::vector<
 
 // utilitarios
 bool canCapture(const World& w, int flag, int team);   // bandeira neutra na frente de avanco da equipe
+bool canRetake(const World& w, int flag, int team);    // bandeira inimiga retomavel apos o comeback
 bool dominant(const World& w, int team);               // maioria das bandeiras (5 min+) ou portao inimigo derrubado
 bool gatesDown(const World& w, int team);              // castelo sem nenhum portao de pe
 bool pressure(const World& w, int team);               // dominio ou fase final: ondas de elite e portoes frageis

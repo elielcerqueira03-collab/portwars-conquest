@@ -106,6 +106,31 @@ void WorldRenderer::prepareSanct() {
                     dark_[size_t(y * W + x)] = 150;
 }
 
+void WorldRenderer::ensureSanctDark(Gfx& g) {
+    if (!g.r() || !map_ || dark_.empty()) return;
+    if (darkTex_ && darkFor_ == map_) return;
+    if (darkTex_) { SDL_DestroyTexture(darkTex_); darkTex_ = nullptr; }
+    // 1 texel por tile, ampliado 16x com filtro linear: textura minuscula (cabe em qualquer GPU do RK3326),
+    // escuridao suave e UMA copia por quadro (antes eram ~1.300 retangulos)
+    const Map& m = *map_;
+    int W = m.w, H = m.h;
+    if (W <= 0 || H <= 0) return;
+    std::vector<Uint8> pixels(size_t(W * H * 4), 0);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            size_t i = size_t(y * W + x) * 4;
+            pixels[i] = 10; pixels[i + 1] = 6; pixels[i + 2] = 26;   // RGBA32: bytes na ordem R,G,B,A
+            pixels[i + 3] = dark_[size_t(y * W + x)];
+        }
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");   // a qualidade e lida na criacao da textura
+    darkTex_ = SDL_CreateTexture(g.r(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, W, H);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    if (!darkTex_) return;
+    SDL_SetTextureBlendMode(darkTex_, SDL_BLENDMODE_BLEND);
+    SDL_UpdateTexture(darkTex_, nullptr, pixels.data(), W * 4);
+    darkFor_ = map_;
+}
+
 void WorldRenderer::drawSanctBack(Gfx& g, float time) {
     if (!g.sanct) return;
     const Map& m = *map_;
@@ -116,7 +141,7 @@ void WorldRenderer::drawSanctBack(Gfx& g, float time) {
             if (!b || Map::isSolid(m.raw(tx, ty))) continue;
             int sx = tx * TILE - int(camX), sy = ty * TILE - int(camY);
             int col = (b - 1) * 4 + int(hcell(tx, ty) & 3);
-            g.sprite(g.sanct, col * 16, 9 * 16, 16, 16, sx, sy, false, 255, rgba(190, 185, 205));
+            g.sprite(g.sanct, col * 16, 9 * 16, 16, 16, sx, sy, false, 255, rgba(142, 138, 174));
             // oclusao junto aos solidos
             if (Map::isSolid(m.raw(tx, ty - 1))) { g.fill(sx, sy, 16, 3, rgba(8, 4, 16, 120)); g.fill(sx, sy + 3, 16, 2, rgba(8, 4, 16, 60)); }
             if (Map::isSolid(m.raw(tx - 1, ty))) g.fill(sx, sy, 3, 16, rgba(8, 4, 16, 90));
@@ -241,7 +266,8 @@ void WorldRenderer::drawGadgets(Gfx& g, const Snapshot& s, float time) {
 }
 
 void WorldRenderer::drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal, float time) {
-    for (auto& c : s.creatures) {
+    for (size_t ci = 0; ci < s.creatures.size() && ci < MAX_CREATURES; ci++) {
+        const SnapCreature& c = s.creatures[ci];
         int x = int(c.x - camX), y = int(c.y - camY);
         if (x < -60 || x > VIEW_W + 60 || y < -60 || y > VIEW_H + 20) continue;
         int row = 0; float hh = 20;
@@ -254,7 +280,7 @@ void WorldRenderer::drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal,
         Uint8 a = (c.flags & 2) ? 160 : 255;
         if (g.creatures) {
             g.sprite(g.creatures, frame * 80, row * 56, 80, 56, x - 40, y - 56 + 1, flip, a);
-            if (c.flags & 1) g.flash(g.creatures, frame * 80, row * 56, 80, 56, x - 40, y - 56 + 1, flip, 160);
+            if ((c.flags & 1) || whiteCreature_[ci]) g.flash(g.creatures, frame * 80, row * 56, 80, 56, x - 40, y - 56 + 1, flip, 255);
         } else g.fill(x - 8, y - int(hh), 16, int(hh), rgba(120, 90, 60));
         if (c.hpPct < 255 || (c.flags & 8)) {
             int bw = std::max(18, int(hh * 1.2f));
@@ -267,26 +293,15 @@ void WorldRenderer::drawCreatures(Gfx& g, const Snapshot& s, const Balance& bal,
 
 void WorldRenderer::drawSanctFront(Gfx& g, const Snapshot& s, float time) {
     if (!sanct() || dark_.empty()) return;
+    ensureSanctDark(g);
     const Map& m = *map_;
-    int x0 = int(camX) / TILE, y0 = int(camY) / TILE;
-    auto dk = [&](int x, int y) -> int {
-        x = clampi(x, 0, m.w - 1); y = clampi(y, 0, m.h - 1);
-        return dark_[size_t(y * m.w + x)];
-    };
-    // escuridao suavizada em quartos de tile
-    for (int ty = y0; ty <= y0 + VIEW_H / TILE + 1; ty++)
-        for (int tx = x0; tx <= x0 + VIEW_W / TILE + 1; tx++) {
-            int c = dk(tx, ty);
-            int sx = tx * TILE - int(camX), sy = ty * TILE - int(camY);
-            for (int qy = 0; qy < 2; qy++)
-                for (int qx = 0; qx < 2; qx++) {
-                    int nx = tx + (qx ? 1 : -1), ny = ty + (qy ? 1 : -1);
-                    int v = (c * 2 + dk(nx, ty) + dk(tx, ny)) / 4;
-                    if (v <= 2) continue;
-                    g.fill(sx + qx * 8, sy + qy * 8, 8, 8, rgba(10, 6, 26, v));
-                }
-        }
+    if (darkTex_) {
+        // ampliada 16x, o centro do texel (tx,ty) cai no centro do tile (tx,ty)
+        SDL_Rect dst{-int(camX), -int(camY), m.w * TILE, m.h * TILE};
+        SDL_RenderCopy(g.r(), darkTex_, nullptr, &dst);
+    }
     if (!g.light) return;
+
     auto glow = [&](float wx, float wy, int r, Color c, Uint8 a) {
         int x = int(wx - camX), y = int(wy - camY);
         if (x < -r || x > VIEW_W + r || y < -r || y > VIEW_H + r) return;

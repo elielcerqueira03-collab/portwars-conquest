@@ -3,7 +3,7 @@
   "attack": 14,
   "speed": 82,
   "defense": 16,
-  "jump": 365,
+  "jump": 380,
   "buildSpeed": 2.4,
   "buildCost": 0.65,
   "abilities": {
@@ -40,7 +40,7 @@
     "skill2": {
       "id": "portable_turret",
       "kind": "turret",
-      "cooldown": 12.0,
+      "cooldown": 14.0,
       "startup": 0.20,
       "active": 0.10,
       "recovery": 0.25

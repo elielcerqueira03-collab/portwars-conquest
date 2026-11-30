@@ -12,8 +12,9 @@
 #include "rendering/world_render.h"
 #include "save/save.h"
 
-enum class Screen { Title, Main, Play, Setup, Lan, Online, Browse, IpEntry, NameEntry, OnlineName, ServerEntry,
-                    Lobby, Connecting, Game, Results, Training, Stats, Settings, Controls, Credits };
+enum class Screen { Title, Main, Play, Setup, HeroSelect, Lan, Online, Browse, IpEntry, NameEntry, OnlineName, ServerEntry,
+                    Lobby, Connecting, Game, Results, Training, Stats, Settings, Controls, Credits,
+                    LangSelect, TutorialAsk };
 
 // Teclado virtual navegavel pelo direcional (nome do jogador, IP e endereco do servidor)
 struct VKeyboard {
@@ -77,7 +78,9 @@ private:
     void uiListItem(int x, int y, int w, int h, const std::string& label, bool sel, int icon = -1, bool compact = false);
     void uiHeader(const std::string& kicker, const std::string& title);
     void uiFooter(const std::string& text);
+    int drawButtonGlyph(int x, int y, const std::string& label);
     void drawTitleScene();
+    void drawHeroSelect();
     void drawLoading();
     void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
     void createLanRoom();
@@ -126,6 +129,16 @@ private:
     int screenshotFrames_ = -1;
     std::string autoMode_, demoMap_, initialScreen_;
     int forcedHero_ = -1;
+    bool firstRun_ = false;      // config.json inexistente: primeira execucao
+    bool hadConfig_ = false;
+    float creditsScroll_ = 330.f;   // comeca com o primeiro bloco ja visivel
+    Screen settingsReturn_ = Screen::Main, controlsReturn_ = Screen::Settings, heroReturn_ = Screen::Setup;
+    bool inPauseMenu_ = false;   // Configuracoes/Controles abertos pela pausa (partida local congelada)
+    int heroSel_ = 0, prevSetupSel_ = 0;
+    int pauseConfirm_ = -1;      // >= 0: caixa "sair da partida?" aberta (0 = nao, 1 = sim)
+    float objPulse_ = 0.f, defendT_ = 0.f;   // defendT_: alerta de castelo atacado (linha de objetivo)
+    bool pauseScore_ = false;
+    void setFullscreen(bool on);
 
     // menus
     int sel_ = 0;

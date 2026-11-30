@@ -15,8 +15,11 @@ static const char* kDiffKeys[] = {"diff.easy", "diff.normal", "diff.hard"};
 static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel", "class.carolyna"};
 static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
 
-static const int kSetRows[4][6] = {{1, 2, 11, -1, -1, -1}, {3, 4, 5, 6, 7, 11}, {0, 8, 9, 11, -1, -1}, {10, 11, -1, -1, -1, -1}};
-static const int kSetCount[4] = {3, 6, 4, 2};
+// linhas de cada aba (ids): 0 idioma 1 musica 2 efeitos 3 qualidade 4 particulas 5 parallax 6 fps 7 tremor 8 visual
+// 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar
+static const int kSetRows[4][8] = {{1, 2, 11, -1, -1, -1, -1, -1}, {12, 13, 6, 3, 4, 5, 7, 11},
+                                   {0, 14, 15, 8, 9, 10, 11, -1}, {16, 17, 18, 11, -1, -1, -1, -1}};
+static const int kSetCount[4] = {3, 8, 7, 4};
 
 static std::string timeLabel(int minutes) {
     return minutes == 0 ? std::string(T("time.unlimited")) : std::to_string(minutes) + " min";
@@ -90,12 +93,16 @@ void App::uiPanel(int x, int y, int w, int h, Uint8 alpha, bool accent) {
 }
 
 void App::uiCard(int x, int y, int w, int h, Uint8 alpha, double angle) {
-    if (gfx.glassCard) {
-        gfx.sprite(gfx.glassCard, 0, 0, 280, 250, x, y, false, alpha, Color{}, angle, w, h);
-        return;
-    }
-    gfx.fillRounded(x, y, w, h, 7, rgba(15, 11, 36, alpha));
-    gfx.frameRounded(x, y, w, h, 7, 1, rgba(191, 244, 255, 90));
+    // painel reto e opaco (sistema de design v2): pixel art nunca gira nem estica; o fundo nao vaza no texto
+    (void)angle;
+    Uint8 a = std::max<Uint8>(alpha, 228);
+    gfx.shadowRounded(x, y + 5, w, h, 8, 8, 90);
+    gfx.glow(x + w / 2, y + h / 2, std::max(40, w / 2), rgba(95, 216, 255), 14);
+    gfx.fillRounded(x, y, w, h, 7, rgba(15, 11, 36, a));
+    gfx.gradient(x + 2, y + 2, w - 4, 28, rgba(191, 244, 255, 20), rgba(191, 244, 255, 0));
+    gfx.frameRounded(x, y, w, h, 7, 1, rgba(191, 244, 255, 85));
+    gfx.fill(x + 10, y, std::min(64, w / 4), 2, rgba(255, 179, 71, 220));
+    gfx.fill(x + w - 2, y + 10, 2, 18, rgba(255, 121, 168, 110));
 }
 
 void App::uiBand(int x, int y, int w, int h, Color c) {
@@ -128,12 +135,44 @@ void App::uiHeader(const std::string& kicker, const std::string& title) {
     gfx.fill(dot, 63, 4, 2, rgba(255, 121, 168, 180));
 }
 
+int App::drawButtonGlyph(int x, int y, const std::string& label) {
+    // pilula com o nome do botao/tecla; devolve a largura usada
+    int tw = gfx.textUiWidth(label, 0);
+    int w = std::max(14, tw + 8);
+    gfx.fillRounded(x, y, w, 15, 4, rgba(34, 27, 64, 240));
+    gfx.frameRounded(x, y, w, 15, 4, 1, rgba(191, 244, 255, 170));
+    gfx.textUi(x + w / 2, y + 1, label, 0, rgba(255, 217, 119), Align::Center, false);
+    return w;
+}
+
 void App::uiFooter(const std::string& text) {
-    gfx.gradient(0, UI_H - 34, UI_W, 34, rgba(10, 8, 24, 0), rgba(10, 8, 24, 175));
-    gfx.fill(12, UI_H - 24, 14, 14, rgba(30, 24, 56, 235));
-    gfx.frame(12, UI_H - 24, 14, 14, rgba(191, 244, 255, 150));
-    gfx.textUi(19, UI_H - 23, "A", 0, rgba(255, 217, 119), Align::Center, false);
-    gfx.textUi(34, UI_H - 23, text, 0, rgba(210, 206, 236), Align::Left, false);
+    gfx.gradient(0, UI_H - 36, UI_W, 36, rgba(10, 8, 24, 0), rgba(10, 8, 24, 200));
+    // "TECLA: acao   TECLA: acao" vira pares {glifo, texto} lado a lado (antes um "A" fixo vinha sempre)
+    std::vector<std::string> parts;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t a = text.find("   ", i), b = text.find(" \xC2\xB7 ", i);   // separador: 3 espacos ou " · "
+        size_t cut = std::min(a, b);
+        parts.push_back(text.substr(i, cut == std::string::npos ? std::string::npos : cut - i));
+        if (cut == std::string::npos) break;
+        i = cut + (cut == b ? 4 : 3);
+        while (i < text.size() && text[i] == ' ') i++;
+    }
+    int x = 12, y = UI_H - 25;
+    for (auto& p : parts) {
+        if (p.empty()) continue;
+        size_t c = p.find(": ");
+        if (c != std::string::npos && c <= 18) {
+            int gw = drawButtonGlyph(x, y, p.substr(0, c));
+            std::string label = p.substr(c + 2);
+            gfx.textUi(x + gw + 5, y + 1, label, 0, rgba(210, 206, 236), Align::Left, false);
+            x += gw + 5 + gfx.textUiWidth(label, 0) + 14;
+        } else {
+            gfx.textUi(x, y + 1, p, 0, rgba(210, 206, 236), Align::Left, false);
+            x += gfx.textUiWidth(p, 0) + 14;
+        }
+        if (x > UI_W - 20) break;
+    }
 }
 
 void App::hint(const std::string& s) { uiFooter(s); }
@@ -145,8 +184,14 @@ static void wrapText(Gfx& g, const std::string& text, int x, int y, int maxW, in
     while (in >> word) {
         std::string test = line.empty() ? word : line + " " + word;
         if (!line.empty() && g.textUiWidth(test, size) > maxW) {
+            // ultima linha disponivel e ainda sobra texto: termina com reticencias em vez de cortar a frase
+            if (lines + 1 >= maxLines) {
+                while (line.find(' ') != std::string::npos && g.textUiWidth(line + "...", size) > maxW) line.erase(line.rfind(' '));
+                g.textUi(x, y + lines * (size ? 20 : 13), line + "...", size, c, Align::Left, false);
+                return;
+            }
             g.textUi(x, y + lines * (size ? 20 : 13), line, size, c, Align::Left, false);
-            if (++lines >= maxLines) return;
+            ++lines;
             line = word;
         } else line = test;
     }
@@ -227,8 +272,8 @@ void App::drawBackdrop(float dt) {
     fog(332, 68, 9.f);
     layer(gfx.titleForest, 0.70f, 0.56f, 0.28f, 24.f);
     fog(396, 82, 12.f);
-    // nos menus os herois do primeiro plano ficam a direita, sob o cartao, longe da lista
-    layer(gfx.titleForeground, 1.f, 0.72f, 0.28f, 28.f, screen_ == Screen::Title ? 0 : 330);
+    // os herois do primeiro plano so aparecem na abertura (nos menus eles passavam por baixo e por cima dos paineis)
+    if (screen_ == Screen::Title) layer(gfx.titleForeground, 1.f, 0.72f, 0.28f, 28.f);
 
     float cyc = std::fmod(time_, 12.f);
     if (cyc < 1.1f) {
@@ -246,9 +291,10 @@ void App::drawBackdrop(float dt) {
                  rgba(i % 3 == 0 ? 255 : 191, i % 3 == 0 ? 217 : 244, i % 3 == 0 ? 119 : 255, a));
     }
     if (screen_ != Screen::Title) {
-        // faixa escura somente atras da coluna do menu: a cena continua visivel
+        // a cena recua inteira (o castelo nao disputa atencao com o texto) e escurece mais atras da lista
+        gfx.fill(0, 0, UI_W, UI_H, rgba(8, 6, 20, 140));
         for (int x = 0; x < 336; x += 8) {
-            int a = 208 - int(x * 0.42f);
+            int a = 110 - int(x * 0.3f);
             gfx.fill(x, 0, 8, UI_H, rgba(8, 6, 20, a));
         }
         gfx.gradient(0, 0, UI_W, 44, rgba(8, 6, 20, 95), rgba(8, 6, 20, 0));
@@ -356,7 +402,7 @@ void App::updateMenus(float dt) {
         case Screen::Title:
             if (input.pressed(P_A) || input.pressed(P_START)) {
                 audio.play("menu_select");
-                if (settings.name == "Jogador" && stats.matches == 0) { vk_.open(T("menu.name"), "", 15, false); go(Screen::NameEntry); prevScreen_ = Screen::Main; }
+                if (!hadConfig_ && !settings.firstRunDone) { firstRun_ = true; go(Screen::LangSelect); }
                 else go(Screen::Main);
             }
             break;
@@ -368,8 +414,8 @@ void App::updateMenus(float dt) {
                     case 2: go(Screen::Online); break;
                     case 3: go(Screen::Training); break;
                     case 4: go(Screen::Stats); break;
-                    case 5: go(Screen::Settings); break;
-                    case 6: go(Screen::Credits); break;
+                    case 5: settingsReturn_ = Screen::Main; go(Screen::Settings); break;
+                    case 6: creditsScroll_ = 330.f; go(Screen::Credits); break;
                     case 7: running_ = false; break;
                 }
             }
@@ -419,6 +465,7 @@ void App::updateMenus(float dt) {
             }
             if (act) {
                 int r = sel_ - off;
+                if (r == 3) { heroSel_ = setupClass_; heroReturn_ = Screen::Setup; int keep = sel_; go(Screen::HeroSelect); prevSetupSel_ = keep; break; }
                 if (r == 4) {
                     settings.prefClass = setupClass_; settings.prefDiff = setupDiff_;
                     auto maps = mapsFor(setupMode_);
@@ -521,7 +568,10 @@ void App::updateMenus(float dt) {
         case Screen::IpEntry:
         case Screen::NameEntry:
             vk_.update(input, audio);
-            if (vk_.cancelled) go(screen_ == Screen::IpEntry ? Screen::Lan : (prevScreen_ == Screen::Main ? Screen::Main : Screen::Lan));
+            if (vk_.cancelled) {
+                if (firstRun_) go(Screen::TutorialAsk);
+                else go(screen_ == Screen::IpEntry ? Screen::Lan : (prevScreen_ == Screen::Main ? Screen::Main : Screen::Lan));
+            }
             else if (vk_.done) {
                 if (screen_ == Screen::IpEntry) {
                     std::string h; uint16_t p;
@@ -534,7 +584,8 @@ void App::updateMenus(float dt) {
                     while (!nm.empty() && nm.back() == ' ') nm.pop_back();
                     if (!nm.empty()) settings.name = nm;
                     saveAll();
-                    go(prevScreen_ == Screen::Title || prevScreen_ == Screen::Main ? Screen::Main : Screen::Lan);
+                    if (firstRun_) go(Screen::TutorialAsk);
+                    else go(prevScreen_ == Screen::Title || prevScreen_ == Screen::Main ? Screen::Main : Screen::Lan);
                 }
             }
             break;
@@ -673,17 +724,31 @@ void App::updateMenus(float dt) {
                         case 6: settings.fps = settings.fps == 60 ? 30 : 60; break;
                         case 7: settings.shake = !settings.shake; break;
                         case 8: for (int k = 1; k <= 4; k++) { int c = (settings.cosmetic + dx * k + 8) % 4; if (cosmeticUnlocked(stats, c)) { settings.cosmetic = c; break; } } break;
+                        case 12: settings.scaleFill = !settings.scaleFill; break;
+                        case 13: setFullscreen(!fullscreen_); break;
+                        case 14: settings.hudHints = !settings.hudHints; break;
+                        case 15: settings.rumble = !settings.rumble; if (settings.rumble) input.rumble(0.6f, 180); break;
+                        case 16: settings.bigText = !settings.bigText; break;
+                        case 17: settings.reduceFlashes = !settings.reduceFlashes; break;
                     }
                     applySettings();
                 }
             }
             if (input.pressed(P_A)) {
                 if (sel_ == 9) { vk_.open(T("set.server_title"), settings.onlineServer, 128, true, true); go(Screen::ServerEntry); }
-                else if (sel_ == 10) { remapIndex_ = -1; go(Screen::Controls); }
-                else if (sel_ == 11) { saveAll(); go(Screen::Main); audio.play("menu_back"); }
-                else audio.play("menu_select", 0.8f);
+                else if (sel_ == 10) { remapIndex_ = -1; controlsReturn_ = Screen::Settings; go(Screen::Controls); }
+                else if (sel_ == 11) { saveAll(); go(settingsReturn_); audio.play("menu_back"); }
+                else if (sel_ == 13) { setFullscreen(!fullscreen_); audio.play("menu_select", 0.8f); }
+                else if (sel_ == 18) {
+                    Settings d;
+                    settings.musicVol = d.musicVol; settings.sfxVol = d.sfxVol; settings.lowQuality = d.lowQuality;
+                    settings.particles = d.particles; settings.parallax = d.parallax; settings.shake = d.shake; settings.fps = d.fps;
+                    settings.scaleFill = d.scaleFill; settings.hudHints = d.hudHints; settings.rumble = d.rumble;
+                    settings.bigText = d.bigText; settings.reduceFlashes = d.reduceFlashes;
+                    applySettings(); toast(T("set.restored"), 2); audio.play("menu_select", 0.8f);
+                } else audio.play("menu_select", 0.8f);
             }
-            if (input.pressed(P_B)) { saveAll(); go(Screen::Main); audio.play("menu_back"); }
+            if (input.pressed(P_B)) { saveAll(); go(settingsReturn_); audio.play("menu_back"); }
             break;
         }
         case Screen::Controls: {
@@ -701,12 +766,52 @@ void App::updateMenus(float dt) {
             if (listNav(sel_, rows)) {
                 if (sel_ < GA_COUNT) { remapIndex_ = sel_; input.clearRaw(); screenTime_ = 0; }
                 else if (sel_ == GA_COUNT) settings.resetButtons();
-                else { saveAll(); go(Screen::Settings); }
+                else { saveAll(); go(controlsReturn_); }
             }
-            if (input.pressed(P_B)) { saveAll(); go(Screen::Settings); audio.play("menu_back"); }
+            if (input.pressed(P_B)) { saveAll(); go(controlsReturn_); audio.play("menu_back"); }
             break;
         }
+        case Screen::HeroSelect: {
+            int dx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
+            int dy = input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0;
+            if (dx || dy) {
+                int col = heroSel_ % 4, row = heroSel_ / 4;
+                col = (col + dx + 4) % 4; row = (row + dy + 2) % 2;
+                heroSel_ = row * 4 + col;
+                audio.play("menu_move", 0.7f);
+            }
+            if (input.pressed(P_A)) {
+                setupClass_ = heroSel_;
+                settings.prefClass = heroSel_;
+                audio.play("menu_select");
+                int back = prevSetupSel_;
+                go(heroReturn_);
+                sel_ = back;
+            }
+            if (input.pressed(P_B)) { int back = prevSetupSel_; go(heroReturn_); sel_ = back; audio.play("menu_back"); }
+            break;
+        }
+        case Screen::LangSelect:
+            if (listNav(sel_, 2)) {
+                settings.lang = sel_ == 0 ? "pt_BR" : "en";
+                gLoc.load(paths.base, settings.lang);
+                saveAll();
+                vk_.open(T("menu.name"), "", 15, false);
+                go(Screen::NameEntry);
+            }
+            break;
+        case Screen::TutorialAsk:
+            if (listNav(sel_, 2)) {
+                firstRun_ = false;
+                settings.firstRunDone = true;
+                saveAll();
+                if (sel_ == 0) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, CL_ELYEL, true);
+                else go(Screen::Main);
+            }
+            break;
         case Screen::Credits:
+            creditsScroll_ += dt * (input.held(P_DOWN) ? 110.f : input.held(P_UP) ? -40.f : 28.f);
+            if (creditsScroll_ < 0.f) creditsScroll_ = 0.f;
             if (input.pressed(P_B) || input.pressed(P_A)) { go(Screen::Main); audio.play("menu_back"); }
             break;
         default: break;
@@ -735,6 +840,108 @@ static void mapThumb(Gfx& g, const Content& c, const std::string& id, int x, int
     for (auto& fl : mp->flags)
         g.fill(x + int(fl.x / TILE * sx), y + int(fl.y / TILE * sy) - 2, 3, 3, rgba(255, 217, 119));
     g.frame(x, y, w, h, rgba(191, 244, 255, 90));
+}
+
+// barras de 1 a 5 da tela de herois, normalizadas entre os 8 herois a partir dos dados reais
+static void heroBars(const Content& c, int cls, int out[5]) {
+    static const int kDifficulty[CL_COUNT] = {2, 3, 1, 2, 1, 4, 4, 3};
+    auto stat = [&](int k, int i) -> float {
+        const ClassDef& d = c.bal.classes[i];
+        const AbilityDef& b = d.ab[AB_BASIC];
+        switch (k) {
+            case 0: return d.hp * (60.f + d.defense) / 60.f;                                     // vida efetiva
+            case 1: return d.attack * b.dmg * float(std::max(1, b.combo)) / std::max(0.2f, b.startup + b.active + b.recovery);
+            case 2: return b.kind == AbKind::Projectile ? 200.f + b.speed * 0.2f : float(b.hitX + b.hitW * 0.5f);
+            default: return d.speed + d.jump * 0.1f;                                              // mobilidade
+        }
+    };
+    for (int k = 0; k < 4; k++) {
+        float lo = 1e9f, hi = -1e9f;
+        for (int i = 0; i < CL_COUNT; i++) { float v = stat(k, i); lo = std::min(lo, v); hi = std::max(hi, v); }
+        float t = hi > lo ? (stat(k, cls) - lo) / (hi - lo) : 0.5f;
+        out[k] = 1 + int(t * 4.f + 0.5f);
+    }
+    out[4] = kDifficulty[cls % CL_COUNT];
+}
+
+void App::drawHeroSelect() {
+    uiHeader("PORTWARS · CONQUEST", T("hs.title"));
+    // grade 4x2 de retratos (96 -> 48, escala inteira)
+    for (int i = 0; i < CL_COUNT; i++) {
+        int col = i % 4, row = i / 4;
+        int x = 28 + col * 70, y = 92 + row * 78;
+        bool s = i == heroSel_;
+        Color acc = heroColor(i, 1);
+        gfx.fillRounded(x - 4, y - 4, 64, 64, 6, rgba(15, 11, 36, 235));
+        if (s) {
+            gfx.glow(x + 28, y + 28, 40, acc, Uint8(70 + 30 * std::sin(time_ * 4.f)));
+            gfx.frameRounded(x - 4, y - 4, 64, 64, 6, 2, acc);
+        } else gfx.frameRounded(x - 4, y - 4, 64, 64, 6, 1, rgba(191, 244, 255, 60));
+        if (gfx.portraits[i]) gfx.sprite(gfx.portraits[i], 0, 0, 96, 96, x + 4, y + 4, false, s ? 255 : 150, Color{}, 0, 48, 48);
+        else gfx.icon(IC_HERO0 + i, x + 4, y + 4, 3, s ? 255 : 150);
+        if (s) gfx.textUi(x + 28, y + 62, T(kClassKeys[i]), 0, rgba(255, 244, 230), Align::Center, false);
+    }
+    // heroi ativo em destaque, animado (folha de 32 px em 3x)
+    int c = heroSel_;
+    Color acc = heroColor(c, 1);
+    uiCard(28, 262, 276, 166, 238, 0.0);
+    if (gfx.splash[c]) {
+        // arte de menu em 1x da interface (pixel a pixel), com brilho e um leve flutuar
+        int tw = 0, th = 0; SDL_QueryTexture(gfx.splash[c], nullptr, nullptr, &tw, &th);
+        int bob = int(std::sin(time_ * 2.2f) * 1.5f);
+        gfx.glow(84, 340, 58, acc, 70);
+        gfx.sprite(gfx.splash[c], 0, 0, tw, th, 84 - tw / 2, 262 + (166 - th) / 2 + bob, false, 255, Color{}, 0, tw, th);
+    } else if (gfx.heroesV3[c]) {
+        int f = H2_IDLE + (int(time_ * 6.f) % 4);
+        gfx.glow(84, 360, 46, acc, 60);
+        int vc = gfx.heroesV3Cell[c];
+        gfx.sprite(gfx.heroesV3[c], f * vc, 0, vc, vc, 84 - vc * 3 / 2 + 0, 428 - vc * 3, false, 255, Color{}, 0, vc * 3, vc * 3);   // 3x
+    } else if (gfx.heroes32) {
+        int f = H2_IDLE + (int(time_ * 6.f) % 4);
+        gfx.glow(84, 360, 46, acc, 60);
+        gfx.sprite(gfx.heroes32, f * 32, c * 32, 32, 32, 36, 290, false, 255, Color{}, 0, 96, 96);
+    }
+    gfx.textUi(146, 280, T((std::string("hero.title.") + std::to_string(c)).c_str()), 0, acc, Align::Left, false);
+    gfx.textUi(146, 294, T(kClassKeys[c]), 1, rgba(255, 244, 230), Align::Left, false);
+    int bars[5]; heroBars(content, c, bars);
+    static const char* barKeys[5] = {"hs.hp", "hs.dmg", "hs.range", "hs.mob", "hs.diff"};
+    for (int k = 0; k < 5; k++) {
+        int y = 326 + k * 19;
+        gfx.textUi(146, y, T(barKeys[k]), 0, rgba(200, 196, 226), Align::Left, false);
+        for (int b = 0; b < 5; b++)
+            gfx.fillRounded(230 + b * 13, y + 3, 11, 8, 2, b < bars[k] ? (k == 4 ? rgba(255, 121, 168) : acc) : rgba(40, 33, 72, 255));
+    }
+    // historia e habilidades
+    uiCard(320, 82, 292, 346, 238, 0.0);
+    wrapText(gfx, T((std::string("hero.story.") + std::to_string(c)).c_str()), 336, 96, 260, 0, rgba(200, 196, 226), 2);
+    gfx.fill(336, 128, 260, 1, rgba(191, 244, 255, 70));
+    static const char* padButtons[AB_COUNT] = {"B", "X", "Y", "R1", "R2"};
+    static const GameAction abActions[AB_COUNT] = {GA_ATTACK, GA_SKILL1, GA_SKILL2, GA_SPECIAL, GA_DEFEND};
+    auto fitW = [&](std::string str, int maxW) {
+        if (gfx.textUiWidth(str, 0) <= maxW) return str;
+        while (!str.empty() && gfx.textUiWidth(str + "...", 0) > maxW) {
+            str.pop_back();
+            while (!str.empty() && (static_cast<unsigned char>(str.back()) & 0xC0) == 0x80) str.pop_back();
+            if (!str.empty() && (static_cast<unsigned char>(str.back()) & 0xC0) == 0xC0) str.pop_back();
+        }
+        return str + "...";
+    };
+    const ClassDef& cd = content.bal.classes[c];
+    for (int a = 0; a <= AB_COUNT; a++) {
+        int y = 138 + a * 47;
+        bool dash = a == AB_COUNT;
+        if (!dash) gfx.icon(IC_AB0 + c * 5 + a, 336, y + 2, 1);
+        else gfx.sprite(gfx.uiKitTex, (UK_ARROW_R % 8) * 48, (UK_ARROW_R / 8) * 48, 48, 48, 334, y, false, 230, Color{}, 0, 20, 20);
+        std::string btn = dash ? (input.showKeyboard() ? std::string(keyLabel(GA_DASH)) : std::string(T("ctl.double_tap")))
+                               : (input.showKeyboard() ? std::string(keyLabel(abActions[a])) : std::string(padButtons[a]));
+        int gw = drawButtonGlyph(358, y + 1, btn);
+        std::string name = dash ? std::string(T("act.dash"))
+                                : std::string(T((std::string("hero.skill.") + std::to_string(c) + "." + std::to_string(a)).c_str()));
+        gfx.textUi(364 + gw, y + 2, fitW(name, 236 - gw), 0, rgba(255, 217, 119), Align::Left, false);
+        std::string desc = dash ? std::string(T("hs.dash_desc")) : describeAbility(cd.ab[a]);
+        gfx.textUi(358, y + 20, fitW(desc, 240), 0, rgba(180, 176, 210), Align::Left, false);
+    }
+    uiFooter(TK("hint.heroselect"));
 }
 
 void App::drawTitleScene() {
@@ -834,13 +1041,12 @@ void App::drawMenus() {
                            i == sel_ ? rgba(255, 244, 230) : rgba(154, 147, 184, 215), Align::Left, i != sel_);
             }
             int k = std::max(0, std::min(7, sel_));
-            uiCard(348, 112, 258, 296, 238, -3.0);
+            uiCard(348, 112, 258, 296, 238, 0.0);
             int ic = icons[k];
-            gfx.glow(390, 164, 46, k == 3 ? rgba(95, 216, 255) : rgba(255, 121, 168), 55);
-            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 362, 126, false, 245, Color{}, 0, 76, 76);
-            gfx.textUi(448, 146, T(labels[k]), 1, rgba(255, 217, 119), Align::Left, false);
-            gfx.fill(366, 212, 208, 1, rgba(191, 244, 255, 75));
-            wrapText(gfx, T(keys[k]), 366, 228, 214, 0, rgba(220, 216, 240), 5);
+            gfx.glow(477, 168, 52, k == 3 ? rgba(95, 216, 255) : rgba(255, 121, 168), 55);
+            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 453, 132, false, 245, Color{}, 0, 48, 48);
+            gfx.fill(366, 200, 222, 1, rgba(191, 244, 255, 75));
+            wrapText(gfx, T(keys[k]), 366, 216, 222, 1, rgba(220, 216, 240), 6);
             gfx.fill(366, 356, 208, 1, rgba(255, 121, 168, 75));
             gfx.textUi(366, 370, std::string(T("menu.player")) + ": " + playerName(), 0, rgba(191, 244, 255), Align::Left, false);
             uiFooter(TK("hint.menu"));
@@ -865,7 +1071,7 @@ void App::drawMenus() {
                 gfx.textUi(56 + shift, y, T(keys[i]), 1, s ? rgba(255, 244, 230) : rgba(154, 147, 184, 225), Align::Left, !s);
             }
             int k = std::max(0, std::min(5, sel_));
-            uiCard(354, 92, 256, 314, 238, -3.f);
+            uiCard(354, 92, 256, 314, 238, 0.0);
             gfx.glow(414, 158, 54, k == 4 ? rgba(95, 216, 255) : rgba(255, 121, 168), 58);
             int ic = icons[k];
             gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 376, 108, false, 245, Color{}, 0, 80, 80);
@@ -879,32 +1085,47 @@ void App::drawMenus() {
             break;
         }
         case Screen::Setup: {
-            uiHeader(setupForOnline_ ? T("online.create") : setupForLan_ ? T("lan.create") : T("mode.castle"), T(modeKey(setupMode_)));
+            uiHeader(setupForOnline_ ? T("online.create") : setupForLan_ ? T("lan.create") : "PORTWARS · CONQUEST", T(modeKey(setupMode_)));
             auto maps = mapsFor(setupMode_);
             std::string mapName = maps.empty() ? "-" : T(content.find(maps[size_t(setupMap_) % maps.size()])->nameKey.c_str());
             std::vector<std::string> it, val;
             if (setupForLan_ || setupForOnline_) { it.push_back(T("setup.mode")); val.push_back(T(modeKey(setupMode_))); }
             it.insert(it.end(), {T("setup.map"), T("setup.time"), T("setup.diff"), T("setup.class"),
                                  T(setupForOnline_ ? "online.create" : setupForLan_ ? "lan.create" : "setup.start"), T("menu.back")});
-            val.insert(val.end(), {mapName, timeLabel(kTimes[setupTime_]), T(kDiffKeys[setupDiff_]), T(kClassKeys[setupClass_]), "", ""});
+            val.insert(val.end(), {mapName, timeLabel(kTimes[setupTime_]), T(kDiffKeys[setupDiff_]), std::string(T(kClassKeys[setupClass_])) + "  >", "", ""});
             drawList(it, sel_, 40, 102, 292, &val, 40);
-            uiCard(346, 86, 262, 334, 238, -3.f);
+            // cartao reto: o conteudo nao gira junto, entao inclinar desalinha texto e moldura
+            uiCard(346, 86, 262, 334, 238, 0.0);
             if (!maps.empty()) mapThumb(gfx, content, maps[size_t(setupMap_) % maps.size()], 362, 102, 230, 86);
             Color accent = heroColor(setupClass_, 1);
-            if (gfx.portraits[setupClass_]) gfx.sprite(gfx.portraits[setupClass_], 0, 0, 96, 96, 362, 200, false, 255, Color{}, 0, 68, 68);
-            else gfx.icon(IC_HERO0 + setupClass_, 362, 200, 4);
+            // so escala inteira na pixel art: retrato 96 -> 48 (1/2) e heroi 24 -> 48 (2x)
+            if (gfx.portraits[setupClass_]) gfx.sprite(gfx.portraits[setupClass_], 0, 0, 96, 96, 362, 198, false, 255, Color{}, 0, 48, 48);
+            else gfx.icon(IC_HERO0 + setupClass_, 362, 198, 3);
             int frame = HF_IDLE0 + (int(time_ * 3) % 2);
-            gfx.sprite(gfx.heroes, frame * 24, setupClass_ * 24, 24, 24, 452, 204, false, 255, accent, 0, 60, 60);
-            gfx.textUi(362, 272, T((std::string("hero.title.") + std::to_string(setupClass_)).c_str()), 0, accent, Align::Left, false);
-            gfx.textUi(362, 288, T(heroKey(setupClass_)), 1, rgba(255, 244, 230), Align::Left, false);
-            wrapText(gfx, T((std::string("hero.story.") + std::to_string(setupClass_)).c_str()), 362, 310, 226, 0, rgba(200, 196, 226), 2);
-            static const char* powerButtons[AB_COUNT] = {"B", "X", "Y", "R1", "R2"};
+            gfx.sprite(gfx.heroes, frame * 24, setupClass_ * 24, 24, 24, 416, 198, false, 255, accent, 0, 48, 48);
+            gfx.textUi(472, 202, T((std::string("hero.title.") + std::to_string(setupClass_)).c_str()), 0, accent, Align::Left, false);
+            gfx.textUi(472, 216, T(heroKey(setupClass_)), 1, rgba(255, 244, 230), Align::Left, false);
+            wrapText(gfx, T((std::string("hero.story.") + std::to_string(setupClass_)).c_str()), 362, 252, 226, 0, rgba(200, 196, 226), 2);
+            gfx.fill(362, 284, 230, 1, rgba(191, 244, 255, 70));
+            // habilidades em lista: icone, botao e nome cortado na largura (antes eram 3 colunas sobrepostas)
+            static const char* padButtons[AB_COUNT] = {"B", "X", "Y", "R1", "R2"};
+            static const GameAction abActions[AB_COUNT] = {GA_ATTACK, GA_SKILL1, GA_SKILL2, GA_SPECIAL, GA_DEFEND};
+            auto fitW = [&](std::string s, int maxW) {
+                if (gfx.textUiWidth(s, 0) <= maxW) return s;
+                while (!s.empty() && gfx.textUiWidth(s + "...", 0) > maxW) {
+                    s.pop_back();
+                    while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) s.pop_back();   // nao corta UTF-8
+                    if (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0xC0) s.pop_back();
+                }
+                return s + "...";
+            };
             for (int a = 0; a < AB_COUNT; a++) {
-                int x = 362 + (a % 3) * 76, y = 346 + (a / 3) * 30;
-                gfx.icon(IC_AB0 + setupClass_ * 5 + a, x, y, 1);
-                gfx.textUi(x + 18, y + 1, powerButtons[a], 0, rgba(191, 244, 255), Align::Left, false);
-                gfx.textUi(x + 36, y + 1, T((std::string("hero.skill.") + std::to_string(setupClass_) + "." + std::to_string(a)).c_str()),
-                           0, rgba(255, 217, 119), Align::Left, false);
+                int y = 292 + a * 24;
+                gfx.icon(IC_AB0 + setupClass_ * 5 + a, 362, y, 1);
+                std::string btn = input.showKeyboard() ? keyLabel(abActions[a]) : padButtons[a];
+                gfx.textUi(384, y + 2, btn, 0, rgba(191, 244, 255), Align::Left, false);
+                std::string name = T((std::string("hero.skill.") + std::to_string(setupClass_) + "." + std::to_string(a)).c_str());
+                gfx.textUi(412, y + 2, fitW(name, 180), 0, rgba(255, 217, 119), Align::Left, false);
             }
             uiFooter(TK("hint.setup"));
             break;
@@ -913,7 +1134,7 @@ void App::drawMenus() {
             uiHeader("PORTWARS · CONQUEST", T("menu.lan"));
             std::vector<std::string> it = {T("lan.create"), T("lan.browse"), T("lan.ip"), T("menu.name"), T("menu.back")};
             drawList(it, sel_, 46, 112, 350, nullptr, 44);
-            uiCard(414, 104, 196, 272, 236, 3.5);
+            uiCard(414, 104, 196, 272, 236, 0.0);
             gfx.glow(512, 158, 44, rgba(95, 216, 255), 52);
             gfx.uiKit(UK_MODE_COOP, 484, 120, 224);
             gfx.fill(432, 206, 156, 1, rgba(191, 244, 255, 80));
@@ -1062,7 +1283,7 @@ void App::drawMenus() {
             uiHeader("PORTWARS · CONQUEST", T("menu.training"));
             std::vector<std::string> it = {T("training.tutorial"), T("training.free"), T("menu.back")};
             drawList(it, sel_, 50, 124, 360, nullptr, 46);
-            uiCard(430, 112, 182, 220, 236, 3.f);
+            uiCard(430, 112, 182, 220, 236, 0.0);
             gfx.glow(520, 166, 46, rgba(95, 216, 255), 55);
             gfx.sprite(gfx.uiKitTex, (UK_MODE_TRAINING % 8) * 48, (UK_MODE_TRAINING / 8) * 48, 48, 48, 484, 124, false, 245, Color{}, 0, 76, 76);
             gfx.fill(446, 208, 148, 1, rgba(191, 244, 255, 80));
@@ -1085,7 +1306,7 @@ void App::drawMenus() {
                 y += 30;
             }
             gfx.textUi(48, y + 4, std::string(T("stats.time")) + ": " + std::to_string(int(stats.playSeconds / 60)) + " min", 0, rgba(191, 244, 255), Align::Left, false);
-            uiCard(350, 78, 258, 346, 238, -3.f);
+            uiCard(350, 78, 258, 346, 238, 0.0);
             gfx.textUi(366, 94, T("stats.achievements"), 1, rgba(255, 217, 119), Align::Left, false);
             gfx.fill(366, 116, 226, 1, rgba(191, 244, 255, 80));
             for (int a = 0; a < ACH_COUNT; a++) {
@@ -1101,7 +1322,7 @@ void App::drawMenus() {
             break;
         }
         case Screen::Settings: {
-            static const char* tabKeys[] = {"ui.tab.audio", "ui.tab.video", "ui.tab.game", "ui.tab.controls"};
+            static const char* tabKeys[] = {"ui.tab.audio", "ui.tab.video", "ui.tab.game", "ui.tab.access"};
             static const int tabIcons[] = {UK_KEY_A, UK_SLIDER_KNOB, UK_MODE_CASTLE, UK_KEY_L};
             uiHeader("PORTWARS · CONQUEST", T("menu.settings"));
             for (int i = 0; i < 4; i++) {
@@ -1115,17 +1336,20 @@ void App::drawMenus() {
             gfx.gradient(32, 116, 332, 326, rgba(10, 8, 24, 165), rgba(10, 8, 24, 60));
             gfx.fill(32, 116, 3, 326, rgba(95, 216, 255, 115));
             gfx.fill(32, 116, 58, 2, rgba(255, 179, 71, 205));
-            uiCard(382, 116, 220, 326, 238, 3.f);
+            uiCard(382, 116, 226, 326, 238, 0.0);
             int cnt = kSetCount[settingsTab_];
+            int rowH = cnt > 6 ? 37 : 42;
             auto onoff = [](bool b) { return std::string(T(b ? "set.on" : "set.off")); };
             static const char* cosKeys[4] = {"cos.none", "cos.crown", "cos.cape", "cos.plume"};
             for (int r = 0; r < cnt; r++) {
                 int row = kSetRows[settingsTab_][r];
-                int y = 132 + r * 42;
+                int y = 132 + r * rowH;
                 bool s = r == settingsRow_;
-                std::string label = T(row == 0 ? "set.lang" : row == 1 ? "set.music" : row == 2 ? "set.sfx" : row == 3 ? "set.quality" :
-                                      row == 4 ? "set.particles" : row == 5 ? "set.parallax" : row == 6 ? "set.fps" : row == 7 ? "set.shake" :
-                                      row == 8 ? "set.cosmetic" : row == 9 ? "set.online_server" : row == 10 ? "set.controls" : "menu.back");
+                static const char* rowKeys[19] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
+                                                  "set.fps", "set.shake", "set.cosmetic", "set.online_server", "set.controls", "menu.back",
+                                                  "set.scale", "set.fullscreen", "set.hudhints", "set.rumble", "set.bigtext",
+                                                  "set.reduceflash", "set.restore"};
+                std::string label = T(rowKeys[row]);
                 std::string value;
                 switch (row) {
                     case 0: value = settings.lang == "pt_BR" ? T("set.portuguese") : "English"; break;
@@ -1137,27 +1361,34 @@ void App::drawMenus() {
                     case 6: value = std::to_string(settings.fps); break;
                     case 7: value = onoff(settings.shake); break;
                     case 8: value = T(cosKeys[settings.cosmetic]); break;
-                    case 9: value = onlineServerAddr().empty() ? T("online.not_set") : onlineServerAddr().substr(0, 24); break;
+                    case 9: value = onlineServerAddr().empty() ? T("online.not_set") : onlineServerAddr().substr(0, 18); break;
+                    case 12: value = T(settings.scaleFill ? "set.scale_fill" : "set.scale_int"); break;
+                    case 13: value = onoff(fullscreen_); break;
+                    case 14: value = onoff(settings.hudHints); break;
+                    case 15: value = onoff(settings.rumble); break;
+                    case 16: value = onoff(settings.bigText); break;
+                    case 17: value = onoff(settings.reduceFlashes); break;
                     default: break;
                 }
+                bool toggle = row == 4 || row == 5 || row == 7 || (row >= 13 && row <= 17);
                 uiListItem(50, y, 296, 32, label, s, -1, false);
                 if (!value.empty()) {
                     if (row == 1 || row == 2) {
-                        int vx = 160, vw = 180, v = std::atoi(value.c_str());
-                        gfx.fillRounded(vx, y + 14, vw, 7, 3, rgba(27, 22, 64, 255));
-                        gfx.fillRounded(vx, y + 14, vw * v / 100, 7, 3, rgba(255, 179, 71, 235));
-                        gfx.fill(vx + vw * v / 100 - 2, y + 12, 4, 11, rgba(255, 244, 230));
-                        gfx.textUi(352, y + 2, value, 0, rgba(191, 244, 255), Align::Right, false);
-                    } else if (row == 4 || row == 5 || row == 7) {
-                        int ti = (row == 4 ? UK_TOGGLE_ON : row == 5 ? UK_TOGGLE_ON : UK_TOGGLE_ON) + (value == T("set.off") ? -1 : 0);
-                        gfx.sprite(gfx.uiKitTex, (ti % 8) * 48, (ti / 8) * 48, 48, 48, 282, y - 4, false, 255, Color{}, 0, 40, 32);
-                        gfx.textUi(352, y + 2, value, 0, rgba(191, 244, 255), Align::Right, false);
+                        int vw = 128, v = std::atoi(value.c_str());
+                        // barra e percentual separados (o numero nao encosta mais na barra)
+                        int vx = 168;
+                        gfx.fillRounded(vx, y + 13, vw, 7, 3, rgba(27, 22, 64, 255));
+                        gfx.fillRounded(vx, y + 13, vw * v / 100, 7, 3, rgba(255, 179, 71, 235));
+                        gfx.fill(vx + vw * v / 100 - 2, y + 11, 4, 11, rgba(255, 244, 230));
+                        gfx.textUi(346, y + 6, value, 0, rgba(191, 244, 255), Align::Right, false);
+                    } else if (toggle) {
+                        bool on = value == T("set.on");
+                        int ti = UK_TOGGLE_ON + (on ? 0 : -1);
+                        gfx.sprite(gfx.uiKitTex, (ti % 8) * 48, (ti / 8) * 48, 48, 48, 298, y - 1, false, 255, Color{}, 0, 48, 32);
                     } else if (row == 6) {
-                        gfx.textUi(282, y + 2, value, 0, rgba(191, 244, 255), Align::Center, false);
-                        gfx.sprite(gfx.uiKitTex, (UK_ARROW_L % 8) * 48, 0, 48, 48, 310, y - 6, false, 200, Color{}, 0, 22, 22);
-                        gfx.sprite(gfx.uiKitTex, (UK_ARROW_R % 8) * 48, 0, 48, 48, 334, y - 6, false, 200, Color{}, 0, 22, 22);
+                        gfx.textUi(318, y + 6, value, 0, rgba(191, 244, 255), Align::Center, false);
                     } else {
-                        gfx.textUi(352, y + 2, value, 0, rgba(191, 244, 255), Align::Right, false);
+                        gfx.textUi(346, y + 6, value, 0, rgba(191, 244, 255), Align::Right, false);
                     }
                 }
                 if (s) {
@@ -1165,42 +1396,89 @@ void App::drawMenus() {
                     gfx.sprite(gfx.uiKitTex, (UK_ARROW_L % 8) * 48, 0, 48, 48, 44, y + 4, false, 180, Color{}, 0, 16, 16);
                 }
             }
+            // painel da direita: explica o item selecionado
             int ic = tabIcons[settingsTab_];
-            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 466, 138, false, 230, Color{}, 0, 72, 72);
-            wrapText(gfx, T(settingsTab_ == 0 ? "main.desc.settings" : settingsTab_ == 1 ? "desc.quick" :
-                            settingsTab_ == 2 ? "main.desc.game" : "ctl.keyboard"), 398, 236, 188, 0, rgba(220, 216, 240), 4);
-            gfx.textUi(398, 376, "L1 / R1", 0, rgba(255, 217, 119), Align::Left, false);
-            uiFooter("L1/R1: abas · Setas: ajustar · B: salvar");
+            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 471, 132, false, 230, Color{}, 0, 48, 48);
+            int curRow = kSetRows[settingsTab_][std::min(settingsRow_, cnt - 1)];
+            static const char* rowKeys2[19] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
+                                               "set.fps", "set.shake", "set.cosmetic", "set.online_server", "set.controls", "menu.back",
+                                               "set.scale", "set.fullscreen", "set.hudhints", "set.rumble", "set.bigtext",
+                                               "set.reduceflash", "set.restore"};
+            gfx.textUi(495, 192, T(rowKeys2[curRow]), 1, rgba(255, 217, 119), Align::Center, false);
+            gfx.fill(400, 220, 190, 1, rgba(191, 244, 255, 80));
+            wrapText(gfx, T(("set.desc." + std::to_string(curRow)).c_str()), 400, 234, 190, 0, rgba(220, 216, 240), 6);
+            uiFooter(TK("hint.settings"));
             break;
         }
         case Screen::Controls: {
             static const char* acts[GA_COUNT] = {"act.jump", "act.attack", "act.skill1", "act.skill2", "act.special", "act.defend",
-                                                 "act.interact", "act.menu", "act.pause", "act.map"};
-            uiHeader(T("set.controls"), T("set.controls"));
-            gfx.gradient(32, 76, UI_W - 64, 356, rgba(10, 8, 24, 165), rgba(10, 8, 24, 60));
-            gfx.fill(32, 76, 3, 356, rgba(95, 216, 255, 115));
-            gfx.fill(32, 76, 58, 2, rgba(255, 179, 71, 205));
+                                                 "act.interact", "act.menu", "act.pause", "act.map", "act.dash"};
+            uiHeader("PORTWARS · CONQUEST", T("set.controls"));
+            uiCard(32, 76, UI_W - 64, 358, 238, 0.0);
             for (int i = 0; i < GA_COUNT + 2; i++) {
-                int y = 92 + i * 30;
+                int y = 90 + i * 26;
                 bool s = i == sel_;
                 std::string label = i < GA_COUNT ? T(acts[i]) : T(i == GA_COUNT ? "ctl.reset" : "menu.back");
-                std::string value = i < GA_COUNT ? (remapIndex_ == i ? std::string(T("ctl.press")) : buttonName(settings.buttons[i])) : "";
-                uiListItem(54, y, 520, 26, label, s, -1, true);
-                if (!value.empty()) gfx.textUi(556, y + 2, value, 0, s ? rgba(255, 217, 119) : rgba(191, 244, 255), Align::Right, !s);
+                std::string value;
+                if (i < GA_COUNT) {
+                    if (remapIndex_ == i) value = T("ctl.press");
+                    else if (settings.buttons[i] < 0) value = T("ctl.double_tap");   // dash sem botao: toque duplo
+                    else value = buttonName(settings.buttons[i]);
+                }
+                uiListItem(54, y, 520, 22, label, s, -1, true);
+                if (!value.empty()) {
+                    int gw = gfx.textUiWidth(value, 0) + 8;
+                    drawButtonGlyph(566 - gw, y + 2, value);
+                }
             }
             uiFooter(TK("hint.controls"));
             break;
         }
+        case Screen::HeroSelect:
+            drawHeroSelect();
+            break;
+        case Screen::LangSelect: {
+            uiHeader("PORTWARS · CONQUEST", T("first.lang_title"));
+            std::vector<std::string> it = {"Português (Brasil)", "English"};
+            drawList(it, sel_, 60, 150, 300, nullptr, 50);
+            uiFooter(TK("hint.menu"));
+            break;
+        }
+        case Screen::TutorialAsk: {
+            uiHeader("PORTWARS · CONQUEST", T("first.tut_title"));
+            uiCard(352, 110, 252, 200, 238, 0.0);
+            gfx.sprite(gfx.uiKitTex, (UK_MODE_TRAINING % 8) * 48, (UK_MODE_TRAINING / 8) * 48, 48, 48, 454, 128, false, 245, Color{}, 0, 48, 48);
+            wrapText(gfx, T("first.tut_desc"), 370, 196, 216, 1, rgba(220, 216, 240), 5);
+            std::vector<std::string> it = {T("first.yes"), T("first.no")};
+            drawList(it, sel_, 60, 150, 260, nullptr, 50);
+            uiFooter(TK("hint.menu"));
+            break;
+        }
         case Screen::Credits: {
             uiHeader("PORTWARS · CONQUEST", T("menu.credits"));
-            gfx.gradient(150, 78, 340, 348, rgba(10, 8, 24, 175), rgba(10, 8, 24, 70));
-            gfx.fill(318, 78, 4, 348, rgba(255, 121, 168, 105));
-            gfx.fill(150, 78, 54, 2, rgba(255, 179, 71, 205));
-            const char* lines[] = {"cred.1", "cred.2", "cred.3", "cred.4", "cred.5", "cred.6", "cred.7",
-                                   "cred.lord.0", "cred.lord.1", "cred.lord.2", "cred.lord.3", "cred.lord.4", "cred.lord.5", "cred.lord.6", "cred.lord.7",
-                                   "cred.8", "cred.9"};
-            int y = 98;
-            for (auto* l : lines) { gfx.textUi(UI_W / 2, y, T(l), 0, rgba(220, 216, 240), Align::Center, false); y += 19; }
+            uiCard(72, 76, UI_W - 144, 360, 238, 0.0);
+            // "#" = titulo de secao
+            const char* lines[] = {"#cred.sec.game", "cred.1", "cred.2", "cred.3", "cred.7", "",
+                                   "#cred.sec.heroes", "cred.lord.0", "cred.lord.1", "cred.lord.2", "cred.lord.3", "cred.lord.4",
+                                   "cred.lord.5", "cred.lord.6", "cred.lord.7", "",
+                                   "#cred.sec.tech", "cred.4", "cred.5", "cred.6", "",
+                                   "#cred.sec.thanks", "cred.8", "cred.9"};
+            int total = 0;
+            for (auto* l : lines) total += l[0] == '#' ? 30 : l[0] ? 20 : 14;
+            float span = float(total + 360);
+            float off = std::fmod(creditsScroll_, span);
+            SDL_Rect clip{72, 84, UI_W - 144, 344};
+            SDL_RenderSetClipRect(gfx.r(), &clip);
+            int y = 84 + 344 - int(off);
+            for (auto* l : lines) {
+                if (l[0] == '#') {
+                    gfx.textUi(UI_W / 2, y + 6, T(l + 1), 1, rgba(255, 217, 119), Align::Center, false);
+                    gfx.fill(UI_W / 2 - 24, y + 26, 48, 1, rgba(255, 179, 71, 180));
+                    y += 30;
+                } else if (l[0]) { gfx.textUi(UI_W / 2, y, T(l), 0, rgba(220, 216, 240), Align::Center, false); y += 20; }
+                else y += 14;
+            }
+            SDL_RenderSetClipRect(gfx.r(), nullptr);
             uiFooter(TK("hint.back"));
             break;
         }

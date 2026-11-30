@@ -1,5 +1,104 @@
 # Changelog
 
+## Não lançado: fases 2 e 3 da revisão 0.14 (2026-11-30)
+
+Jogabilidade, visual neon, menus e HUD. A rede (`src/net`, `snapshot`, `src/server`) não foi alterada. Capturas em `docs/screenshots/fase2_3/`.
+
+### Jogabilidade (`src/game`, `data`)
+- **Dash universal** para os 8 heróis:
+  - aciona com toque duplo esquerda/direita, Shift ou um botão remapeável;
+  - 300 px/s por 0,16 s, invencível nos primeiros 0,10 s, recarga de 0,9 s;
+  - um dash por pulo no ar;
+  - cancela a recuperação de qualquer golpe;
+  - valores em `balance.json` → `dash`;
+  - novo evento `EV_DASH`, que os bots também usam.
+- **Pulo com peso:**
+  - queda 1,5× mais rápida que a subida e respiro no topo enquanto o pulo está seguro;
+  - `maxFall` 520;
+  - `jump` das classes +4%, para manter o alcance horizontal usado pela navegação dos bots.
+- **Golpe pesado:** o pulo apertado no fim do golpe fica guardado por 0,25 s e sai quando o golpe libera.
+- **Descer da plataforma:** baixo + pulo ou baixo segurado por 0,2 s (um toque sem querer não derruba).
+- **Hitstun leve** (até 0,25 s): atordoa sem ligar a imunidade. Controle pesado continua com imunidade.
+- **Parada de impacto igual para quem bate e quem apanha:** 0,045 a 0,09 s, crítico +0,02, golpe final 0,12. Projétil não congela quem atirou; bater em estrutura dá 0,03 s.
+- **Cancelamentos e giro:**
+  - habilidade cancela a recuperação do ataque básico;
+  - no giro, os acertos do meio empurram pouco e só a última volta lança.
+- **Balanceamento:**
+  - ataque: Brunor 25→22, Pedragon 22→19, Elyel 22→19, Yohann 17→19, Carolyna 18→20, Vithur 18→20;
+  - Onda Sombria (Elyel) 4→5,5 s;
+  - torre do Danyel dura 12 s e recarrega em 14 s.
+- **Virada:** a partir dos 8 min (`capture.comebackAfter`), a equipe com menos bandeiras pode retomar uma bandeira inimiga vizinha ao seu território.
+- **Bots:**
+  - preferem alvo com pouca vida;
+  - desviam de projéteis pulando ou com dash;
+  - viram para o atacante antes de bloquear;
+  - evitam o castelo fortificado se houver outro alvo;
+  - fogem do Pisão também no Fácil;
+  - usam o dash para fugir e para aproximar.
+- **Bots × bots, 15 min, 15 partidas:** vitórias por núcleo 8/15, as mesmas 8/15 da 0.14. Duas partidas acabaram rápido (3:19 e 3:44); vale observar.
+
+### Visual neon (`src/rendering`)
+- Fundo mais escuro e frio, para heróis e efeitos se destacarem.
+- Contorno na cor da equipe em heróis e tropas; o dos inimigos fica por cima dos efeitos.
+- Clarão branco ao apanhar e brilho aditivo nos projéteis e golpes.
+- Tremor na direção do golpe.
+- Rastro e poeira do dash.
+- Nomes dos bots só quando perto.
+- Escuridão do Santuário: 1 textura de 1 texel por tile com filtro linear, no lugar de ~1.300 retângulos por quadro.
+
+### Menus e HUD (`src/ui`, `src/app.*`, `src/input`, `src/save`, `gfx`)
+- **Sistema de design:**
+  - painéis retos e opacos, sem pixel art girada;
+  - fundo escurecido fora da abertura;
+  - heróis de fundo só na abertura;
+  - rodapé com glifos reais de botão ou tecla (antes vinha sempre um "A").
+- **Telas novas ou refeitas:**
+  - **seleção de herói:** grade 4×2, herói animado em 3×, barras de Vida, Dano, Alcance, Mobilidade e Dificuldade, e as 5 habilidades mais o dash, com botão e descrição;
+  - **configurações:** 4 abas (Áudio, Vídeo, Jogo, Acessibilidade) com explicação de cada item; inclui escala Inteira/Preencher, tela cheia, dicas, vibração, texto maior, reduzir clarões e restaurar padrão;
+  - **pausa completa:** continuar, objetivos e placar, configurações, controles, reiniciar e sair com confirmação; a partida local fica congelada nas telas abertas pela pausa;
+  - **créditos com rolagem;**
+  - **primeira execução:** idioma, nome e convite ao tutorial;
+  - **controles:** dash remapeável.
+- **HUD:**
+  - linha de objetivo com seta na borda da tela;
+  - proteção do castelo inimigo com tempo;
+  - pontos das equipes;
+  - aviso de qual bandeira vem antes;
+  - "Defenda o castelo!".
+- **Controle:** vibração ao apanhar, morrer ou perder parte do castelo.
+- **Escala no PC:** "Preencher" (padrão no PC) ocupa a altura toda da tela em tela cheia; no portátil continua "Inteira".
+- **Testes:** 53/53. Os novos cobrem dash, dash aéreo, queda, hitstun leve, hitstop simétrico, virada de bandeiras e configurações novas com um save antigo.
+
+## Não lançado: fase 1 da revisão 0.14 (2026-11-30)
+
+Correções vindas de `docs/REVISAO_0.14.md`. A rede ficou de fora desta fase por decisão do usuário.
+
+- **Barreira (Yohann, Vithur, Pedragon):** o `value` agora divide o dano (1,6 = toma 62%; 2,0 = toma 50%). Antes o fator ficava negativo e cada golpe tirava só 1 de vida.
+- **Congelamento do Yohann:** volta a pegar em heróis. O atordoamento do mesmo golpe ligava a imunidade antes de o congelamento ser testado.
+- **Bloqueio com tempo máximo:** vale o `duration` da classe (Danyel 1,0 s, Leonhart 0,8 s) ou `combat.blockMaxHold` (1,5 s, novo em `data/balance.json`). Depois disso entra a recarga.
+- **Baluardo de Ferro (Pedragon, skill2):** antes não fazia nada; agora é uma barreira própria de 1,2 s que divide o dano por 2,2.
+- **Portão reforçado:**
+  - o castelo só fica "aberto" quando ele também cai, o que afeta cura, renascimento e domínio;
+  - recebe a fortificação inicial;
+  - vida de 1200 para 1800.
+- **Hitstop:**
+  - toques curtos feitos durante a parada de impacto são guardados e saem no primeiro passo livre;
+  - o atordoamento e o congelamento não correm durante a parada.
+- **Controle:**
+  - desconectar o controle ou tirar o foco da janela solta todos os botões e abre a pausa;
+  - joystick genérico ganha hotplug.
+- **Tela de ajuste de partida:**
+  - habilidades em lista (antes os nomes se sobrepunham);
+  - teclas ou botões conforme o dispositivo;
+  - retrato e herói em escala inteira;
+  - cartão reto;
+  - história com reticências;
+  - título sem repetição.
+- **Testes:**
+  - `pwtests` aceita `--data <pasta>` e falha (código 3) quando nenhum teste roda;
+  - 5 testes novos: barreira, congelamento, limite do bloqueio, toque no hitstop e portão reforçado;
+  - resultado: 46/46.
+
 ## 0.14.0 (2026-11-29): acabamento de indie premium
 
 - **Nova heroína, Carolyna, "A Lança do Vento":**

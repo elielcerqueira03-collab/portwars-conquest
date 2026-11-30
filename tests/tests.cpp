@@ -90,7 +90,7 @@ TEST(balance_loaded) {
     bool ok = true;
     const Balance& b = gContent.bal;
     CHECK(CL_COUNT == 8);
-    CHECK(b.classes[CL_ELYEL].hp == 150 && b.classes[CL_ELYEL].attack == 22);
+    CHECK(b.classes[CL_ELYEL].hp == 150 && b.classes[CL_ELYEL].attack == 19);
     CHECK(b.classes[CL_YOHANN].hp == 80 && b.classes[CL_PEDRAGON].hp == 165 && b.classes[CL_LEONHART].hp == 120);
     CHECK(b.classes[CL_BRUNOR].hp == 145 && b.classes[CL_VITHUR].hp == 90 && b.classes[CL_DANYEL].hp == 105);
     CHECK(b.classes[CL_CAROLYNA].hp == 95 && b.classes[CL_CAROLYNA].speed > 90);
@@ -318,6 +318,211 @@ TEST(stun_lock_prevented) {
     CHECK(st1 > 0.9f);
     simx::damageHero(s.w, 2, di);  // imune enquanto atordoado + 1 s
     CHECK(d.stun <= st1);
+    return ok;
+}
+
+TEST(barrier_divides_damage) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& d = s.w.heroes[2];
+    d.invuln = 0;
+    simx::DmgInfo di; di.amount = 40; di.team = 0; di.srcHero = 0; di.srcX = d.body.pos.x + d.facing * 5.f;
+    float hp0 = d.hp;
+    simx::damageHero(s.w, 2, di);
+    float plain = hp0 - d.hp;
+    d.hitstop = 0; d.barrier = 2.f; d.barrierMult = 2.f;
+    float hp1 = d.hp;
+    simx::damageHero(s.w, 2, di);
+    float shielded = hp1 - d.hp;
+    // a barreira 2.0 corta pela metade; antes do conserto o dano caia para 1
+    CHECK(shielded > plain * 0.4f && shielded < plain * 0.6f);
+    return ok;
+}
+
+TEST(freeze_lands_with_stun) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& d = s.w.heroes[2];
+    d.invuln = 0; d.stunImmune = 0;
+    simx::DmgInfo di; di.amount = 5; di.team = 0; di.srcHero = 0; di.srcX = d.body.pos.x + d.facing * 5.f;
+    di.stun = 0.15f; di.freeze = 0.4f;   // como o frost_bolt do Yohann
+    simx::damageHero(s.w, 2, di);
+    CHECK(d.freeze > 0.35f);
+    return ok;
+}
+
+TEST(block_has_time_limit) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& d = s.w.heroes[2];
+    d.cls = CL_ELYEL;   // sem "duration": usa blockMaxHold
+    d.invuln = 0;
+    InputCmd blk; blk.buttons = BTN_DEFEND;
+    for (int i = 0; i < 3; i++) { blk.seq++; s.setInput(2, blk); s.step(); s.w.feed.clear(); }
+    CHECK(d.blocking);
+    int frames = int((gContent.bal.blockMaxHold + 0.3f) * SIM_HZ);
+    for (int i = 0; i < frames; i++) { blk.seq++; s.setInput(2, blk); s.step(); s.w.feed.clear(); }
+    CHECK(!d.blocking);
+    CHECK(d.cd[AB_DEFENSE] > 0.f);
+    return ok;
+}
+
+TEST(press_during_hitstop_not_lost) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& a = s.w.heroes[0];
+    stepN(s, 2);
+    a.cd[AB_BASIC] = 0; a.act = -1; a.hitstop = 0.1f;
+    InputCmd atk; atk.buttons = BTN_ATTACK; atk.seq = 50;
+    s.setInput(0, atk); s.step();               // toque curto dentro do hitstop...
+    InputCmd none; none.seq = 51;
+    bool acted = false;
+    for (int i = 0; i < 8; i++) { none.seq++; s.setInput(0, none); s.step(); s.w.feed.clear(); if (a.act == AB_BASIC) acted = true; }
+    CHECK(acted);                               // ...vira golpe quando o hitstop acaba
+    return ok;
+}
+
+TEST(reinforced_gate_keeps_castle_closed) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    int spare = -1;
+    for (int i = 0; i < MAX_STRUCTS; i++) {
+        Structure& st = s.w.structs[i];
+        if (st.active && st.team == 1 && st.type == ST_GATE) { st.active = false; spare = i; }
+    }
+    CHECK(spare >= 0);
+    CHECK(simx::gatesDown(s.w, 1));
+    s.w.structs[spare].active = true;
+    s.w.structs[spare].type = ST_REINFGATE;
+    CHECK(!simx::gatesDown(s.w, 1));
+    return ok;
+}
+
+TEST(dash_distance_iframes_and_cooldown) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& h = s.w.heroes[0];
+    h.invuln = 0;
+    stepN(s, 30);
+    CHECK(h.body.onGround);
+    float x0 = h.body.pos.x;
+    InputCmd d; d.mx = 1; d.buttons = BTN_DASH; d.seq = 10;
+    s.setInput(0, d); s.step(); s.w.feed.clear();
+    CHECK(h.dashTime > 0.f && h.dashIframes > 0.f);
+    // invencivel no comeco do dash
+    simx::DmgInfo di; di.amount = 30; di.team = 1; di.srcHero = 2; di.srcX = h.body.pos.x + 5;
+    CHECK(!simx::damageHero(s.w, 0, di));
+    InputCmd none; none.seq = 11;
+    for (int i = 0; i < 8; i++) { none.seq++; s.setInput(0, none); s.step(); s.w.feed.clear(); }
+    float moved = h.body.pos.x - x0;
+    CHECK(moved > 25.f);   // ~300 px/s por 0,16 s (menos se bater em parede)
+    // recarga: apertar de novo logo em seguida nao faz nada
+    d.seq = 30; s.setInput(0, d); s.step(); s.w.feed.clear();
+    CHECK(h.dashTime <= 0.f);
+    return ok;
+}
+
+TEST(air_dash_once_per_jump) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& h = s.w.heroes[0];
+    stepN(s, 30);
+    h.body.onGround = false; h.body.pos.y -= 60; h.body.vel.y = -100; h.airDashLeft = 1; h.dashCd = 0;
+    InputCmd d; d.mx = 1; d.buttons = BTN_DASH; d.seq = 5;
+    s.setInput(0, d); s.step(); s.w.feed.clear();
+    CHECK(h.airDashLeft == 0);
+    h.dashCd = 0; h.dashTime = 0;      // sem recarga: ainda assim nao ha segundo dash no ar
+    InputCmd none; none.seq = 6; s.setInput(0, none); s.step(); s.w.feed.clear();
+    if (!h.body.onGround) {
+        d.seq = 7; s.setInput(0, d); s.step(); s.w.feed.clear();
+        CHECK(h.dashTime <= 0.f);
+    }
+    return ok;
+}
+
+TEST(fall_faster_than_rise) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 1));
+    Hero& h = s.w.heroes[0];
+    stepN(s, 30);
+    CHECK(h.body.onGround);
+    InputCmd j; j.buttons = BTN_JUMP; j.seq = 1;
+    s.setInput(0, j); s.step();
+    InputCmd hold; hold.buttons = BTN_JUMP; hold.seq = 2;   // segura o pulo (pulo completo)
+    int rise = 0, fall = 0;
+    bool falling = false;
+    for (int i = 0; i < 90 && !(falling && h.body.onGround); i++) {
+        hold.seq++; s.setInput(0, hold); s.step(); s.w.feed.clear();
+        if (h.body.vel.y > 0) falling = true;
+        if (!h.body.onGround) (falling ? fall : rise)++;
+    }
+    CHECK(fall < rise);
+    return ok;
+}
+
+TEST(light_hitstun_skips_immunity) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& d = s.w.heroes[2];
+    d.invuln = 0; d.stunImmune = 0;
+    simx::DmgInfo di; di.amount = 1; di.team = 0; di.srcHero = 0; di.srcX = d.body.pos.x + d.facing * 5.f; di.stun = 0.2f;
+    simx::damageHero(s.w, 2, di);
+    CHECK(d.stun > 0.15f);
+    CHECK(d.stunImmune <= 0.f);          // golpe leve nao gasta a imunidade
+    d.hitstop = 0; d.stun = 0;
+    di.stun = 0.6f;                        // controle pesado logo depois ainda pega
+    simx::damageHero(s.w, 2, di);
+    CHECK(d.stun > 0.5f && d.stunImmune > 0.5f);
+    return ok;
+}
+
+TEST(hitstop_symmetric_melee) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    Hero& a = s.w.heroes[0];
+    Hero& d = s.w.heroes[2];
+    d.invuln = 0; a.hitstop = 0; d.hitstop = 0;
+    simx::DmgInfo di; di.amount = 20; di.team = a.team; di.srcHero = 0; di.srcX = d.body.pos.x + d.facing * 5.f;
+    simx::damageHero(s.w, 2, di);
+    CHECK(d.hitstop > 0.f && absf(a.hitstop - d.hitstop) < 0.001f);
+    a.hitstop = d.hitstop = 0; di.projectile = true;
+    simx::damageHero(s.w, 2, di);
+    CHECK(d.hitstop > 0.f && a.hitstop == 0.f);   // projetil: quem atirou nao congela
+    return ok;
+}
+
+TEST(comeback_retake_flag) {
+    bool ok = true;
+    Sim s;
+    CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    CHECK(s.w.numFlags >= 2);
+    // equipe 0 domina todas as bandeiras; equipe 1 esta atras depois dos 8 min
+    for (int f = 0; f < s.w.numFlags; f++) { s.w.flags[f].owner = 0; s.w.flags[f].capTeam = 0; s.w.flags[f].progress = 1.f; }
+    s.w.time = gContent.bal.comebackAfter + 5.f;
+    int target = -1;
+    for (int f = 0; f < s.w.numFlags; f++) if (simx::canRetake(s.w, f, 1)) { target = f; break; }
+    CHECK(target >= 0);
+    // heroi da equipe 1 parado na bandeira retomavel: ela volta a ser neutra
+    for (int i = 0; i < MAX_HEROES; i++) if (s.w.heroes[i].team == 0) s.w.heroes[i].body.pos = Vec2(0, 0);
+    Hero& h = s.w.heroes[2];
+    InputCmd none;
+    bool neutral = false;
+    for (int i = 0; i < 300 && !neutral; i++) {
+        h.body.pos = s.w.flags[target].pos; h.body.vel = Vec2(0, 0); h.invuln = 5.f;
+        none.seq++; s.setInput(2, none); s.step(); s.w.feed.clear();
+        if (s.w.flags[target].owner == NO_TEAM || s.w.flags[target].owner == 1) neutral = true;
+    }
+    CHECK(neutral);
     return ok;
 }
 
@@ -1064,6 +1269,30 @@ TEST(save_roundtrip_and_corruption) {
     return ok;
 }
 
+TEST(settings_v2_fields_and_old_config) {
+    bool ok = true;
+    std::string dir = joinPath(gBase, "builds/test_save_v2");
+    makeDirs(dir);
+    Settings st;
+    st.scaleFill = !st.scaleFill; st.rumble = false; st.bigText = true; st.reduceFlashes = true; st.hudHints = false;
+    st.firstRunDone = true; st.buttons[GA_DASH] = 9;
+    Stats ss;
+    CHECK(saveSettings(dir, st));
+    Settings st2; Stats ss2; std::string warn;
+    CHECK(loadSave(dir, st2, ss2, warn));
+    CHECK(st2.scaleFill == st.scaleFill && !st2.rumble && st2.bigText && st2.reduceFlashes && !st2.hudHints);
+    CHECK(st2.firstRunDone && st2.buttons[GA_DASH] == 9);
+    // config.json da 0.14: sem os campos novos e com 10 botoes (sem GA_DASH) -> padroes seguros
+    writeTextFileAtomic(joinPath(dir, "config.json"),
+        "{ \"name\": \"Antigo\", \"buttons\": [0, 1, 2, 3, 10, 101, 9, 100, 6, 4] }");
+    Settings st3, def; Stats ss3; warn.clear();
+    CHECK(loadSave(dir, st3, ss3, warn));
+    CHECK(st3.name == "Antigo" && st3.buttons[GA_JUMP] == 0 && st3.buttons[GA_MAP] == 4);
+    CHECK(st3.buttons[GA_DASH] == def.buttons[GA_DASH]);
+    CHECK(st3.rumble == def.rumble && st3.scaleFill == def.scaleFill && !st3.firstRunDone);
+    return ok;
+}
+
 // ------------------------------------------------------------------ rede real (loopback, mesmo processo)
 
 struct NetRig {
@@ -1201,8 +1430,14 @@ TEST(lan_discovery_broadcast) {
 }
 
 int main(int argc, char** argv) {
-    std::string filter = argc > 1 ? argv[1] : "";
-    Paths p = resolvePaths("", "");
+    // uso: pwtests [--data <pasta>] [filtro]
+    std::string filter, dataArg;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "--data" && i + 1 < argc) dataArg = argv[++i];
+        else filter = a;
+    }
+    Paths p = resolvePaths(dataArg, "");
     gBase = p.base;
     std::string err;
     if (!gContent.load(gBase, err)) { std::printf("ERRO ao carregar dados: %s\n", err.c_str()); return 2; }
@@ -1221,5 +1456,7 @@ int main(int argc, char** argv) {
     for (auto& f : gFailures) std::printf("  - %s\n", f.c_str());
     std::printf("\nAprovados: %d  Reprovados: %d\n", gPass, gFail);
     netShutdown();
+    // nenhum teste rodou (filtro errado): nao e sucesso
+    if (gPass + gFail == 0) { std::printf("ERRO: nenhum teste corresponde ao filtro \"%s\"\n", filter.c_str()); return 3; }
     return gFail == 0 ? 0 : 1;
 }

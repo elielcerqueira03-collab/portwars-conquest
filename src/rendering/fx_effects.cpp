@@ -313,7 +313,7 @@ void WorldFx::grade(Gfx& g) {
     // sem camada de cor por cima do mundo: ela puxava tudo para um tom medio e apagava contraste e saturacao.
     // A atmosfera fica nos fundos e na luz; aqui so uma vinheta leve nas bordas.
     if (assets.vignette) g.sprite(assets.vignette, 0, 0, 320, 240, 0, 0, false, 95, Color{}, 0, VIEW_W, VIEW_H);
-    if (flash_ > 0) {
+    if (flash_ > 0 && !reduceFlashes) {
         float k = std::min<float>(1.f, flash_ / 0.18f);
         g.fill(0, 0, VIEW_W, VIEW_H, rgba(255, 244, 230, int(205 * k * k)));
     }

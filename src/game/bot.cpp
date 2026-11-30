@@ -282,8 +282,11 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         Hero& o = w.heroes[j];
         if (!o.active || o.state != HeroState::Alive || !w.isEnemy(o.team, h.team)) continue;
         float dx = absf(o.body.pos.x - pos.x), dy = absf(o.body.pos.y - pos.y);
-        if (dx < 160 && dy < 48 && dx + dy < bestD) { bestD = dx + dy; br.targetHero = j; }
+        // prioriza quem esta com pouca vida (vale "mais perto" na conta), nao so o mais proximo
+        float score = (dx + dy) * (0.45f + 0.55f * clampf(o.hp / std::max(1.f, o.maxHp), 0.f, 1.f));
+        if (dx < 160 && dy < 48 && score < bestD) { bestD = score; br.targetHero = j; }
     }
+    bestD = 1e9f;
     if (br.targetHero < 0) {
         for (int j = 0; j < MAX_UNITS; j++) {
             Unit& u = w.units[j];
@@ -294,12 +297,19 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     }
     if (br.targetHero < 0 && br.targetUnit < 0) {
         float range = br.goalKind == 3 ? 140.f : 50.f;
+        // castelo ainda fortificado (inicio da partida): portao/nucleo/torres so se nao houver outra estrutura
+        bool fortified = w.time < b.fortifyUntil;
+        int fallback = -1; float fbD = 1e9f;
         for (int j = 0; j < MAX_STRUCTS; j++) {
             Structure& s = w.structs[j];
             if (!s.active || !w.isEnemy(s.team, h.team)) continue;
             float dx = absf(s.pos.x - pos.x), dy = absf(s.pos.y - pos.y);
-            if (dx < range && dy < 60 && dx < bestD) { bestD = dx; br.targetStruct = j; }
+            if (dx >= range || dy >= 60) continue;
+            bool castlePart = s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE || s.type == ST_CTOWER;
+            if (fortified && castlePart) { if (dx < fbD) { fbD = dx; fallback = j; } continue; }
+            if (dx < bestD) { bestD = dx; br.targetStruct = j; }
         }
+        if (br.targetStruct < 0) br.targetStruct = fallback;
     }
     // indo ao boss: ele e o alvo, a menos que um heroi inimigo esteja colado
     bool targetBoss = false;
@@ -370,7 +380,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     }
     // Pisao Sismico telegrafado: sai da area antes do golpe (mais confiavel nas dificuldades altas)
     if (targetBoss && w.boss.cast == BC_SLAM && absf(w.boss.pos.x - pos.x) < b.boss.slamRadius + 6.f &&
-        w.boss.castLeft < 0.9f && P.abilityRate >= 0.6f)
+        w.boss.castLeft < 0.9f)
         mx = pos.x >= w.boss.pos.x ? 1 : -1;
     // preso
     if (mx != 0 && absf(pos.x - br.lastX) < 0.25f) br.stuck += SIM_DT; else br.stuck = 0;
@@ -391,7 +401,28 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     // ------------------------------------------------ combate
     br.react -= SIM_DT;
     br.abilityTimer -= SIM_DT;
-    if (br.blockHold > 0) { br.blockHold -= SIM_DT; out.buttons |= BTN_DEFEND; out.mx = 0; }
+    if (br.blockHold > 0) {
+        br.blockHold -= SIM_DT;
+        // vira para o atacante antes de erguer a guarda (bloqueio so vale de frente)
+        int bface = br.targetHero >= 0 ? (w.heroes[br.targetHero].body.pos.x >= pos.x ? 1 : -1) : h.facing;
+        if (h.facing != bface && !h.blocking) out.mx = int8_t(bface);
+        else { out.buttons |= BTN_DEFEND; out.mx = 0; }
+    }
+    // projetil inimigo vindo na direcao do bot: pula ou usa o dash (chance conforme a dificuldade)
+    if (br.react <= 0 && br.blockHold <= 0) {
+        for (int i = 0; i < MAX_PROJ; i++) {
+            const Projectile& p = w.projs[i];
+            if (!p.active || !w.isEnemy(p.team, h.team)) continue;
+            float pdx = pos.x - p.pos.x, pdy = absf((pos.y - 12.f) - p.pos.y);
+            if (absf(pdx) > 80.f || pdy > 20.f || pdx * p.vel.x <= 0) continue;
+            if (w.rng.chance(P.abilityRate * 0.6f)) {
+                if (h.body.onGround) { press(BTN_JUMP); br.jumpHold = 0.3f; }
+                else if (h.dashCd <= 0 && h.airDashLeft > 0) { out.mx = int8_t(p.vel.x > 0 ? 1 : -1); press(BTN_DASH); }
+            }
+            br.react = P.react + 0.2f;
+            break;
+        }
+    }
     if (haveTarget) {
         float dx = tp.x - pos.x, adx = absf(dx), ady = absf(tp.y - pos.y);
         int face = dx >= 0 ? 1 : -1;
@@ -406,6 +437,15 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
                 br.react = P.react + 0.3f;
             } else if (o.act >= 0) {
                 br.react = P.react;
+            }
+            // dash: foge de golpe quando esta com pouca vida; fecha distancia na mesma altura
+            float hpR = h.hp / std::max(1.f, h.maxHp);
+            if (h.dashCd <= 0 && h.act < 0 && br.blockHold <= 0) {
+                if (hpR < 0.35f && o.act >= 0 && adx < 40 && w.rng.chance(P.abilityRate * 0.5f)) {
+                    out.mx = int8_t(-face); press(BTN_DASH);
+                } else if (adx > 60 && adx < 140 && ady < 20 && h.body.onGround && engage < 30 && w.rng.chance(P.abilityRate * 0.05f)) {
+                    out.mx = int8_t(face); press(BTN_DASH);
+                }
             }
         }
         if (facingOk && br.blockHold <= 0) {

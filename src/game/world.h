@@ -24,7 +24,8 @@ const char* modeKey(GameMode m);       // chave de texto
 const char* modeMapTag(GameMode m);    // etiqueta usada em map.modes
 
 enum Btn : uint16_t {
-    BTN_JUMP = 1, BTN_ATTACK = 2, BTN_SKILL1 = 4, BTN_SKILL2 = 8, BTN_SPECIAL = 16, BTN_DEFEND = 32, BTN_INTERACT = 64
+    BTN_JUMP = 1, BTN_ATTACK = 2, BTN_SKILL1 = 4, BTN_SKILL2 = 8, BTN_SPECIAL = 16, BTN_DEFEND = 32, BTN_INTERACT = 64,
+    BTN_DASH = 128
 };
 
 struct InputCmd {
@@ -43,7 +44,7 @@ struct Body {
     float w = 10, h = 18;
     bool onGround = false;
     float coyote = 0, jumpBuffer = 0;
-    float dropTimer = 0;   // atravessando plataforma
+    float dropTimer = 0, downHold = 0;   // atravessando plataforma
     float launch = 0;      // lancado por um geiser: sem controle horizontal por um instante
     float portalCd = 0;    // espera para usar outro portal
     float wallTime = 0;    // tempo agarrado na parede neste salto
@@ -78,6 +79,10 @@ struct Hero {
     bool upPressed = false;             // CIMA acabou de ser apertado neste passo (portais)
     bool actAir = false;                // a acao atual comecou no ar (nao freia o heroi, nem ao pousar)
     bool blocking = false;
+    float blockTime = 0;                // ha quanto tempo a guarda esta erguida (limite: duration da classe)
+    uint16_t pressLatch = 0;            // botoes apertados durante o hitstop, entregues no primeiro passo livre
+    float dashTime = 0, dashCd = 0, dashIframes = 0;
+    int8_t airDashLeft = 1, dashDir = 1;
     float cd[AB_COUNT] = {0, 0, 0, 0, 0};
     int act = -1;                 // habilidade em execucao
     float actTime = 0;
@@ -198,7 +203,8 @@ enum EventType : uint8_t {
     EV_TRAP,         // efeito: a = alcapao, b = 1 abriu / 0 fechou
     EV_CAMP_ATTACK,  // efeito: a = monstro
     EV_NINA,         // efeito + feed: Nina, a curandeira, curou todos os herois
-    EV_SLASH         // efeito: golpe corpo a corpo ativo; a = heroi, b = estilo (0 leve,1 pesado,2 estocada,3 giro), c = classe, v = largura
+    EV_SLASH,        // efeito: golpe corpo a corpo ativo; a = heroi, b = estilo (0 leve,1 pesado,2 estocada,3 giro), c = classe, v = largura
+    EV_DASH          // efeito: dash universal; a = heroi, b = 1 se no ar
 };
 // tipo de impacto visual (GameEvent.c de EV_HIT = tipo + 1)
 enum ImpactFx : uint8_t { IFX_CUT, IFX_BLUNT, IFX_ICE, IFX_FIRE, IFX_ARCANE, IFX_HEAL };
@@ -264,6 +270,7 @@ constexpr float FINAL_PHASE_TIME = 720.f;   // 12 min: fase final com cerco auto
 // entre o seu castelo e ela, do mesmo lado, ja sao suas).
 // band > 0: so conta bandeiras na mesma faixa de altura (mapas com rotas em camadas)
 bool flagCapturable(int flag, int team, const uint8_t* owners, const float* xs, const float* ys, int numFlags, float castleX, float band = 0);
+bool flagRetakeable(int flag, int team, const uint8_t* owners, const float* xs, const float* ys, int numFlags, float castleX, float band = 0);
 struct GameEvent { uint8_t type = 0, a = 0, b = 0, c = 0; int16_t x = 0, y = 0; uint16_t v = 0; };
 
 enum class MatchState : uint8_t { Playing, SuddenDeath, Ended };

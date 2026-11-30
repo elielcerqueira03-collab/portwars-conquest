@@ -165,7 +165,13 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     // (no ar e depois de pousar, a corrida continua na mesma velocidade)
     if (h.act >= 0 && (!b.onGround || h.actAir) && h.freeze <= 0 && !h.blocking) mult = std::max(mult, extraMult);
     bool dashing = false;
-    if (h.act >= 0) {
+    if (h.dashTime > 0 && alive) {
+        // dash universal: reto, sem gravidade, na direcao escolhida ao apertar
+        h.dashTime -= dt;
+        dashing = true;
+        b.vel.x = float(h.dashDir) * bal.dash.speed;
+        b.vel.y = 0;
+    } else if (h.act >= 0) {
         const AbilityDef& a = cd.ab[h.act];
         if ((a.kind == AbKind::Dash || a.kind == AbKind::Dodge) && h.actTime >= a.startup && h.actTime < a.startup + a.active) {
             dashing = true;
@@ -191,11 +197,16 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
         }
     }
     if (!alive) { b.vel.x = 0; }
-    if (b.onGround) b.coyote = bal.coyote; else b.coyote -= dt;
-    if (jumpPress) b.jumpBuffer = bal.jumpBuffer; else b.jumpBuffer -= dt;
-    // baixo sozinho (ou baixo + pulo) desce da plataforma de mao unica
+    if (b.onGround) { b.coyote = bal.coyote; h.airDashLeft = int8_t(bal.dash.airDashes); } else b.coyote -= dt;
+    // pulo apertado no fim de um golpe pesado (movimento travado) fica guardado um pouco mais e sai quando liberar
+    if (jumpPress) b.jumpBuffer = mult <= 0.2f ? std::max(bal.jumpBuffer, 0.25f) : bal.jumpBuffer;
+    else b.jumpBuffer -= dt;
+    // descer da plataforma de mao unica: baixo + pulo, ou baixo segurado 0,2 s (um toque sem querer no direcional nao derruba)
+    if (control && in.my > 0 && b.onGround) b.downHold += dt; else b.downHold = 0;
+    bool wantDrop = in.my > 0 && (jumpPress || b.downHold >= 0.2f);
     bool onlyPlat = false;
-    if (control && !dashing && in.my > 0 && b.onGround && supportUnder(m, b, true, &onlyPlat) && onlyPlat) {
+    if (control && !dashing && wantDrop && b.onGround && supportUnder(m, b, true, &onlyPlat) && onlyPlat) {
+        b.downHold = 0;
         b.dropTimer = 0.25f; b.jumpBuffer = 0; b.coyote = 0; b.onGround = false; b.pos.y += 1.5f; b.vel.y = 40;
     } else if (control && b.jumpBuffer > 0 && !dashing) {
         if (b.coyote > 0 && mult > 0.2f) {
@@ -231,7 +242,13 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     }
     if (!jumpHeld && b.jumpHeld && b.vel.y < 0 && b.launch <= 0) b.vel.y *= bal.jumpCut;
     b.jumpHeld = jumpHeld;
-    b.vel.y = std::min(b.vel.y + bal.gravity * dt, bal.maxFall);
+    if (!dashing) {
+        // queda mais rapida que a subida, e um respiro no topo do pulo enquanto o botao esta seguro
+        float g = bal.gravity;
+        if (b.vel.y > 0) g *= bal.fallGravityMult;
+        else if (jumpHeld && b.vel.y > -40.f) g *= bal.apexGravityMult;
+        b.vel.y = std::min(b.vel.y + g * dt, bal.maxFall);
+    }
     if (clinging && b.vel.y > 0) b.vel.y = std::min(b.vel.y, b.wallTime < 0.7f ? 8.f : 55.f);
     moveBody(b, m, bl, h.team, dt, true);
     if (b.onGround) b.launch = 0;

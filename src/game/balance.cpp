@@ -103,18 +103,24 @@ bool loadBalance(const std::string& baseDir, Balance& out, std::string& err) {
     if (!loadFile(joinPath(baseDir, "data/balance.json"), b, err, h)) return false;
     out.version = int(b.num("version", 1));
     const Json& ph = b["physics"];
-    F(ph, gravity, "gravity"); F(ph, maxFall, "maxFall"); F(ph, groundAccel, "groundAccel"); F(ph, airAccel, "airAccel");
+    F(ph, gravity, "gravity"); F(ph, fallGravityMult, "fallGravityMult"); F(ph, apexGravityMult, "apexGravityMult");
+    F(ph, maxFall, "maxFall"); F(ph, groundAccel, "groundAccel"); F(ph, airAccel, "airAccel");
     F(ph, friction, "friction"); F(ph, jumpCut, "jumpCut"); F(ph, coyote, "coyote"); F(ph, jumpBuffer, "jumpBuffer");
+    const Json& da = b["dash"];
+    F(da, dash.speed, "speed"); F(da, dash.time, "time"); F(da, dash.iframes, "iframes");
+    F(da, dash.cooldown, "cooldown"); I(da, dash.airDashes, "airDashes");
     const Json& cb = b["combat"];
     F(cb, respawnTime, "respawnTime"); F(cb, spawnProtect, "spawnProtect"); F(cb, stunImmunity, "stunImmunity");
     F(cb, backstabMult, "backstabMult"); F(cb, critChance, "critChance"); F(cb, critMult, "critMult");
     F(cb, assistWindow, "assistWindow"); F(cb, castleRegen, "castleRegen"); F(cb, blockReduction, "blockReduction");
     F(cb, maxStun, "maxStun"); F(cb, defenseK, "defenseK"); F(cb, unitVsHero, "unitVsHero");
+    F(cb, blockMaxHold, "blockMaxHold");
     if (cb["botDamage"].size() == 3)
         for (int k = 0; k < 3; k++) out.botDamage[k] = float(cb["botDamage"].at(size_t(k)).asNumber(out.botDamage[k]));
     const Json& cp = b["capture"];
     F(cp, captureTime, "time"); F(cp, neutralizeTime, "neutralizeTime"); F(cp, captureMaxMult, "maxMult");
-    F(cp, capturePerExtra, "perExtra"); F(cp, captureDecay, "decayRate"); F(cp, captureRadiusX, "radiusX"); F(cp, captureRadiusY, "radiusY");
+    F(cp, capturePerExtra, "perExtra"); F(cp, captureDecay, "decayRate"); F(cp, captureRadiusX, "radiusX");
+    F(cp, captureRadiusY, "radiusY"); F(cp, comebackAfter, "comebackAfter");
     const Json& ec = b["economy"];
     F(ec, goldPerSec, "goldPerSec"); F(ec, goldPerFlag, "goldPerFlag"); F(ec, suppliesBase, "suppliesBase");
     F(ec, suppliesPerFlag, "suppliesPerFlag"); I(ec, goldKillUnit, "killUnit"); I(ec, goldKillHero, "killHero");

@@ -1,9 +1,9 @@
 {
   "hp": 165,
-  "attack": 22,
+  "attack": 19,
   "speed": 72,
   "defense": 40,
-  "jump": 355,
+  "jump": 369,
   "buildSpeed": 1.1,
   "buildCost": 1.0,
   "abilities": {
@@ -45,8 +45,9 @@
     },
     "skill2": {
       "id": "iron_bulwark",
-      "kind": "block",
+      "kind": "barrier",
       "cooldown": 6.0,
+      "radius": 10,
       "duration": 1.2,
       "value": 2.2
     },
