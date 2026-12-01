@@ -201,7 +201,13 @@ int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bo
                 if (v2) {
                     // mais quadros: antecipacao exagerada -> preparacao -> borrao -> golpe -> continuacao -> volta
                     int antic = base == H2_HEAVY ? H2_HEAVY_ANTIC : base == H2_ATKB ? H2_ATKB_ANTIC : H2_ATKA_ANTIC;
-                    bool air = !(h.flags & SH_GROUND) && h.act == AB_BASIC;
+                    // no ar (comecou no ar ou ainda nao pousou): golpe aereo inteiro, sempre de pernas encolhidas
+                    bool air = !(h.flags & SH_GROUND) || (h.fxFlags & 16);
+                    if (air) {
+                        if (t < s) return H2_AIR_ANTIC;
+                        if (t < e) return H2_AIR_SLASH;
+                        return H2_AIR_FOLLOW;
+                    }
                     if (t < s * 0.45f) return antic;
                     if (t < s) return base;
                     if (t < s + a.active * 0.4f) return antic + 1;   // borrao

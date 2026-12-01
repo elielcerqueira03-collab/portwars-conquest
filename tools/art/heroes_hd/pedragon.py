@@ -449,3 +449,19 @@ def _coreo(P):
 def tweak_poses(P):
     _tweak_base(P)
     _coreo(P)
+
+
+def _air(P):
+    """Golpe aereo proprio: preparacao, impacto e continuacao com as pernas encolhidas."""
+    R = H.restyle
+    R(P, "air_antic", fhand=(17.4, 12.4), bhand=(15.4, 13.2), sword=-100.0)
+    R(P, "air_slash", fhand=(23.4, 22.4), bhand=(21.0, 22.8), sword=60.0, arc=(-100.0, 60.0, 1.0))
+    R(P, "air_follow", fhand=(23.0, 25.8), bhand=(21.0, 26.2), sword=85.0)
+
+
+_tweak_ground = tweak_poses
+
+
+def tweak_poses(P):
+    _tweak_ground(P)
+    _air(P)

@@ -23,7 +23,7 @@ enum HeroFrame32 { H2_IDLE = 0, H2_RUN = 4, H2_JUMP = 10, H2_APEX, H2_FALL, H2_L
                    H2_PREJUMP = 41, H2_SKID, H2_TURN, H2_RUNSTART, H2_RESPAWN0, H2_RESPAWN1, H2_VICTORY, H2_COUNT_EXT,
                    // animacao v2 (folhas com 57 colunas): antecipacao/borrao dos golpes, golpe aereo, dor no ar, corpo voando
                    H2_ATKA_ANTIC = 48, H2_ATKA_SMEAR, H2_ATKB_ANTIC, H2_ATKB_SMEAR, H2_HEAVY_ANTIC, H2_HEAVY_SMEAR,
-                   H2_AIR_SLASH, H2_HURT_AIR, H2_DEAD_FLY, H2_COUNT_V2 };
+                   H2_AIR_SLASH, H2_HURT_AIR, H2_DEAD_FLY, H2_AIR_ANTIC, H2_AIR_FOLLOW, H2_COUNT_V2 };
 enum UnitFrame { UF_IDLE0, UF_IDLE1, UF_WALK0, UF_WALK1, UF_WALK2, UF_WALK3, UF_ATK0, UF_ATK1, UF_ATK2, UF_HURT, UF_DEAD };
 enum DecorIdx { DC_TREE, DC_PINE, DC_BUSH, DC_ROCK, DC_BANNER, DC_TORCH = 8, DC_MUSHROOM = 12, DC_COLUMN, DC_ARCH, DC_STATUE,
                 DC_GRASS, DC_FENCE, DC_CRATE, DC_SIGN };

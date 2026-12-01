@@ -59,6 +59,8 @@ FRAMES = [
     # animacao v2 (colunas 48..56): antecipacao e borrao dos golpes, golpe aereo, dor no ar e corpo voando
     "atkA_antic", "atkA_smear", "atkB_antic", "atkB_smear", "heavy_antic", "heavy_smear",
     "air_slash", "hurt_air", "dead_fly",
+    # golpe aereo completo (colunas 57..58): preparacao e continuacao com as pernas encolhidas
+    "air_antic", "air_follow",
 ]
 
 
@@ -367,6 +369,11 @@ def poses():
     P["air_slash"] = pose(bob=-1, lean=1.6, ffoot=(19.8, 26.4), bfoot=(13.4, 27.4), fhand=(23.6, 19.4), bhand=(11.0, 18.0),
                           sword=24.0, glow=1.0, cape=-1.6)
     P["air_slash"]["arc"] = (-110.0, 24.0, 1.0)
+    P["air_antic"] = pose(bob=-1, lean=-1.2, ffoot=(20.2, 26.0), bfoot=(13.0, 27.2), fhand=(15.4, 14.6), bhand=(11.4, 20.6),
+                          sword=-150.0, glow=0.9, cape=-2.0)
+    P["air_follow"] = pose(bob=-1, lean=1.8, ffoot=(19.4, 26.8), bfoot=(13.8, 27.8), fhand=(24.0, 25.6), bhand=(12.0, 19.4),
+                           sword=70.0, glow=0.7, cape=-1.0)
+    P["air_follow"]["arc"] = (-40.0, 70.0, 0.6)
     P["hurt_air"] = pose(lean=-3.2, bob=-1, ffoot=(21.4, 28.0), bfoot=(12.6, 26.6), fhand=(20.6, 14.4), bhand=(9.6, 15.4),
                          sword=-160.0, head=(-1, -1), cape=3.0, hurt=True)
     P["dead_fly"] = pose(lean=-3.6, ffoot=(22.4, 27.0), bfoot=(14.0, 29.4), fhand=(22.6, 13.8), bhand=(8.8, 17.0),

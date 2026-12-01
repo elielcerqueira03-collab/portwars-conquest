@@ -332,6 +332,13 @@ int App::run(int argc, char** argv) {
             w.debugForceUlt |= 1;
             if (const char* sl = std::getenv("PW_DEMO_SLOT")) w.debugForceSlot = int8_t(clampi(std::atoi(sl), 0, AB_COUNT - 1));
         }
+        // desenvolvimento: PW_DEMO_AIR=<quadro> lanca o heroi 0 para o alto e ataca no ar 6 quadros depois
+        static const int airFrame = std::getenv("PW_DEMO_AIR") ? std::atoi(std::getenv("PW_DEMO_AIR")) : 0;
+        if (airFrame > 0 && host()) {
+            World& w = host()->sim.w;
+            if (frameCount == airFrame) { w.heroes[0].body.vel = Vec2(float(w.heroes[0].facing) * 120.f, -380.f); w.heroes[0].body.onGround = false; }
+            if (frameCount == airFrame + 6) { w.debugForceSlot = AB_BASIC; w.debugForceUlt |= 1; }
+        }
         static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
         if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {
             if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());

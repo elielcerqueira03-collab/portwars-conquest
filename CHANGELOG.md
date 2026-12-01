@@ -1,5 +1,21 @@
 # Changelog
 
+## Não lançado: golpe aéreo completo (2026-12-01)
+
+- **O problema:** pulando para os lados e batendo, só o quadro do impacto era aéreo. A preparação e a volta usavam as poses de chão, com as pernas plantadas no meio do ar.
+- **2 quadros novos por herói** (`air_antic`, `air_follow`; as folhas HD vão a 59 colunas). No ar, o golpe agora é inteiro aéreo, sempre de pernas encolhidas: preparação, impacto (`air_slash`) e continuação.
+- **Vale para:** o básico e os golpes corpo a corpo, começados no ar ou ainda sem pousar.
+- **Coreografia aérea própria** (`_air` em cada módulo de `tools/art/heroes_hd/`):
+  - **Brunor:** ergue os dois machados e desce com eles.
+  - **Pedragon:** martelada de cima para baixo.
+  - **Leonhart:** corte amplo.
+  - **Carolyna:** estocada diagonal para baixo.
+  - **Vithur:** corte com as duas adagas.
+  - **Yohann:** giro do cajado.
+  - **Elyel:** usa o golpe aéreo padrão da espada.
+- **Desenvolvimento:** `PW_DEMO_AIR=<quadro>` na demonstração lança o herói para o alto e ataca no ar.
+- Prévia: `art_review/hero_hd/golpe_aereo.png`.
+
 ## Não lançado: IA de luta da Arena (2026-12-01)
 
 Cérebro próprio para os bots da Arena (`src/game/bot_arena.cpp`), no lugar da IA de Guerra de Castelos, que lá não tinha objetivo e ficava parada.
