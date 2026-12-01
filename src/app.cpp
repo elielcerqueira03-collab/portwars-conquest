@@ -13,7 +13,11 @@
 
 bool App::init(int argc, char** argv) {
     std::string dataArg, saveArg;
+#ifdef __SWITCH__
+    bool wantFull = true;
+#else
     bool wantFull = std::getenv("PORTWARS_FULLSCREEN") != nullptr;
+#endif
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto val = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };

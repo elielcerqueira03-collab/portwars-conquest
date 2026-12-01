@@ -45,7 +45,9 @@ bool makeDirs(const std::string& path) {
 }
 
 std::string executableDir() {
-#ifdef _WIN32
+#if defined(__SWITCH__)
+    std::string s = "romfs:/portwarsconquest";   // dados embutidos no .nro (diretorio = "romfs:")
+#elif defined(_WIN32)
     char buf[MAX_PATH];
     DWORD n = GetModuleFileNameA(nullptr, buf, MAX_PATH);
     std::string s(buf, n);
@@ -65,7 +67,11 @@ static std::string envOr(const char* name) {
 
 Paths resolvePaths(const std::string& dataArg, const std::string& saveArg) {
     Paths p;
-    std::string candidates[] = {dataArg, envOr("PORTWARS_DATA"), executableDir(), joinPath(executableDir(), ".."),
+    std::string candidates[] = {dataArg, envOr("PORTWARS_DATA"),
+#ifdef __SWITCH__
+                                "romfs:/",
+#endif
+                                executableDir(), joinPath(executableDir(), ".."),
                                 joinPath(executableDir(), "../.."), "."};
     for (auto& c : candidates) {
         if (!c.empty() && fileExists(joinPath(c, "data/balance.json"))) { p.base = c; break; }
@@ -75,7 +81,9 @@ Paths resolvePaths(const std::string& dataArg, const std::string& saveArg) {
     p.save = saveArg;
     if (p.save.empty()) p.save = envOr("PORTWARS_SAVE");
     if (p.save.empty()) {
-#ifdef _WIN32
+#if defined(__SWITCH__)
+        p.save = "sdmc:/switch/PortWarsConquest";
+#elif defined(_WIN32)
         std::string app = envOr("APPDATA");
         p.save = app.empty() ? joinPath(p.base, "save") : joinPath(app, "PortWarsConquest");
 #else

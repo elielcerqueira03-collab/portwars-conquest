@@ -4,6 +4,7 @@
   PortWars-Conquest-R36S-ARM64.zip    (estrutura PortMaster: ports/PortWars Conquest.sh + ports/portwarsconquest/)
   PortWars-Conquest-Windows-x64.zip
   PortWars-Conquest-Linux-x64.tar.gz
+  PortWars-Conquest-Switch.zip        (homebrew .nro para Atmosphere, dados no romfs; scripts/switch/build_switch.py)
   PortWars-Server-ARM64.tar.gz        (servidor dedicado Linux ARM64, quando builds/r36s/portwars_server existir)
   PortWars-Conquest-Source.zip
 
@@ -179,11 +180,34 @@ def pkg_server_arm64():
     return out
 
 
+def pkg_switch():
+    """Switch homebrew: o .nro ja traz os dados no romfs; basta copiar a pasta switch/ para a raiz do cartao SD."""
+    stage = os.path.join(DIST, "switch")
+    shutil.rmtree(stage, ignore_errors=True)
+    game = os.path.join(stage, "switch", "PortWarsConquest")
+    os.makedirs(game)
+    shutil.copy(os.path.join(ROOT, "builds", "switch", "PortWarsConquest.nro"), game)
+    with open(os.path.join(stage, "LEIA-ME.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("PortWars: Conquest %s - Nintendo Switch (homebrew)\n\n"
+                "Requer um Switch com Atmosphere (Homebrew Menu).\n"
+                "1. Copie a pasta switch/ deste zip para a raiz do cartao SD.\n"
+                "2. Abra o Homebrew Menu (segure R ao abrir um jogo, ou pelo album) e escolha PortWars: Conquest.\n"
+                "Saves e log ficam em sdmc:/switch/PortWarsConquest/.\n"
+                "Online e LAN usam o Wi-Fi do console. Licencas: pasta licenses/.\n" % VERSION)
+    os.makedirs(os.path.join(stage, "licenses"), exist_ok=True)
+    for f in os.listdir(os.path.join(ROOT, "licenses")):
+        shutil.copy(os.path.join(ROOT, "licenses", f), os.path.join(stage, "licenses", f))
+    out = os.path.join(DIST, "PortWars-Conquest-Switch.zip")
+    zipdir(stage, out)
+    return out
+
+
 def main():
     os.makedirs(DIST, exist_ok=True)
     made = []
     for name, fn, need in (("R36S", pkg_r36s, "builds/r36s/portwarsconquest"), ("Windows", pkg_windows, "builds/windows/portwarsconquest.exe"),
-                           ("Linux", pkg_linux, "builds/linux/portwarsconquest"), ("Servidor ARM64", pkg_server_arm64, "builds/r36s/portwars_server"),
+                           ("Linux", pkg_linux, "builds/linux/portwarsconquest"), ("Switch", pkg_switch, "builds/switch/PortWarsConquest.nro"),
+                           ("Servidor ARM64", pkg_server_arm64, "builds/r36s/portwars_server"),
                            ("Fonte", pkg_source, "src")):
         if not os.path.exists(os.path.join(ROOT, need)):
             print("pulado (%s ausente): %s" % (need, name))

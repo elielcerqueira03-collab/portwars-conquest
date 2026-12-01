@@ -52,6 +52,28 @@ Extraia o `.zip` e rode `portwarsconquest.exe`. Use o argumento `--fullscreen` p
    ```
 2. Extraia o pacote e rode `./portwarsconquest.sh`.
 
+## Nintendo Switch (homebrew)
+
+Roda só em Switch desbloqueado, com Atmosphère e Homebrew Menu. Não é uma versão oficial da eShop.
+
+1. Extraia o `PortWars-Conquest-Switch.zip`.
+2. Copie a pasta `switch/` para a raiz do cartão SD. O jogo fica em `sdmc:/switch/PortWarsConquest/PortWarsConquest.nro`.
+3. Abra o Homebrew Menu (segure R ao abrir um jogo) e escolha **PortWars: Conquest**.
+
+**Como funciona:**
+- **Dados:** vão dentro do `.nro`.
+- **Saves e `log.txt`:** ficam em `sdmc:/switch/PortWarsConquest/`.
+- **Tela:** ocupa a tela inteira, no portátil e na TV.
+- **Controles:** Joy-Con e Pro Controller funcionam como os controles do PC. O botão de baixo do losango confirma.
+- **Toque:** a tela de toque serve para clicar nos menus.
+- **Rede:** LAN e online usam o Wi-Fi do console.
+
+**Para compilar:**
+```bash
+python scripts/switch/fetch_devkitpro.py   # baixa o devkitPro mínimo (uns 120 MB) para third_party/devkitpro
+python scripts/switch/build_switch.py      # gera builds/switch/PortWarsConquest.nro
+```
+
 ## Testes de rede sem vídeo
 
 O executável `portwars_headless` (incluído em todos os pacotes) roda host e clientes automáticos, útil para testar a rede entre aparelhos.

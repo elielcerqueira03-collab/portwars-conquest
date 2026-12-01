@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.15.0: pacotes novos e Nintendo Switch (2026-12-01)
+
+- **Versão 0.15.0:** Windows, Linux x64, R36S (PortMaster) e o servidor dedicado foram recompilados com tudo das notas abaixo (Arena PvP, poderes v2, animação v2, vozes e dash).
+  - O servidor online usa o protocolo 8. Clientes 0.14 não conectam mais.
+- **Nintendo Switch (homebrew):** novo pacote `PortWars-Conquest-Switch.zip`, com um `.nro` para Atmosphère.
+  - Dados embutidos no romfs.
+  - Saves em `sdmc:/switch/PortWarsConquest/`.
+  - Tela cheia em 1280x720, com escala livre (720/480 não dá escala inteira).
+  - Rede pelos sockets do libnx.
+  - O IP local vem de `gethostid()`, porque o Switch não tem `getifaddrs`.
+- **Build do Switch sem instalador:**
+  - `scripts/switch/fetch_devkitpro.py` baixa só os pacotes necessários do repositório do devkitPro (gcc 16.1, libnx, SDL2 e bibliotecas) para `third_party/devkitpro`.
+  - `scripts/switch/build_switch.py` compila, gera o ícone e monta o `.nro`.
+- **Créditos:** `licenses/SWITCH-LIBS.txt` lista as bibliotecas embutidas no Switch.
+- **Ainda não testado em um Switch de verdade:** o `.nro` compila e é montado, mas falta rodar no console.
+
 ## Não lançado: dash mais solto (2026-12-01)
 
 - **Recarga do dash:** caiu de 0,9 s para 0,4 s.

@@ -7,6 +7,10 @@
 
 #ifdef _WIN32
 #include <ws2tcpip.h>
+#elif defined(__SWITCH__)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <unistd.h>
 #else
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -353,6 +357,12 @@ std::vector<std::string> localAddresses() {
         if (std::strncmp(ip, "127.", 4) != 0) out.push_back(ip);
     }
     freeaddrinfo(res);
+#elif defined(__SWITCH__)
+    // libnx: gethostid() devolve o IPv4 atual do console (ordem de rede)
+    in_addr a;
+    a.s_addr = in_addr_t(gethostid());
+    char ip[64] = {0};
+    if (a.s_addr != 0 && inet_ntop(AF_INET, &a, ip, sizeof ip) && std::strncmp(ip, "127.", 4) != 0) out.push_back(ip);
 #else
     ifaddrs* ifs = nullptr;
     if (getifaddrs(&ifs) != 0) return out;

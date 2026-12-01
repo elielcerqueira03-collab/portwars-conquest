@@ -1,0 +1,16 @@
+Bibliotecas embutidas na versao Nintendo Switch (PortWarsConquest.nro)
+=====================================================================
+
+O .nro e linkado estaticamente com pacotes do devkitPro (https://devkitpro.org):
+- libnx (ISC) - biblioteca de sistema do Switch homebrew
+- devkitA64 / newlib (licencas BSD-like da newlib) e libstdc++ (GPL com excecao de biblioteca de tempo de execucao do GCC)
+- SDL2, SDL2_image, SDL2_mixer (zlib)
+- Mesa / libEGL / libglapi / libdrm_nouveau (MIT)
+- libpng (licenca libpng), zlib (zlib), libjpeg-turbo (IJG/BSD), libwebp (BSD)
+- libogg, Tremor/libvorbisidec, libopus, opusfile (BSD)
+- libmodplug (dominio publico)
+- mpg123 (LGPL 2.1)
+
+Sobre a LGPL (mpg123): o codigo-fonte completo do jogo e os scripts de build
+(scripts/switch/fetch_devkitpro.py e scripts/switch/build_switch.py) estao no pacote
+PortWars-Conquest-Source.zip, o que permite religar o jogo com outra versao da biblioteca.

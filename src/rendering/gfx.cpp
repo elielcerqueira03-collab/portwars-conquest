@@ -83,6 +83,9 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
         int a = 0, b = 0;
         if (std::sscanf(ws, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 240) { ww = a; wh = b; }
     }
+#ifdef __SWITCH__
+    ww = 1280; wh = 720; wf = SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN;   // tela do Switch (portatil e TV)
+#endif
     win_ = SDL_CreateWindow("PortWars: Conquest", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ww, wh, wf);
     if (!win_) { err = std::string("janela: ") + SDL_GetError(); return false; }
     Uint32 rf = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | (vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
@@ -95,7 +98,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     SDL_RendererInfo info;
     if (SDL_GetRendererInfo(ren_, &info) == 0) logInfo("video: renderizador %s", info.name);
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
+#ifdef __SWITCH__
+    SDL_RenderSetIntegerScale(ren_, SDL_FALSE);   // 720/480 = 1,5: escala inteira deixaria a tela em 1x
+#else
     SDL_RenderSetIntegerScale(ren_, SDL_TRUE);
+#endif
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
     worldTarget = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, VIEW_W, VIEW_H);
     if (!worldTarget) { err = std::string("alvo de renderizacao: ") + SDL_GetError(); return false; }
