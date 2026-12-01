@@ -247,7 +247,7 @@
  "cred.4": "Motor próprio em C++17 sobre SDL2, SDL2_image e SDL2_mixer (licença zlib)",
  "cred.5": "Rede LAN com ENet (licença MIT)",
  "cred.6": "Feito para portáteis Linux como o R36S (PortMaster), Windows e Linux",
-  "cred.7": "Vozes: Piper TTS; vozes pt_BR CC0 e es_AR Daniela (OpenSLR 61, CC BY-SA 4.0) - veja licenses/VOICES.txt",
+  "cred.7": "Vozes geradas com Kokoro-82M (Apache 2.0) - veja licenses/VOICES.txt",
   "cred.lord.0": "Elyel, o Cavaleiro das Sombras",
   "cred.lord.1": "Yohann, o Arauto do Inverno",
   "cred.lord.2": "Pedragon, o Guardião de Ferro",

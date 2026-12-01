@@ -1,5 +1,16 @@
 # Changelog
 
+## Não lançado: vozes refeitas com Kokoro (2026-12-01)
+
+- **O problema:** mesmo corrigidas, as vozes do Piper soavam robóticas e os gritos sintetizados pareciam falsos.
+- **Kokoro-82M:** as falas agora são geradas com essa voz neural, mais natural (Apache 2.0).
+  - Cada herói tem uma mistura própria de vozes, sempre com pronúncia do português do Brasil.
+  - A Carolyna passou a falar português (voz Dora).
+- **Falas que ficaram:** morte, ultimate, abate e renascer (40 arquivos).
+- **Gritos de golpe e de dor:** removidos. O esforço e o impacto ficam com os sons de golpe que já existiam.
+- **Conferência:** as 40 frases foram transcritas com o Whisper e todas foram entendidas.
+- **Créditos:** a voz CC BY-SA saiu do jogo. Os créditos agora citam só o Kokoro.
+
 ## Não lançado: vozes dos heróis (2026-12-01)
 
 - **Cada herói fala:** grito de esforço no golpe, gemido ao levar golpe forte, fala na morte, frase da ultimate (junto com a cena escura), provocação no abate e fala ao renascer.

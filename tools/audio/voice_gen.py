@@ -1,27 +1,26 @@
-"""Vozes dos herois: falas geradas com Piper (voz neural offline) + timbre proprio de cada heroi.
+"""Vozes dos herois: falas geradas com o Kokoro (voz neural offline, Apache 2.0) + cor propria de cada heroi.
 
-Requer: pip install piper-tts  (>= 1.3) e os modelos em third_party/piper_dl/ (fora do repositorio):
-  pt_BR-faber-medium, pt_BR-cadu-medium, pt_BR-jeff-medium (CC0) e es_AR-daniela-high (CC BY-SA 4.0).
+Requer: pip install kokoro-onnx  e os arquivos em third_party/kokoro/ (fora do repositorio):
+  kokoro-v1.0.onnx e voices-v1.0.bin  (https://github.com/thewh1teagle/kokoro-onnx/releases, model-files-v1.0)
+Cada heroi usa uma mistura de vozes (pm_alex/pm_santa/pf_dora, do portugues do Brasil, com outra do pacote
+para mudar o timbre); a pronuncia vem sempre do portugues do Brasil.
 
 Saida: assets/sfx/voice/vo_<heroi>_<categoria>[_vN].wav  (44,1 kHz mono)
-  atk (esforco no golpe), hurt (golpe forte), death, ult (fala da ultimate), kill (abate), respawn.
+  death, ult (fala da ultimate), kill (abate), respawn.
+  Esforco e dor ficam por conta dos sons de golpe (sfx_gen.py): grito sintetizado soa falso.
 Tambem grava art_review/vozes/<heroi>_amostra.wav com todas as falas do heroi em sequencia.
 
     python tools/audio/voice_gen.py             # todos
     python tools/audio/voice_gen.py elyel brunor
 """
-import math
-import os
-import subprocess
 import sys
-import tempfile
 import wave
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-MODELS = ROOT / "third_party" / "piper_dl"
+MODELS = ROOT / "third_party" / "kokoro"
 OUT = ROOT / "assets" / "sfx" / "voice"
 REVIEW = ROOT / "art_review" / "vozes"
 SR = 44100
@@ -30,80 +29,69 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sfx_gen as G  # noqa: E402  (filtro, reverberacao)
 
 # ---------------------------------------------------------------- roteiro
-# (texto, variacoes) por categoria; o texto e o que o Piper le (pontuacao muda a entonacao)
 HEROES = {
     "elyel": {
-        "voice": "pt_BR-faber-medium", "semis": -1.0,
-        "atk": ["Rá!", "Hah!", "Hiá!"], "hurt": ["Argh!", "Ugh!"], "death": ["Não... ainda não..."],
-        "ult": ["Que as trevas te consumam!"], "kill": ["Mais uma sombra.", "Desapareça."],
-        "respawn": ["Das sombras, eu retorno."],
+        "mix": [("pm_alex", .6), ("am_onyx", .4)], "semis": -1.0, "speed": 0.92,
+        "death": ["Não... ainda não..."], "ult": ["Que as trevas te consumam!"],
+        "kill": ["Mais uma sombra.", "Desapareça."], "respawn": ["Das sombras, eu retorno."],
     },
     "yohann": {
-        "voice": "pt_BR-jeff-medium", "semis": 0.0,
-        "atk": ["Hah!", "Tsah!", "Hm!"], "hurt": ["Ugh!", "Ahh!"], "death": ["O frio... me leva..."],
-        "ult": ["O inverno chegou!"], "kill": ["Congelado para sempre.", "O gelo não perdoa."],
-        "respawn": ["O frio nunca morre."],
+        "mix": [("pm_alex", .7), ("am_michael", .3)], "semis": 0.0, "speed": 0.95,
+        "death": ["O frio... me leva..."], "ult": ["O inverno chegou!"],
+        "kill": ["Congelado para sempre.", "O gelo não perdoa."], "respawn": ["O frio nunca morre."],
     },
     "pedragon": {
-        "voice": "pt_BR-cadu-medium", "semis": -1.5,
-        "atk": ["Hoh!", "Hrah!", "Hum!"], "hurt": ["Hngh!", "Urgh!"], "death": ["Eu... não recuo..."],
-        "ult": ["Sinta o peso do juízo!"], "kill": ["Sou uma muralha.", "Aqui ninguém passa!"],
-        "respawn": ["De pé outra vez."],
+        "mix": [("pm_santa", .6), ("am_fenrir", .4)], "semis": -1.5, "speed": 0.9,
+        "death": ["Eu... não recuo..."], "ult": ["Sinta o peso do juízo!"],
+        "kill": ["Sou uma muralha.", "Aqui ninguém passa!"], "respawn": ["De pé outra vez."],
     },
     "leonhart": {
-        "voice": "pt_BR-faber-medium", "semis": 0.5,
-        "atk": ["Hah!", "Rá!", "Hiá!"], "hurt": ["Argh!", "Ngh!"], "death": ["O leão... cai..."],
-        "ult": ["Pela coroa! Avançar!"], "kill": ["Vitória do leão!", "Ajoelhe-se diante do rei."],
-        "respawn": ["O rei retorna!"],
+        "mix": [("pm_alex", .72), ("bm_george", .28)], "semis": 0.0, "speed": 0.95,
+        "death": ["Pela coroa... eu caio."], "ult": ["Pela coroa! Avançar!"],
+        "kill": ["Vitória do leão!", "Ajoelhe-se diante do rei."], "respawn": ["O rei está de volta!"],
     },
     "brunor": {
-        "voice": "pt_BR-cadu-medium", "semis": -1.0,
-        "atk": ["Rrah!", "Hah!", "Hoh!"], "hurt": ["Grrh!", "Argh!"], "death": ["Isso... não acabou..."],
-        "ult": ["Eu vou te esmagar!"], "kill": ["Fraco demais!", "Próximo!"],
-        "respawn": ["De volta pra briga!"],
+        "mix": [("pm_santa", .6), ("bm_lewis", .4)], "semis": -1.0, "speed": 1.0,
+        "death": ["Isso... não acabou..."], "ult": ["Eu vou te esmagar!"],
+        "kill": ["Fraco demais!", "Próximo!"], "respawn": ["De volta pra briga!"],
     },
     "vithur": {
-        "voice": "pt_BR-jeff-medium", "semis": -0.5,
-        "atk": ["Tss!", "Hm!", "Shh!"], "hurt": ["Ngh!", "Tsk!"], "death": ["Bem jogado..."],
-        "ult": ["Mil cortes, sem aviso!"], "kill": ["Silencioso como o veneno.", "Você nem me viu."],
-        "respawn": ["Eu nunca fui embora."],
+        "mix": [("pm_alex", .65), ("am_echo", .35)], "semis": -0.5, "speed": 0.9,
+        "death": ["Bem jogado..."], "ult": ["Mil cortes. Nenhum aviso."],
+        "kill": ["Silencioso como o veneno.", "Você nem me viu."], "respawn": ["Eu nunca fui embora."],
     },
     "danyel": {
-        "voice": "pt_BR-jeff-medium", "semis": 1.0,
-        "atk": ["Hup!", "Hah!", "Toma!"], "hurt": ["Ai!", "Ugh!"], "death": ["Deu tudo errado..."],
-        "ult": ["Alvo na mira. Fogo!"], "kill": ["A engenharia vence.", "Tudo calculado."],
-        "respawn": ["Ferramentas prontas."],
+        "mix": [("pm_alex", .6), ("am_puck", .4)], "semis": 1.0, "speed": 1.05,
+        "death": ["Deu tudo errado..."], "ult": ["Alvo marcado. Fogo!"],
+        "kill": ["A engenharia vence.", "Tudo calculado."], "respawn": ["Ferramentas prontas."],
     },
     "carolyna": {
-        "voice": "es_AR-daniela-high", "semis": 0.5,
-        "atk": ["Ha!", "Hia!", "Hm!"], "hurt": ["Ah!", "Ay!"], "death": ["El viento... se calla..."],
-        "ult": ["¡Que los cielos te juzguen!"], "kill": ["Leve como el viento.", "Demasiado lento."],
-        "respawn": ["El viento me trae de vuelta."],
+        "mix": [("pf_dora", .75), ("af_bella", .25)], "semis": 0.0, "speed": 1.0,
+        "death": ["O vento... silencia..."], "ult": ["Que os céus te julguem!"],
+        "kill": ["Leve como o vento.", "Lenta demais."], "respawn": ["O vento me traz de volta."],
     },
 }
-CATS = ["atk", "hurt", "death", "ult", "kill", "respawn"]
+CATS = ["death", "ult", "kill", "respawn"]
 
 
 # ---------------------------------------------------------------- sintese
-def piper(text, voice, length=1.0, noise=0.6):
-    with tempfile.TemporaryDirectory(dir=str(ROOT / "tools" / "art" / "heroes_hd" / "tmp")) as td:
-        out = Path(td) / "o.wav"
-        cmd = [sys.executable, "-m", "piper", "-m", str(MODELS / f"{voice}.onnx"), "-f", str(out),
-               "--length-scale", f"{length:.3f}", "--noise-scale", f"{noise:.3f}", "--sentence-silence", "0"]
-        # PYTHONUTF8: sem isso o Windows le a entrada em cp1252 e "Não" vira "NÃ£o"
-        # (o Piper falava "A til libra" no lugar das letras acentuadas)
-        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-        subprocess.run(cmd, input=text.encode("utf-8"), check=True, capture_output=True, env=env)
-        with wave.open(str(out)) as w:
-            sr = w.getframerate()
-            x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float64) / 32768.0
-    # 22,05 kHz -> 44,1 kHz
-    n = int(len(x) * SR / sr)
+_K = None
+
+
+def kokoro(text, mix, speed):
+    global _K
+    if _K is None:
+        from kokoro_onnx import Kokoro
+        _K = Kokoro(str(MODELS / "kokoro-v1.0.onnx"), str(MODELS / "voices-v1.0.bin"))
+    style = sum(_K.get_voice_style(v) * a for v, a in mix)
+    x, sr = _K.create(text, voice=style, speed=speed, lang="pt-br")
+    x = np.asarray(x, dtype=np.float64)
+    n = int(len(x) * SR / sr)   # 24 kHz -> 44,1 kHz
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x)
 
 
 def shift(x, semis):
-    """Muda o tom (e os formantes) por reamostragem: o Piper ja gerou mais lento/rapido para compensar a duracao."""
+    """Ajuste pequeno de tom por reamostragem (a duracao ja foi compensada na velocidade da fala)."""
     if abs(semis) < 0.01:
         return x
     k = 2 ** (semis / 12.0)
@@ -120,16 +108,7 @@ def trim(x, thr=0.01):
 
 
 def norm(x, peak=0.9):
-    x = x / (np.max(np.abs(x)) + 1e-9)
     return x / (np.max(np.abs(x)) + 1e-9) * peak
-
-
-def comb(x, ms, fb):
-    d = int(SR * ms / 1000)
-    y = np.copy(x)
-    for i in range(d, len(y)):
-        y[i] += fb * y[i - d]
-    return y
 
 
 def presence(x, f, gain):
@@ -170,14 +149,10 @@ def timbre(hero, x, cat):
 
 def make(hero, text, cat, var):
     h = HEROES[hero]
-    # tom: so um ajuste pequeno (reamostrar mais que ~1,5 semitom deforma as vogais)
-    semis = h["semis"] + (0.5 * var if cat in ("atk", "hurt") else 0.0)
-    k = 2 ** (semis / 12.0)
-    speed = {"atk": 0.85, "hurt": 0.9, "death": 1.1, "ult": 1.0, "kill": 1.0, "respawn": 1.0}[cat]
-    noise = 0.5 if cat in ("atk", "hurt") else 0.4   # menos ruido = articulacao mais limpa
-    x = piper(text, h["voice"], length=speed * k, noise=noise)
-    x = trim(x)
-    x = shift(x, semis)
+    k = 2 ** (h["semis"] / 12.0)
+    speed = h["speed"] * {"death": 0.9, "ult": 1.0, "kill": 1.0, "respawn": 1.0}[cat] / k
+    x = kokoro(text, h["mix"], speed)
+    x = shift(trim(x), h["semis"])
     x = timbre(hero, x, cat)
     return norm(trim(x, 0.004), 0.92 if cat == "ult" else 0.85)
 

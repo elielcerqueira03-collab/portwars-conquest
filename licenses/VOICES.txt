@@ -1,17 +1,11 @@
 Vozes dos herois (assets/sfx/voice/)
 =====================================
 
-Geradas offline com Piper TTS (https://github.com/rhasspy/piper e o pacote piper-tts),
-usado apenas como ferramenta; o audio gerado nao inclui codigo do Piper.
-Efeitos de timbre aplicados por tools/audio/voice_gen.py (codigo deste projeto).
+Geradas offline com o Kokoro-82M (https://huggingface.co/hexgrad/Kokoro-82M),
+modelo e vozes sob licenca Apache 2.0, executado pelo kokoro-onnx
+(https://github.com/thewh1teagle/kokoro-onnx, MIT). Usado apenas como ferramenta:
+o jogo traz so os arquivos de audio gerados, sem o modelo nem o codigo.
 
-Modelos de voz (https://huggingface.co/rhasspy/piper-voices):
-- pt_BR-faber-medium, pt_BR-cadu-medium, pt_BR-jeff-medium
-  Dados: OHF-Voice voice-datasets - licenca CC0 (dominio publico).
-  Usados em: Elyel, Leonhart (faber); Pedragon, Brunor (cadu); Yohann, Vithur, Danyel (jeff).
-- es_AR-daniela-high
-  Dados: OpenSLR 61 (https://www.openslr.org/61/) - licenca Creative Commons
-  Atribuicao-CompartilhaIgual 4.0 Internacional (CC BY-SA 4.0).
-  Treino: https://huggingface.co/larcanio/piper-voices
-  Usado em: Carolyna. As falas da Carolyna (assets/sfx/voice/vo_carolyna_*) sao obra derivada
-  e ficam sob CC BY-SA 4.0.
+Cada heroi usa uma mistura de vozes do pacote (pm_alex, pm_santa e pf_dora, do portugues do Brasil,
+combinadas com am_onyx, am_michael, am_fenrir, bm_george, bm_lewis, am_echo, am_puck e af_bella).
+O ajuste de tom e a cor de cada heroi sao feitos por tools/audio/voice_gen.py (codigo deste projeto).

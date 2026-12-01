@@ -36,7 +36,7 @@ bool Audio::init(const std::string& base) {
     }
     // vozes dos herois (tools/audio/voice_gen.py): vo_<heroi>_<categoria>[_vN].wav
     static const char* kHeroes[] = {"elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel", "carolyna"};
-    static const char* kCats[] = {"atk", "hurt", "death", "ult", "kill", "respawn"};
+    static const char* kCats[] = {"death", "ult", "kill", "respawn"};
     for (const char* hn : kHeroes)
         for (const char* cn : kCats) {
             std::string n = std::string("vo_") + hn + "_" + cn;
