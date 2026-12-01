@@ -19,6 +19,11 @@
   - você sempre ouve o seu herói; os outros, conforme a distância.
 - **Créditos:** novo `licenses/VOICES.txt`. As vozes pt_BR são CC0. A voz Daniela (es_AR) é CC BY-SA 4.0 e tem atribuição na tela de créditos.
 - Amostras por herói: `art_review/vozes/<heroi>_amostra.wav`.
+- **Correção de inteligibilidade (mesmo dia):**
+  - **Codificação:** no Windows, o Piper lia o texto em cp1252, então "Não" virava "NÃ£o" e ele falava "A til libra". O `voice_gen.py` agora força UTF-8.
+  - **Efeitos mais leves:** a mudança de tom agora vai até ±1,5 semitom. Saíram a oitava grave, a saturação, o chiado, o filtro de rádio e o pente metálico.
+  - **Frases:** troquei as que o modelo pronuncia mal.
+  - **Conferência:** todas as frases foram transcritas com o Whisper e conferidas contra o texto.
 
 ## Não lançado: golpe aéreo completo (2026-12-01)
 

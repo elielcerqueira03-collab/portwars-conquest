@@ -11,6 +11,7 @@ Tambem grava art_review/vozes/<heroi>_amostra.wav com todas as falas do heroi em
     python tools/audio/voice_gen.py elyel brunor
 """
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -32,49 +33,49 @@ import sfx_gen as G  # noqa: E402  (filtro, reverberacao)
 # (texto, variacoes) por categoria; o texto e o que o Piper le (pontuacao muda a entonacao)
 HEROES = {
     "elyel": {
-        "voice": "pt_BR-faber-medium", "semis": -2.0,
+        "voice": "pt_BR-faber-medium", "semis": -1.0,
         "atk": ["Rá!", "Hah!", "Hiá!"], "hurt": ["Argh!", "Ugh!"], "death": ["Não... ainda não..."],
-        "ult": ["Que o eclipse te consuma!"], "kill": ["Mais uma sombra.", "Desapareça."],
+        "ult": ["Que as trevas te consumam!"], "kill": ["Mais uma sombra.", "Desapareça."],
         "respawn": ["Das sombras, eu retorno."],
     },
     "yohann": {
         "voice": "pt_BR-jeff-medium", "semis": 0.0,
         "atk": ["Hah!", "Tsah!", "Hm!"], "hurt": ["Ugh!", "Ahh!"], "death": ["O frio... me leva..."],
-        "ult": ["O inverno chegou!"], "kill": ["Congelado para sempre.", "Gelo não perdoa."],
-        "respawn": ["O frio não morre."],
+        "ult": ["O inverno chegou!"], "kill": ["Congelado para sempre.", "O gelo não perdoa."],
+        "respawn": ["O frio nunca morre."],
     },
     "pedragon": {
-        "voice": "pt_BR-cadu-medium", "semis": -4.5,
+        "voice": "pt_BR-cadu-medium", "semis": -1.5,
         "atk": ["Hoh!", "Hrah!", "Hum!"], "hurt": ["Hngh!", "Urgh!"], "death": ["Eu... não recuo..."],
-        "ult": ["Sinta o peso do juízo!"], "kill": ["Inabalável.", "Ninguém passa."],
+        "ult": ["Sinta o peso do juízo!"], "kill": ["Sou uma muralha.", "Aqui ninguém passa!"],
         "respawn": ["De pé outra vez."],
     },
     "leonhart": {
         "voice": "pt_BR-faber-medium", "semis": 0.5,
         "atk": ["Hah!", "Rá!", "Hiá!"], "hurt": ["Argh!", "Ngh!"], "death": ["O leão... cai..."],
-        "ult": ["Pela coroa! Avante!"], "kill": ["Vitória do leão!", "Ajoelhe-se."],
+        "ult": ["Pela coroa! Avançar!"], "kill": ["Vitória do leão!", "Ajoelhe-se diante do rei."],
         "respawn": ["O rei retorna!"],
     },
     "brunor": {
-        "voice": "pt_BR-cadu-medium", "semis": -3.0,
-        "atk": ["Rrah!", "Hah!", "Hoh!"], "hurt": ["Grrh!", "Argh!"], "death": ["Maldição..."],
-        "ult": ["Eu vou te esmagar!"], "kill": ["Fraco!", "Próximo!"],
+        "voice": "pt_BR-cadu-medium", "semis": -1.0,
+        "atk": ["Rrah!", "Hah!", "Hoh!"], "hurt": ["Grrh!", "Argh!"], "death": ["Isso... não acabou..."],
+        "ult": ["Eu vou te esmagar!"], "kill": ["Fraco demais!", "Próximo!"],
         "respawn": ["De volta pra briga!"],
     },
     "vithur": {
-        "voice": "pt_BR-jeff-medium", "semis": -1.5,
+        "voice": "pt_BR-jeff-medium", "semis": -0.5,
         "atk": ["Tss!", "Hm!", "Shh!"], "hurt": ["Ngh!", "Tsk!"], "death": ["Bem jogado..."],
-        "ult": ["Mil picadas. Nenhum aviso."], "kill": ["Silencioso como o veneno.", "Nem me viu."],
-        "respawn": ["Eu nunca saí."],
+        "ult": ["Mil cortes, sem aviso!"], "kill": ["Silencioso como o veneno.", "Você nem me viu."],
+        "respawn": ["Eu nunca fui embora."],
     },
     "danyel": {
         "voice": "pt_BR-jeff-medium", "semis": 1.0,
-        "atk": ["Hup!", "Hah!", "Toma!"], "hurt": ["Ai!", "Ugh!"], "death": ["Projeto... falhou..."],
-        "ult": ["Alvo marcado. Fogo!"], "kill": ["A engenharia vence.", "Calculado."],
+        "atk": ["Hup!", "Hah!", "Toma!"], "hurt": ["Ai!", "Ugh!"], "death": ["Deu tudo errado..."],
+        "ult": ["Alvo na mira. Fogo!"], "kill": ["A engenharia vence.", "Tudo calculado."],
         "respawn": ["Ferramentas prontas."],
     },
     "carolyna": {
-        "voice": "es_AR-daniela-high", "semis": 0.8,
+        "voice": "es_AR-daniela-high", "semis": 0.5,
         "atk": ["Ha!", "Hia!", "Hm!"], "hurt": ["Ah!", "Ay!"], "death": ["El viento... se calla..."],
         "ult": ["¡Que los cielos te juzguen!"], "kill": ["Leve como el viento.", "Demasiado lento."],
         "respawn": ["El viento me trae de vuelta."],
@@ -89,7 +90,10 @@ def piper(text, voice, length=1.0, noise=0.6):
         out = Path(td) / "o.wav"
         cmd = [sys.executable, "-m", "piper", "-m", str(MODELS / f"{voice}.onnx"), "-f", str(out),
                "--length-scale", f"{length:.3f}", "--noise-scale", f"{noise:.3f}", "--sentence-silence", "0"]
-        subprocess.run(cmd, input=text.encode("utf-8"), check=True, capture_output=True)
+        # PYTHONUTF8: sem isso o Windows le a entrada em cp1252 e "Não" vira "NÃ£o"
+        # (o Piper falava "A til libra" no lugar das letras acentuadas)
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        subprocess.run(cmd, input=text.encode("utf-8"), check=True, capture_output=True, env=env)
         with wave.open(str(out)) as w:
             sr = w.getframerate()
             x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float64) / 32768.0
@@ -116,7 +120,7 @@ def trim(x, thr=0.01):
 
 
 def norm(x, peak=0.9):
-    x = np.tanh(x / (np.max(np.abs(x)) + 1e-9) * 1.2) / np.tanh(1.2)
+    x = x / (np.max(np.abs(x)) + 1e-9)
     return x / (np.max(np.abs(x)) + 1e-9) * peak
 
 
@@ -128,47 +132,50 @@ def comb(x, ms, fb):
     return y
 
 
+def presence(x, f, gain):
+    """Realce de faixa (soma de passa-faixa): muda a cor sem apagar as consoantes."""
+    return x + gain * G.svf(x, f, 0.9, "bp")
+
+
 def timbre(hero, x, cat):
-    """Efeito de cada heroi (aplicado depois do tom)."""
-    rng = np.random.default_rng(len(x))
-    if hero == "elyel":       # sombrio: camada uma oitava abaixo + eco escuro
-        low = shift(x, -12.0)
-        low = np.pad(low, (0, max(0, len(x) - len(low))))[:len(x)]
-        x = x + 0.28 * G.svf(low, 900, 0.7, "lp")
-        x = G.reverb(x, 1.1, 0.32, 2200)
-    elif hero == "yohann":    # gelado: brilho agudo e reverberacao cristalina
-        x = x + 0.35 * G.svf(x, 5000, 0.8, "hp")
-        x = G.reverb(x, 0.9, 0.28, 8000)
-    elif hero == "pedragon":  # gigante dentro do elmo: ressonancia metalica curta
-        x = comb(x, 3.1, 0.35)
-        x = G.reverb(x, 0.6, 0.2, 3000)
-    elif hero == "leonhart":  # nobre: voz cheia e salao
-        x = x + 0.2 * G.svf(x, 250, 0.8, "lp")
-        x = G.reverb(x, 1.4, 0.3, 4500)
-    elif hero == "brunor":    # rouco: saturacao de grito de guerra
-        x = np.tanh(x * 3.2) * 0.6 + x * 0.4
-        x = G.reverb(x, 0.6, 0.18, 3500)
-    elif hero == "vithur":    # sussurro: chiado no lugar do corpo da voz, eco curto
-        env = np.abs(G.svf(x, 30, 0.7, "lp")) * 4
-        hiss = G.svf(rng.standard_normal(len(x)), 4000, 1.0, "bp") * env
-        x = 0.55 * x + 0.5 * hiss
-        x = G.reverb(x, 0.5, 0.35, 5000)
-    elif hero == "danyel":    # radio de engenheiro: faixa estreita
-        x = 0.65 * G.svf(x, 1800, 0.9, "bp") * 2.2 + 0.35 * x
-        x = G.reverb(x, 0.4, 0.15, 5000)
-    elif hero == "carolyna":  # brisa leve
-        x = G.reverb(x, 0.8, 0.25, 7000)
-    if cat in ("atk", "hurt"):
-        x = x * np.minimum(1.0, np.linspace(1.6, 0.9, len(x)))   # ataque mais "cuspido"
+    """Cor de cada heroi. Tudo leve: a fala tem que continuar entendivel
+    (os efeitos fortes da primeira versao - oitava grave, saturacao, chiado, filtro de radio,
+    pente metalico - destruiam as palavras)."""
+    if hero == "elyel":       # sombrio: corpo grave e eco escuro
+        x = x + 0.25 * G.svf(x, 220, 0.7, "lp")
+        x = G.reverb(x, 0.9, 0.14, 3000)
+    elif hero == "yohann":    # gelado: brilho em cima
+        x = presence(x, 6000, 0.35)
+        x = G.reverb(x, 0.8, 0.12, 8000)
+    elif hero == "pedragon":  # grandalhao: grave cheio, sala pequena
+        x = x + 0.3 * G.svf(x, 180, 0.7, "lp")
+        x = G.reverb(x, 0.5, 0.1, 3500)
+    elif hero == "leonhart":  # nobre: salao
+        x = presence(x, 2500, 0.25)
+        x = G.reverb(x, 1.2, 0.14, 5000)
+    elif hero == "brunor":    # rouco: so um toque de saturacao
+        x = np.tanh(x * 1.6) / np.tanh(1.6) * 0.5 + x * 0.5
+        x = G.reverb(x, 0.5, 0.08, 4000)
+    elif hero == "vithur":    # frio e proximo: seco, com ar
+        x = presence(x, 4500, 0.3)
+        x = G.reverb(x, 0.35, 0.08, 6000)
+    elif hero == "danyel":    # comunicador: meio realcado, sem cortar a faixa
+        x = presence(x, 1800, 0.35)
+        x = G.reverb(x, 0.3, 0.06, 6000)
+    elif hero == "carolyna":  # leve
+        x = presence(x, 5000, 0.2)
+        x = G.reverb(x, 0.7, 0.12, 7000)
     return x
 
 
 def make(hero, text, cat, var):
     h = HEROES[hero]
-    semis = h["semis"] + (0.6 * var if cat in ("atk", "hurt") else 0.0)   # variacoes com tom diferente
+    # tom: so um ajuste pequeno (reamostrar mais que ~1,5 semitom deforma as vogais)
+    semis = h["semis"] + (0.5 * var if cat in ("atk", "hurt") else 0.0)
     k = 2 ** (semis / 12.0)
-    speed = {"atk": 0.8, "hurt": 0.85, "death": 1.15, "ult": 0.95, "kill": 1.0, "respawn": 1.0}[cat]
-    x = piper(text, h["voice"], length=speed * k, noise=0.55 + 0.1 * var)
+    speed = {"atk": 0.85, "hurt": 0.9, "death": 1.1, "ult": 1.0, "kill": 1.0, "respawn": 1.0}[cat]
+    noise = 0.5 if cat in ("atk", "hurt") else 0.4   # menos ruido = articulacao mais limpa
+    x = piper(text, h["voice"], length=speed * k, noise=noise)
     x = trim(x)
     x = shift(x, semis)
     x = timbre(hero, x, cat)
