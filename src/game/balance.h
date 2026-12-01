@@ -85,7 +85,7 @@ struct Balance {
     // fisica (pixels logicos e segundos)
     float gravity = 900, fallGravityMult = 1.7f, apexGravityMult = 0.55f, maxFall = 520, groundAccel = 1100, airAccel = 700, friction = 1400;
     float jumpCut = 0.45f, coyote = 0.1f, jumpBuffer = 0.12f;
-    struct DashDef { float speed = 300, time = 0.16f, iframes = 0.10f, cooldown = 0.9f; int airDashes = 1; } dash;
+    struct DashDef { float speed = 300, time = 0.16f, iframes = 0.10f, cooldown = 0.4f; int airDashes = 2; } dash;
     // combate
     float respawnTime = 7, spawnProtect = 2, stunImmunity = 1.0f, backstabMult = 1.25f;
     float critChance = 0.05f, critMult = 1.5f, assistWindow = 6, castleRegen = 12, blockReduction = 0.75f, maxStun = 1.2f;

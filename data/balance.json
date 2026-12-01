@@ -5,7 +5,7 @@
     "groundAccel": 1100, "airAccel": 1400, "friction": 1400,
     "jumpCut": 0.45, "coyote": 0.1, "jumpBuffer": 0.12
   },
-  "dash": { "speed": 300, "time": 0.16, "iframes": 0.10, "cooldown": 0.9, "airDashes": 1 },
+  "dash": { "speed": 300, "time": 0.16, "iframes": 0.10, "cooldown": 0.4, "airDashes": 2 },
   "combat": {
     "respawnTime": 7, "spawnProtect": 2.0, "stunImmunity": 1.0, "backstabMult": 1.25,
     "critChance": 0.05, "critMult": 1.5, "assistWindow": 6, "castleRegen": 12,

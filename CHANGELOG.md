@@ -1,5 +1,13 @@
 # Changelog
 
+## Não lançado: dash mais solto (2026-12-01)
+
+- **Recarga do dash:** caiu de 0,9 s para 0,4 s.
+- **Dashes no ar:** agora são 2 por pulo (antes, 1).
+- **Sem mudança:** a duração (0,16 s) e a invencibilidade curta do início (0,1 s).
+- **Equilíbrio na arena:** continua entre 44% e 56% de vitórias para todos os heróis.
+- **Teste do chefe contra os bots:** agora olha 3 sementes. A simulação é caótica, e um ajuste pequeno mudava o resultado de uma semente só.
+
 ## Não lançado: vozes refeitas com Kokoro (2026-12-01)
 
 - **O problema:** mesmo corrigidas, as vozes do Piper soavam robóticas e os gritos sintetizados pareciam falsos.
