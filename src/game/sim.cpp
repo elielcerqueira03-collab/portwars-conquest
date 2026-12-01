@@ -152,6 +152,8 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
         w.teams[t].active = used;
         w.teams[t].supplies = 0;
         w.teams[t].waveTimer = 1e9f;
+        // ponto de nascimento da equipe (o "castelo" da arena so tem o spawn, sem estruturas)
+        for (size_t c = 0; c < map->castles.size(); c++) if (map->castles[c].team == t) w.teams[t].castle = int(c);
     }
     for (int t = 0; t < w.numTeams && !arena; t++) {
         bool ok = false;

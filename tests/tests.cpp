@@ -1655,6 +1655,10 @@ TEST(arena_pvp_mode) {
     CHECK(s.init(ms, m, &gContent.bal, 5, err));
     World& w = s.w;
     CHECK(w.numFlags == 0 && w.teams[0].active && w.teams[2].active && !w.teams[3].active);
+    for (int i = 0; i < 3; i++) {   // cada um nasce no seu ponto, no chao/plataforma (nao no canto de cima)
+        Vec2 sp = m->castles[size_t(w.teams[w.heroes[i].team].castle)].spawn;
+        CHECK(absf(w.heroes[i].body.pos.x - sp.x) < 24.f && absf(w.heroes[i].body.pos.y - sp.y) < 4.f);
+    }
     for (int i = 0; i < 30 * 40; i++) { s.step(); w.feed.clear(); }
     int units = 0, structs = 0;
     for (auto& u : w.units) if (u.active) units++;
@@ -1717,6 +1721,7 @@ TEST(arena_ai_duel) {
             for (int t = 0; t < 30 * 200 && s.w.state != MatchState::Ended; t++) { s.step(); s.w.feed.clear(); }
             int k0 = s.w.heroes[0].stats.kills, k1 = s.w.heroes[1].stats.kills;
             if (k0 > k1) w0++; else if (k1 > k0) w1++; else draws++;
+            if (std::getenv("PW_AI_PER")) std::printf("    cls %d semente %u: %d x %d\n", c, seed, k0, k1);
         }
     std::printf("  duelo de IA (mesmo heroi, 8x6): slot0 venceu %d, slot1 venceu %d, empates %d\n", w0, w1, draws);
     return ok;
@@ -1742,6 +1747,8 @@ TEST(arena_ai_dbg) {
             for (auto& e : s.w.events) { if (e.type == EV_HIT && e.b == 1) hits++; if (e.type == EV_BLOCK) blocks++; if (e.type == EV_SWING || e.type == EV_SLASH) acts++; }
             s.w.feed.clear();
             const Hero& a = s.w.heroes[0]; const Hero& b = s.w.heroes[1];
+            if (std::getenv("PW_AI_TRACE") && c == std::atoi(std::getenv("PW_AI_TRACE")) && t % 90 == 0 && t < 900)
+                std::printf("    t=%3d  A(%4.0f,%4.0f) act%2d  B(%4.0f,%4.0f) act%2d\n", t / 30, a.body.pos.x, a.body.pos.y, a.act, b.body.pos.x, b.body.pos.y, b.act);
             if (a.state == HeroState::Alive && b.state == HeroState::Alive) {
                 float dx = absf(a.body.pos.x - b.body.pos.x), dy = absf(a.body.pos.y - b.body.pos.y);
                 sumDx += dx; sumDy += dy; n++;

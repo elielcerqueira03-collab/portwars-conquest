@@ -19,7 +19,7 @@ namespace simx {
 
 namespace {
 
-struct Reach { float minX = 0, maxX = 20, dy = 14; bool proj = false; float speed = 0; bool gap = false; bool self = false; };
+struct Reach { float minX = 0, maxX = 20, dy = 14; bool proj = false; float speed = 0, grav = 0, vy0 = 0; bool gap = false; bool self = false; };
 
 struct Skill { float react, rate; };
 Skill skillFor(Difficulty d) {
@@ -42,7 +42,9 @@ Reach reachOf(const World& w, const Hero& h, int s) {
             r.dy = a.hitH * 0.5f + 6.f; r.gap = a.kind == AbKind::Dash; break;
         case AbKind::Spin: r.minX = -a.radius; r.maxX = a.radius + 4.f; r.dy = a.hitH * 0.5f + 6.f; break;
         case AbKind::Projectile: case AbKind::Rain:
-            r.maxX = std::min(240.f, a.speed * 0.85f); r.dy = 12.f; r.proj = true; r.speed = a.speed; break;
+            r.maxX = std::min(240.f, a.speed * 0.85f); r.dy = 12.f; r.proj = true; r.speed = a.speed;
+            r.grav = a.gravity; r.vy0 = a.gravity > 0 ? -40.f : 0.f;   // mesmo lancamento de fireAbility
+            break;
         default: break;
     }
     if (a.kind == AbKind::Ultimate) {
@@ -90,17 +92,33 @@ float estDamage(const World& w, const Hero& h, const Hero& o, int s) {
 
 // o alvo esta dentro da faixa de alcance (a frente) agora?
 bool inBand(const Hero& h, const Reach& r, float dx, float dy) {
+    // a caixa do golpe pega o corpo inteiro do alvo (20 px de altura e 10 de largura): margem de corpo
     float fwd = dx * float(h.facing);
-    return fwd >= r.minX - 2.f && fwd <= r.maxX && absf(dy) <= r.dy;
+    return fwd >= r.minX - 6.f && fwd <= r.maxX + 5.f && absf(dy) <= std::max(r.dy, 16.f) + 4.f;
 }
 
 // projetil: a altura prevista do alvo quando o tiro chegar bate com a altura do tiro?
+// altura do projetil (relativa aos pes de quem atira) apos t segundos: sai a 12 px do chao, com impulso e gravidade
+float projY(const Reach& r, float t) { return -12.f + r.vy0 * t + 0.5f * r.grav * t * t; }
+
 bool aimOk(const Hero& o, const Reach& r, float dx, float dy) {
-    if (r.speed <= 1.f) return absf(dy) <= r.dy;
+    if (r.speed <= 1.f) return absf(dy) <= r.dy + 6.f;
     float t = absf(dx) / r.speed;
     float g = o.body.onGround ? 0.f : 900.f;
     float predY = dy + o.body.vel.y * t + 0.5f * g * t * t * (o.body.vel.y > 0 ? 1.5f : 1.f);
-    return absf(predY) <= r.dy + 2.f;
+    float center = predY - 10.f;                       // meio do corpo do alvo (20 px)
+    return absf(projY(r, t) - center) <= 10.f;
+}
+
+// maior distancia em que o tiro ainda passa na altura do corpo de um alvo no mesmo nivel
+float effectiveRange(const Reach& r) {
+    if (!r.proj || r.speed <= 1.f) return r.maxX;
+    float best = 0;
+    for (float x = 8.f; x <= r.maxX; x += 4.f) {
+        if (absf(projY(r, x / r.speed) + 10.f) <= 9.f) best = x;
+        else if (best > 0) break;
+    }
+    return best > 0 ? best : r.maxX;
 }
 
 }  // namespace
@@ -194,6 +212,9 @@ void botArena(World& w, int slot, BotBrain* all, InputCmd& out) {
                     press(BTN_ATTACK);
                     break;
                 }
+                // golpe leve: bloquear (se o kit tem guarda) ou seguir batendo; fugir de basico so perde dano
+                bool heavyHit = ult || oa.dmg >= 1.4f || oa.kind == AbKind::Slam || oa.kind == AbKind::Power;
+                if (!heavyHit && defA.kind != AbKind::Block) break;
                 evade = true; evadeDir = odx >= 0 ? 1 : -1;
                 if (defA.kind == AbKind::Block && !ult && h.cd[AB_DEFENSE] <= 0 && h.act < 0) {
                     br.blockHold = remain + oa.active + 0.05f;                      // aparo do Elyel sai natural (bloqueio cedo)
@@ -272,7 +293,7 @@ void botArena(World& w, int slot, BotBrain* all, InputCmd& out) {
             int inRange = 0;
             for (auto& o : w.heroes)
                 if (visible(o) && absf(o.body.pos.x - pos.x) < ru.maxX + 10.f && absf(o.body.pos.y - pos.y) < ru.dy) inRange++;
-            bool good = inRange >= 2 || (inRange >= 1 && (estDamage(w, h, t, AB_SPECIAL) >= t.hp * 0.9f || locked || tHp < 0.45f));
+            bool good = inRange >= 2 || (inRange >= 1 && (estDamage(w, h, t, AB_SPECIAL) >= t.hp * 0.9f || locked || tHp < 0.75f));
             if (ru.self) good = adx < 60.f && myHp > 0.3f;   // furia: entra na briga
             if (h.cls == CL_LEONHART) good = good && facingOk && inBand(h, ru, dx, dy);
             if (good && w.rng.chance(sk.rate)) { press(BTN_SPECIAL); fired = true; }
@@ -305,18 +326,39 @@ void botArena(World& w, int slot, BotBrain* all, InputCmd& out) {
 
     // ---------------------------------------------------------------- 5. distancia e movimento
     int mx = 0; bool jump = false, down = false;
-    bool sameLevel = absf(dy) < 18.f;
-    if (!sameLevel && absf(dy) > 26.f) {
+    // andar do alvo = o chao onde ele esta ou vai pousar (pulo do alvo nao e "outro andar")
+    float tGround = t.body.onGround ? t.body.pos.y : w.map->groundBelow(t.body.pos.x, t.body.pos.y);
+    if (tGround - t.body.pos.y > 120.f) tGround = t.body.pos.y;
+    float myGround = h.body.onGround ? pos.y : w.map->groundBelow(pos.x, pos.y);
+    if (myGround - pos.y > 120.f) myGround = pos.y;
+    float ldy = tGround - myGround;
+    bool sameLevel = absf(ldy) < 18.f;
+    if (absf(ldy) <= 22.f) br.aLevelT = 0.f;
+    if (!sameLevel && absf(ldy) > 22.f && h.body.onGround) {
         // outro andar: navegar pelas plataformas ate o alvo
         // atirador tambem muda de andar (dois atiradores esperando um ao outro = impasse)
         NavIntent ni = navToward(*w.map, h.body, t.body.pos.x - face * (ranged ? 70.f : rb.maxX * 0.7f), t.body.pos.y);
         mx = ni.mx; jump = ni.jump; down = ni.down;
+        // a navegacao "chegou" pela posicao horizontal mas o alvo esta em outro andar: resolve na mao
+        br.aLevelT += SIM_DT;
+        if ((mx == 0 && !jump) || br.aLevelT > 1.2f) {
+            if (ldy < 0) {                                  // alvo acima: pula na direcao dele
+                mx = adx > 6.f ? face : 0;
+                if (h.body.onGround) jump = true;
+            } else if (h.body.onGround) {                   // alvo abaixo: desce da plataforma ou sai pela borda
+                down = true; jump = true;
+                mx = face;
+            }
+            if (br.aLevelT > 2.4f) br.aLevelT = 0.f;
+        }
     } else if (ranged) {
-        // atirador: 110-150 px; quem encosta, ele foge (pulando por cima se a parede chegar)
-        if (adx < 75.f) {
+        // atirador: distancia ideal pela trajetoria do proprio tiro; quem encosta, ele foge (pulando a parede)
+        float eff = effectiveRange(rb);
+        float hi = std::min(150.f, eff * 0.9f), lo = std::min(110.f, hi - 25.f), tooClose = std::min(75.f, lo - 15.f);
+        if (adx < tooClose) {
             mx = -face;
             if (h.body.wallDir != 0 || pos.x < 40.f || pos.x > float(w.map->pixelW()) - 40.f) { jump = true; mx = face; }
-        } else if (adx > 155.f) mx = face;
+        } else if (adx > hi + 5.f) mx = face;
         else if (br.aDance <= 0) { br.aDance = 0.5f + w.rng.range(0.f, 0.4f); br.aStrafe = int8_t(w.rng.chance(0.5f) ? 1 : -1); }
         else mx = br.aStrafe;
     } else {
@@ -327,12 +369,11 @@ void botArena(World& w, int slot, BotBrain* all, InputCmd& out) {
             mx = face;
             if (adx > 90.f && h.dashCd <= 0 && sameLevel && w.rng.chance(0.03f * sk.rate)) press(BTN_DASH);   // fecha distancia
         } else if (adx < want * 0.4f) mx = -face;
-        else if (recharging && br.aDance <= 0) {
-            // so depois de golpear: um passo para tras ou um pulo (golpe aereo), e volta
-            br.aDance = 0.18f + w.rng.range(0.f, 0.15f);
-            br.aStrafe = int8_t(w.rng.chance(0.35f) ? face : -face);
-            if (w.rng.chance(0.1f * sk.rate) && h.body.onGround) { jump = true; }
-        } else if (br.aDance > 0 && recharging) mx = br.aStrafe;
+        else if (recharging && br.aDance <= 0 && w.rng.chance(0.04f * sk.rate) && h.body.onGround) {
+            br.aDance = 0.6f;
+            jump = true;   // de vez em quando um golpe aereo para variar o ritmo (sem sair do alcance)
+        }
+        (void)recharging;
         if (fired) mx = 0;   // segura o passo no golpe
     }
     // virar para o alvo antes de golpear

@@ -29,7 +29,16 @@ Cérebro próprio para os bots da Arena (`src/game/bot_arena.cpp`), no lugar da 
   - só desengaja com pouca vida quando há 2 ou mais inimigos em cima (a arena não tem cura).
 - **Dificuldade:** muda o tempo de reação (0,11 a 0,42 s) e a chance de aproveitar cada oportunidade.
 - **Arena com teto:** antes, dava para escalar a parede e ficar fora de alcance.
-- **Medição:** em duelos bot contra bot com o mesmo herói, o cérebro novo venceu **55 contra 32** do antigo, já trocando os lados para não ter vantagem de spawn. Numa partida de 4 bots, os abates foram de 41 para 98 em tempo parecido.
+- **Medição** (depois dos ajustes abaixo): em 96 duelos bot contra bot com o mesmo herói, trocando os lados, o cérebro novo venceu **72 contra 18** do antigo. Numa partida de 4 bots, os abates foram de 41 para cerca de 90 em tempo parecido.
+- **Correções e ajustes da IA:**
+  - Nascimento na arena: todos nasciam no canto de cima (0,0), porque a equipe não tinha ponto de spawn ligado. O teste agora confere o nascimento.
+  - Troca de andar: o bot usa o chão onde o alvo está ou vai pousar. O pulo do alvo não conta como outro andar, o que acabava com o ciclo de dois atiradores pulando sem parar.
+  - Quando a navegação "chega" na horizontal com o alvo em outro andar, o bot pula ou desce por conta própria.
+  - Golpe leve: o bot bloqueia (se o herói tem guarda) ou segue batendo. Esquiva só contra golpe pesado, poder ou ultimate.
+  - Fica no alcance batendo, sem recuar depois de golpear.
+  - Usa a ultimate com o alvo já ferido (abaixo de 75% da vida).
+  - O alcance do golpe considera o corpo inteiro do alvo.
+  - A mira dos projéteis calcula a trajetória real (impulso e gravidade de cada tiro), e a distância ideal do atirador sai dessa conta. A besta do Danyel pega até uns 60 px no mesmo nível.
 - **Testes:** `arena_bots_fight` (66 no total).
 - **Diagnóstico** (`pwtests`):
   - `PW_AI_DUEL=1` roda o duelo de IA;

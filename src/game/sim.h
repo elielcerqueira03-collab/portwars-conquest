@@ -23,6 +23,7 @@ struct BotBrain {
     float aRetarget = 0, aDisengage = 0, aDance = 0;
     int8_t aStrafe = 1;
     int aThreatKey = -1;   // golpe inimigo ja percebido (reage uma vez por golpe)
+    float aLevelT = 0;     // tempo separado do alvo em andares diferentes
 };
 
 class Sim {
