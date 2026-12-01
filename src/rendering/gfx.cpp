@@ -330,11 +330,11 @@ void Gfx::sprite(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy,
     if (tint.r != 255 || tint.g != 255 || tint.b != 255) SDL_SetTextureColorMod(t, 255, 255, 255);
 }
 
-void Gfx::flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount) {
+void Gfx::flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount, double angle, int dw, int dh) {
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_ADD);
     SDL_SetTextureAlphaMod(t, amount);
-    SDL_Rect src{sx, sy, sw, sh}, dst{dx, dy, sw, sh};
-    SDL_RenderCopyEx(ren_, t, &src, &dst, 0, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    SDL_Rect src{sx, sy, sw, sh}, dst{dx, dy, dw > 0 ? dw : sw, dh > 0 ? dh : sh};
+    SDL_RenderCopyEx(ren_, t, &src, &dst, angle, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     SDL_SetTextureAlphaMod(t, 255);
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
 }

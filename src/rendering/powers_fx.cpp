@@ -13,6 +13,7 @@
 using namespace simx;
 
 namespace {
+float slashLife(int style);
 // duracao da cena e da tela escura (o startup das ultimates e 0,6 s)
 constexpr float kCineHold = 0.62f, kDarkFade = 0.45f, kDarkMax = 175.f;
 
@@ -58,6 +59,7 @@ PowerFxRenderer::Timed& PowerFxRenderer::add(uint8_t code, float x, float y, flo
 void PowerFxRenderer::update(float dt) {
     if (cine_.t >= 0) { cine_.t += dt; if (cine_.t > kCineHold + kDarkFade) cine_.t = -1; }
     for (auto& t : t_) if (t.on) { t.t += dt; if (t.t >= t.life) t.on = false; }
+    for (auto& sl : sl_) if (sl.on) { sl.t += dt; if (sl.t >= slashLife(sl.style)) sl.on = false; }
 }
 
 float PowerFxRenderer::onEvent(const GameEvent& e, const Snapshot& s, WorldFx& fx, Particles& parts, Audio& au,
@@ -688,6 +690,7 @@ void PowerFxRenderer::drawOver(Gfx& g, const Snapshot& s, float camX, float camY
         }
     }
     drawProjectiles(g, s, camX, camY, time);
+    for (auto& sl : sl_) if (sl.on) drawSlash(g, sl, camX, camY);
 }
 
 void PowerFxRenderer::drawUi(Gfx& g, const Snapshot& s) {
@@ -822,4 +825,99 @@ void PowerFxRenderer::drawHeroStatus(Gfx& g, const SnapHero& h, float camX, floa
         g.fill(gx, int(h.y - camY) - 14, 2, 2, h.cls == CL_BRUNOR ? rgba(255, 200, 80) : rgba(180, 255, 200));
     }
     (void)local;
+}
+
+
+// ---------------------------------------------------------------- arcos de corte (golpes)
+namespace {
+Color slashMid(int cls) {
+    switch (cls) {
+        case CL_ELYEL: return rgba(150, 90, 240);
+        case CL_YOHANN: return rgba(80, 180, 245);
+        case CL_PEDRAGON: return rgba(229, 188, 87);
+        case CL_LEONHART: return rgba(255, 190, 70);
+        case CL_BRUNOR: return rgba(255, 120, 50);
+        case CL_VITHUR: return rgba(70, 210, 130);
+        case CL_DANYEL: return rgba(220, 180, 110);
+        default: return rgba(240, 106, 166);
+    }
+}
+float slashLife(int style) { return style == 1 ? 0.28f : style == 3 ? 0.3f : 0.2f; }
+}  // namespace
+
+void PowerFxRenderer::addSlash(float x, float y, int dir, int style, int cls, float radius) {
+    Slash& s = sl_[slNext_];
+    slNext_ = (slNext_ + 1) % MAX_S;
+    s = Slash();
+    s.on = true; s.x = x; s.y = y; s.dir = dir >= 0 ? 1 : -1; s.style = style; s.cls = cls; s.r = radius;
+    s.seed = int(x * 7 + y * 13) & 1023;
+}
+
+void PowerFxRenderer::drawSlash(Gfx& g, const Slash& s, float camX, float camY) {
+    float life = slashLife(s.style);
+    float u = s.t / life;
+    float fade = u < 0.3f ? 1.f : std::max(0.f, 1.f - (u - 0.3f) / 0.7f);
+    Color mid = slashMid(s.cls);
+    Color light = rgba((mid.r + 255 * 2) / 3, (mid.g + 255 * 2) / 3, (mid.b + 255 * 2) / 3);
+    int cx = int(s.x - camX), cy = int(s.y - camY);
+    if (s.style == 2) {
+        // estocada: lanca de luz reta, grossa perto do heroi e fina na ponta
+        float len = s.r * 2.6f * std::min(1.f, s.t / 0.05f);
+        for (int i = 0; i < int(len); i++) {
+            float k = float(i) / std::max(1.f, len);
+            int th = int((5.f * (1.f - k) + 1.f) * fade + 0.5f);
+            int px = cx + s.dir * i;
+            if (th <= 0) continue;
+            g.fill(px, cy - th, 1, th * 2 + 1, rgba(mid.r, mid.g, mid.b, int(150 * fade)));
+            g.fill(px, cy - th / 2, 1, th + 1, rgba(light.r, light.g, light.b, int(220 * fade)));
+            if (i % 2 == 0) g.fill(px, cy, 1, 1, rgba(255, 255, 255, int(255 * fade)));
+        }
+        for (int q = 0; q < 3; q++) {   // linhas de velocidade
+            int off = (q - 1) * 7 + ((s.seed + q * 5) % 3);
+            int l = int(len * (0.4f + 0.2f * q));
+            g.fill(s.dir > 0 ? cx - 6 : cx + 6 - l, cy + off, l, 1, rgba(light.r, light.g, light.b, int(110 * fade)));
+        }
+        if (g.light) g.sprite(g.light, 0, 0, 64, 64, cx + s.dir * int(len * 0.5f) - int(len * 0.6f), cy - 10, false, Uint8(110 * fade), mid, 0, int(len * 1.2f), 20);
+        return;
+    }
+    // arco: angulos em graus (0 = frente, positivo = para baixo)
+    float a0 = -70.f, a1 = 65.f;
+    if (s.style == 1) { a0 = -135.f; a1 = 75.f; }
+    if (s.style == 3) { a0 = -180.f; a1 = 180.f; }
+    float sweep = std::min(1.f, s.t / (s.style == 3 ? 0.09f : 0.055f));
+    float aEnd = a0 + (a1 - a0) * sweep;
+    float span = a1 - a0;
+    float R = s.r;
+    float T = R * (s.style == 1 ? 0.5f : 0.42f) * (0.55f + 0.45f * fade);
+    if (g.light) {
+        int gr = int(R * 1.5f);
+        g.sprite(g.light, 0, 0, 64, 64, cx + s.dir * int(R * 0.35f) - gr, cy - gr, false, Uint8(120 * fade), mid, 0, gr * 2, gr * 2);
+    }
+    for (float ang = a0; ang <= aEnd; ang += 2.2f) {
+        float k = (ang - a0) / span;
+        float taper = std::sin(3.14159f * k);                       // pontas finas
+        float fresh = 1.f - std::min(1.f, (aEnd - ang) / (span * 0.8f));   // a parte recem-cortada e mais grossa
+        float th = T * taper * (0.45f + 0.55f * fresh);
+        if (th < 0.6f) continue;
+        float rad = ang * 3.14159f / 180.f;
+        float dx = std::cos(rad) * float(s.dir), dy = std::sin(rad);
+        for (float rr = R - th; rr <= R; rr += 1.f) {
+            float w = (rr - (R - th)) / std::max(0.01f, th);           // 0 dentro, 1 na borda externa
+            Color c;
+            int al;
+            if (w > 0.78f) { c = rgba(255, 255, 255); al = int(255 * fade); }
+            else if (w > 0.45f) { c = light; al = int(235 * fade); }
+            else { c = mid; al = int((90 + 120 * w) * fade); }
+            g.fill(cx + int(dx * rr), cy + int(dy * rr), 2, 2, rgba(c.r, c.g, c.b, al));
+        }
+    }
+    // faiscas na ponta do arco
+    if (sweep < 1.f || u < 0.5f) {
+        float rad = aEnd * 3.14159f / 180.f;
+        int tx = cx + int(std::cos(rad) * float(s.dir) * R), ty = cy + int(std::sin(rad) * R);
+        for (int q = 0; q < 3; q++) {
+            int ox = ((s.seed + q * 37 + int(s.t * 400)) % 7) - 3, oy = ((s.seed + q * 53 + int(s.t * 300)) % 7) - 3;
+            g.fill(tx + ox, ty + oy, 1, 1, rgba(255, 255, 255, int(220 * fade)));
+        }
+    }
 }

@@ -486,6 +486,8 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             } else if (hf.runDist > 7.f) hf.runDist = 7.f;
             if (alive && hf.wasGround && !ground && h.vy < -20.f) {
                 hf.takeoffT = 0.1f;
+                // correndo: cambalhota para frente ate o topo do pulo
+                if (std::fabs(h.vx) > 55.f && h.act < 0) { hf.flipT = 0.f; hf.flipDir = h.vx > 0 ? 1.f : -1.f; }
                 parts.burst(FX_DUST, h.x, h.y - 1.f, 6, 46.f, 0.38f, -30.f, dc);
                 fx.ring(h.x, h.y, 3.f, 12.f, 0.24f, dc, 105, true);
             }
@@ -513,6 +515,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (hf.land > 0) hf.land -= fdt;
             if (hf.takeoffT > 0) hf.takeoffT -= fdt;
             if (hf.turnT > 0) hf.turnT -= fdt;
+            if (hf.flipT < 9.f) {
+                hf.flipT += fdt;
+                if (ground || h.act >= 0 || !alive || (h.flags & (SH_STUN | SH_FROZEN))) hf.flipT = 9.f;   // pousou ou atacou: acaba o giro
+            }
+            if (hf.hurtT < 9.f) hf.hurtT += fdt;
             if (alive) hf.deadT = 0; else hf.deadT += fdt;
             float leanTarget = alive ? clampf(acc / 1300.f, -1.f, 1.f) * 5.f : 0.f;
             if (!ground) leanTarget *= 0.35f;
@@ -552,9 +559,28 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 } else if (alive && ground && idleish && hf.turnT > 0.1f && std::fabs(h.vx) < 30.f) f = H2_TURN;
                 else if (alive && ground && f >= H2_RUN && f < H2_RUN + 6 && std::fabs(h.vx) < 55.f) f = H2_RUNSTART;
             }
+            // cambalhota do pulo e reacao ao golpe (so no desenho; a simulacao nao muda)
+            float spin = 0.f, hurtK = 0.f;
+            int hurtOff = 0;
+            if (big && alive && hf.flipT < 0.42f) {
+                float u = hf.flipT / 0.42f, e = u * u * (3.f - 2.f * u);
+                spin = hf.flipDir * 360.f * e;
+                f = H2_APEX;   // pernas encolhidas durante o giro
+            }
+            if (alive && (h.fxFlags & 1) && hf.hurtT > 0.18f) {
+                hf.hurtT = 0.f;
+                hf.hurtDir = std::fabs(h.vx) > 5.f ? (h.vx > 0 ? 1.f : -1.f) : -float(h.facing);
+                hf.flipT = 9.f;
+            }
+            if (alive && hf.hurtT < 0.32f) {
+                hurtK = 1.f - hf.hurtT / 0.32f;
+                spin += hf.hurtDir * 16.f * hurtK;                 // tronco jogado para tras
+                hurtOff = int(hf.hurtDir * 3.f * hurtK);
+                if (big && h.act < 0) f = H2_HURT + (hf.hurtT < 0.12f ? 0 : 1);
+            }
             const bool rolling = big ? (f >= H2_ROLL && f < H2_ROLL + 4) : f == HF_ROLL;
             const bool dash = alive && (rolling || (big && f == H2_DASH) || hf.dashBurst > 0);
-            bool fast = alive && (dash || std::fabs(h.vx) > 150.f);
+            bool fast = alive && (dash || std::fabs(h.vx) > 150.f || (hf.flipT < 0.42f && std::fabs(spin) > 1.f));
             if (dash && hf.lineT <= 0) {
                 fx.line(h.x - h.vx * 0.05f, h.y - 12.f, h.vx, h.vy, 24.f, 0.16f, accent, 160);
                 hf.lineT = 0.035f;
@@ -565,7 +591,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             float kx = 1.f + 0.2f * hf.squash, ky = 1.f - 0.16f * hf.squash;
             if (fast && hf.ghostT <= 0) {
                 Ghost& gh = hf.ghosts[hf.gi]; hf.gi = (hf.gi + 1) % 6;
-                gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0; gh.angle = hf.lean;
+                gh.x = h.x; gh.y = h.y; gh.age = 0; gh.frame = f; gh.flip = h.facing < 0; gh.angle = hf.lean + spin;
                 hf.ghostT = hf.dashBurst > 0 ? 0.012f : dash ? 0.028f : 0.035f;
             }
             for (auto& gh : hf.ghosts) {
@@ -637,16 +663,17 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 }
             }
             float gk = (h.status & SS_BERSERK) ? 1.3f : 1.f;   // furia: fica maior
-            int dw = int(cs * kx * gk + 0.5f), dh = int(cs * ky * gk + 0.5f);
-            int hx = int(h.x - camX) - dw / 2 + jx, hy = int(h.y - camY) - dh;
+            int dw = int(cs * kx * gk * (1.f + 0.12f * hurtK) + 0.5f), dh = int(cs * ky * gk * (1.f - 0.1f * hurtK) + 0.5f);
+            int hx = int(h.x - camX) - dw / 2 + jx + hurtOff, hy = int(h.y - camY) - dh;
+            if (std::fabs(spin) > 0.5f && hf.flipT < 0.42f) hy -= 4;   // gira em torno do meio do corpo
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
             bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
             Color outline = teamColor(h.team, 1);
             if (h.slot == localSlot) outline = lighter(outline, 45);
             Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
-            if (!stealth) teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean, dw, dh);
-            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean, dw, dh);
-            if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255);
+            if (!stealth) teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean + spin, dw, dh);
+            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean + spin, dw, dh);
+            if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255, hf.lean + spin, dw, dh);
             pfx.drawHeroStatus(g, h, camX, camY, time, dh, h.slot == localSlot);
             hf.lastFrame = f; hf.lastW = dw; hf.lastH = dh;
             hf.lastDX = float(hx); hf.lastDY = float(hy); hf.lastFlip = flip; hf.lastDrawn = true;
@@ -1008,8 +1035,19 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     if (e.b == 1 || e.b == 3) au.play("swing_heavy", sv * 0.7f);
                 }
                 if (e.b == 1 && shakeOn && near) shake(1.2f * vol);
-                if (e.b == 3) { slash(x + 14, false); slash(x - 14, true); }
-                else slash(x, flip);
+                // arco de corte desenhado na hora, centrado no corpo do heroi (estilo: 0 leve, 1 pesado, 2 estocada, 3 giro)
+                (void)slash;
+                if (e.a < MAX_HEROES && s.heroes[e.a].active) {
+                    const SnapHero& sh = s.heroes[e.a];
+                    float r = clampf(float(e.v) * 1.05f, 22.f, 46.f);
+                    float ox = e.b == 2 ? sh.facing * 6.f : sh.facing * 4.f;
+                    pfx.addSlash(sh.x + ox, sh.y - 13.f, flip ? -1 : 1, e.b, e.c, r);
+                    if (e.b == 3) parts.sparks(sh.x, sh.y - 12, 6, 160, 0, 3.f, 0.25f, lighter(acc, 40));
+                    else parts.sparks(sh.x + sh.facing * r, sh.y - 12, 4, 140, float(sh.facing), 0.6f, 0.22f, lighter(acc, 40));
+                } else {
+                    if (e.b == 3) { slash(x + 14, false); slash(x - 14, true); }
+                    else slash(x, flip);
+                }
                 break;
             }
             case EV_JUMP:

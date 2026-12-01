@@ -75,7 +75,8 @@ public:
     void frame(int x, int y, int w, int h, Color c);
     void sprite(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip = false, Uint8 alpha = 255,
                 Color tint = Color{}, double angle = 0, int dw = 0, int dh = 0);
-    void flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount);
+    void flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount,
+               double angle = 0, int dw = 0, int dh = 0);   // clarao branco (mesmo giro/tamanho do sprite)
 
     // texto UTF-8 com a fonte bitmap (escala inteira)
     int text(int x, int y, const std::string& s, int scale = 2, Color c = Color{}, Align a = Align::Left, bool shadow = true);

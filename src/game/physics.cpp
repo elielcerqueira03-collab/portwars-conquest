@@ -189,7 +189,8 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
         if (control && in.mx != 0) b.vel.x = approach(b.vel.x, b.vel.x + in.mx * 40.f, bal.airAccel * 0.25f * dt);
     } else if (!dashing) {
         if (control) {
-            float target = in.mx * cd.speed * mult;
+            // no ar o heroi anda um pouco mais (o pulo nunca "freia" a corrida)
+            float target = in.mx * cd.speed * mult * (b.onGround ? 1.f : 1.08f);
             float acc = b.onGround ? bal.groundAccel : bal.airAccel;
             if (in.mx != 0 && mult > 0) b.vel.x = approach(b.vel.x, target, acc * dt);
             else b.vel.x = approach(b.vel.x, 0, (b.onGround ? bal.friction : bal.airAccel * 0.5f) * dt);
@@ -215,6 +216,8 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
     } else if (control && b.jumpBuffer > 0 && !dashing) {
         if (b.coyote > 0 && mult > 0.2f) {
             b.vel.y = -cd.jump; b.coyote = 0; b.jumpBuffer = 0; b.onGround = false;
+            // impulso: segurando a direcao, o pulo ja sai na velocidade de corrida
+            if (in.mx != 0) b.vel.x = float(in.mx) * std::max(absf(b.vel.x) * (b.vel.x * in.mx > 0 ? 1.f : 0.f), cd.speed * mult);
             if (jumped) *jumped = true;
         }
     }

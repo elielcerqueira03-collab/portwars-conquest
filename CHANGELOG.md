@@ -1,5 +1,20 @@
 # Changelog
 
+## Não lançado: pulo fluido, cortes com luz e reação a dano (2026-12-01)
+
+- **Pulo mais solto:**
+  - a aceleração no ar dobrou (`airAccel` de 700 para 1400);
+  - com a direção segurada, o pulo já sai na velocidade de corrida;
+  - no ar o herói anda 8% mais rápido, então pular não "freia" mais a corrida;
+  - o topo do pulo flutua menos (`apexGravityMult` de 0,55 para 0,7). A altura praticamente não muda.
+- **Cambalhota:** pulando correndo, o herói dá um giro de 360° para a frente com as pernas encolhidas até o topo, com rastro fantasma. Pousar ou atacar cancela o giro. É só desenho; a simulação não muda.
+- **Arcos de corte novos** (`PowerFxRenderer::addSlash`), no lugar da animação pequena da folha de efeitos:
+  - crescente desenhado na hora que varre em 0,05 s, na cor do herói, com núcleo branco, pontas finas, brilho e faíscas na ponta;
+  - quatro formas: corte leve, pancada pesada (arco por cima), estocada (rastro reto com linhas de velocidade) e giro (anel completo);
+  - tamanho de 1 a 1,5 vez a altura do herói.
+- **Reação a dano:** ao apanhar, o herói usa os quadros de dor, o tronco é jogado para trás (até 16°), recua 3 px e achata por 0,3 s. O clarão branco acompanha o giro e o tamanho do sprite.
+- Captura: `docs/screenshots/poderes_v2/cortes_novos.png`.
+
 ## Não lançado: ícones das habilidades e salto (2026-12-01)
 
 - **Ícones novos das habilidades:** 40 desenhos de 32x32, um por habilidade dos 8 heróis (básico, Q, W, ultimate e F). Antes, vários se repetiam; os do Yohann eram todos o mesmo cristal.

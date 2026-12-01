@@ -59,6 +59,8 @@ private:
         int8_t lastFacing = 1;
         int lastHp = -1, lastGold = -1;
         float aliveT = 9.f, skidDir = 0, dashBurst = 0;
+        float flipT = 9.f, flipDir = 1.f;   // cambalhota do pulo (tempo desde o inicio; 9 = sem giro)
+        float hurtT = 9.f, hurtDir = 0.f;  // reacao ao golpe (tempo desde o dano; lado do empurrao)
         float petX[4] = {0, 0, 0, 0}, petY[4] = {0, 0, 0, 0};   // pets de bencao seguindo o heroi
         bool petOn[4] = {false, false, false, false};   // tempo desde que renasceu; sentido da derrapagem (velocidade)
         Ghost ghosts[6]; int gi = 0;
