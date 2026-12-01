@@ -32,8 +32,15 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "art_review" / "hero_hd"
-SHEET_DIR = ROOT / "assets" / "sprites" / "heroes_v3"
+import os
+# variaveis de ambiente para testar variantes sem tocar na arte oficial:
+#   HERO_MODULE=caminho/do/modulo.py   ART_OUT=pasta das pranchas   SHEET_OUT=pasta da folha
+OUT = Path(os.environ["ART_OUT"]) if os.environ.get("ART_OUT") else ROOT / "art_review" / "hero_hd"
+SHEET_DIR = Path(os.environ["SHEET_OUT"]) if os.environ.get("SHEET_OUT") else ROOT / "assets" / "sprites" / "heroes_v3"
+if not OUT.is_absolute():
+    OUT = ROOT / OUT
+if not SHEET_DIR.is_absolute():
+    SHEET_DIR = ROOT / SHEET_DIR
 CELL = 32
 SS = 8
 HI = CELL * SS
@@ -79,6 +86,39 @@ RIM_STEEL = C("#5A3F9E")           # luz de recorte violeta (costas/topo) no aco
 RIM_CAPE = C("#4C2385")            # idem na capa
 EYE_LEAK = C("#5A3F9E")            # o olho vaza 1 px pelo contorno da frente
 LIGHT = np.array([0.45, -0.89])     # direcao PARA a luz (cima e um pouco para a frente)
+
+# ------------------------------------------------------------------ herois (modulos)
+# Elyel mora neste arquivo (elyel_parts). Os outros herois ficam em tools/art/heroes_hd/<id>.py, com a API:
+#   parts(p, team) -> (lista de (Part|PixelPart, largura), hip_y)        obrigatorio
+#   tweak_poses(P)          ajusta a tabela de poses (dict nome -> pose) opcional
+#   extra_ramps(team) -> dict de rampas extras (nome -> lista de C(...)) opcional
+#   RIM_STEEL, RIM_CAPE, BLADE_OUT, EYE_LEAK, SLASH_WHITE, SLASH_LIGHT, SLASH_MID   cores opcionais
+#   frame_override(name, P, team) -> Image ou None                       opcional (quadros especiais)
+HERO_CLS = {"elyel": 0, "yohann": 1, "pedragon": 2, "leonhart": 3, "brunor": 4, "vithur": 5, "danyel": 6, "carolyna": 7}
+HERO = None
+
+
+def hero_style(name, default):
+    return getattr(HERO, name, default) if HERO is not None else default
+
+
+def load_hero(hero):
+    import importlib.util
+    import types
+    if hero == "elyel":
+        return types.SimpleNamespace(parts=elyel_parts)
+    path = ROOT / "tools" / "art" / "heroes_hd" / ("%s.py" % hero)
+    if os.environ.get("HERO_MODULE"):
+        path = Path(os.environ["HERO_MODULE"])
+        if not path.is_absolute():
+            path = ROOT / path
+    if not path.exists():
+        raise SystemExit("heroi sem modulo: %s" % path)
+    spec = importlib.util.spec_from_file_location("hero_%s" % hero, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 # cores da lamina (faixas chapadas)
 B_BACK, B_CORE, B_EDGE, B_TIP = C("#4C2385"), C("#8D57DA"), C("#D7BDFF"), C("#F6EEFF")
@@ -580,10 +620,12 @@ SPECIAL = {9: ("team", 2), 12: ("cape", 3)}
 
 
 def render(p, team, hero="elyel"):
-    parts, hip_y = elyel_parts(p, team)
+    parts, hip_y = HERO.parts(p, team)
     ramps = dict(RAMPS); ramps["team"] = TEAM[team]
     # pluma: lado da sombra em violeta escuro (identidade), base e luz na cor da equipe
     ramps["plume"] = [RAMPS["cape"][3], RAMPS["cape"][3], TEAM[team][2], TEAM[team][3], TEAM[team][3]]
+    if hasattr(HERO, "extra_ramps"):
+        ramps.update(HERO.extra_ramps(team))
     img = np.zeros((CELL, CELL, 4), dtype=np.uint8)
     lit = np.zeros((CELL, CELL), dtype=bool)      # px de armadura/capa em luz (para o contorno seletivo)
     ctx = {"occ": {}}
@@ -633,9 +675,9 @@ def render(p, team, hero="elyel"):
                 continue
             c = tuple(img[y, x])
             if c in DARK_STEEL:
-                rim.append((y, x, RIM_STEEL))
+                rim.append((y, x, hero_style("RIM_STEEL", RIM_STEEL)))
             elif c in DARK_CAPE:
-                rim.append((y, x, RIM_CAPE))
+                rim.append((y, x, hero_style("RIM_CAPE", RIM_CAPE)))
     for y, x, c in rim:
         img[y, x] = c
     # contorno externo seletivo (4 vizinhos)
@@ -647,7 +689,7 @@ def render(p, team, hero="elyel"):
                if 0 <= y + dy < CELL and 0 <= x + dx < CELL and solid[y + dy, x + dx]]
         col = OUTLINE
         if any((yy, xx) in blade for yy, xx, _, _ in nbs):
-            col = BLADE_OUT
+            col = hero_style("BLADE_OUT", BLADE_OUT)
         elif any(lit[yy, xx] and (dy, dx) in ((1, 0), (0, -1)) for yy, xx, dy, dx in nbs):
             col = RAMPS["steel"][1]
         img[y, x] = col
@@ -657,7 +699,7 @@ def render(p, team, hero="elyel"):
     if eye is not None and not p["hurt"]:
         ey, ex = eye
         if ex + 1 < CELL and ring[ey, ex + 1]:
-            img[ey, ex + 1] = EYE_LEAK
+            img[ey, ex + 1] = hero_style("EYE_LEAK", EYE_LEAK)
     cleanup(img)
     return Image.fromarray(img, "RGBA")
 
@@ -702,12 +744,13 @@ def slash_arc(img, ctx, a_from, a_to, strength):
             if depth < 0 or depth > thick:
                 continue
             fade = min(1.0, t * 2.2) * strength
+            sw_, sl_, sm_ = hero_style("SLASH_WHITE", SLASH_WHITE), hero_style("SLASH_LIGHT", SLASH_LIGHT), hero_style("SLASH_MID", SLASH_MID)
             if depth < 1.4 and t > 0.25:
-                col, a = SLASH_WHITE, 255 * min(1.0, fade + 0.25)
+                col, a = sw_, 255 * min(1.0, fade + 0.25)
             elif depth < 3.0:
-                col, a = SLASH_LIGHT, 240 * fade
+                col, a = sl_, 240 * fade
             else:
-                col, a = SLASH_MID, 175 * fade
+                col, a = sm_, 175 * fade
             if a < 60:
                 continue
             old = img[y, x]
@@ -753,6 +796,10 @@ def rot90(img, k):
 
 
 def frame(name, P, team):
+    if hasattr(HERO, "frame_override"):
+        img = HERO.frame_override(name, P, team)
+        if img is not None:
+            return img
     if name.startswith("roll"):
         # bola compacta: joelhos no peito, cabeca baixa, lamina deitada para tras e curta (nao espeta a roda)
         base = render(pose(bob=4, crouch=6, lean=1.6, ffoot=(21.0, 28.6), bfoot=(17.0, 29.4), fhand=(20.4, 24.6),
@@ -829,7 +876,7 @@ def ingame_sim(sheet):
                 w.alpha_composite(dirt, (x, y))
         for i, n in enumerate(picks):
             f = FRAMES.index(n)
-            w.alpha_composite(old.crop((f * 32, 0, f * 32 + 32, 32)), (14 + i * 36, gy - 32))
+            w.alpha_composite(old.crop((f * 32, OLD_ROW * 32, f * 32 + 32, OLD_ROW * 32 + 32)), (14 + i * 36, gy - 32))
             w.alpha_composite(cell_of(sheet, n), (170 + i * 36, gy - 32))
         scenes.append(w.resize((640, 480), Image.NEAREST))
     out = Image.new("RGBA", (1280, 480))
@@ -838,10 +885,18 @@ def ingame_sim(sheet):
     return out
 
 
+OLD_ROW = 0   # linha do heroi na folha antiga heroes32.png (equipe 0 = classe)
+
+
 def main():
+    global HERO, OLD_ROW
     hero = sys.argv[1] if len(sys.argv) > 1 else "elyel"
     only = sys.argv[2:] if len(sys.argv) > 2 else None
+    HERO = load_hero(hero)
+    OLD_ROW = HERO_CLS[hero]
     P = poses()
+    if hasattr(HERO, "tweak_poses"):
+        HERO.tweak_poses(P)
     OUT.mkdir(parents=True, exist_ok=True)
     SHEET_DIR.mkdir(parents=True, exist_ok=True)
     names = only or FRAMES
@@ -861,7 +916,7 @@ def main():
     for i, n in enumerate(picks):
         f = FRAMES.index(n)
         a = sheet.crop((f * CELL, 0, f * CELL + CELL, CELL)).resize((CELL * sc, CELL * sc), Image.NEAREST)
-        b = old.crop((f * 32, 0, f * 32 + 32, 32)).resize((CELL * sc, CELL * sc), Image.NEAREST)
+        b = old.crop((f * 32, OLD_ROW * 32, f * 32 + 32, OLD_ROW * 32 + 32)).resize((CELL * sc, CELL * sc), Image.NEAREST)
         rev.alpha_composite(a, (i * CELL * sc, 0))
         rev.alpha_composite(b, (i * CELL * sc, CELL * sc))
     rev.save(OUT / ("%s_review.png" % hero))
