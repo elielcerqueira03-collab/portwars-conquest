@@ -13,6 +13,7 @@ void collectBlockers(const World& w, std::vector<Blocker>& out) {
         if (!w.bal->structs[s.type].blocks) continue;
         out.push_back({s.rect(), s.team});
     }
+    powersBlockers(w, out);   // muralhas de cristal
 }
 
 static bool hitsSolid(const Map& m, const Rect& r) {

@@ -330,6 +330,7 @@ int App::run(int argc, char** argv) {
                     o.body.vel = Vec2(0, 0);
                 }
             w.debugForceUlt |= 1;
+            if (const char* sl = std::getenv("PW_DEMO_SLOT")) w.debugForceSlot = int8_t(clampi(std::atoi(sl), 0, AB_COUNT - 1));
         }
         static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
         if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {

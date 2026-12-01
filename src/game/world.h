@@ -124,6 +124,7 @@ struct Hero {
     float ultX = 0, ultY = 0;           // alvo da ultimate (retícula / ponto de queda)
     uint8_t ultStep = 0, ultN = 0;      // ultimates em sequencia (Eclipse, Mil Picadas)
     int8_t ultTgt[6] = {-1, -1, -1, -1, -1, -1};
+    int8_t tauntSrc = -1;               // quem provocou (bots miram nele)
 };
 
 struct Unit {
@@ -313,12 +314,25 @@ struct MatchSettings {
     bool freeWaves = true;
 };
 
+// zonas persistentes dos poderes (so no servidor; o cliente desenha pelo evento EV_POWER)
+enum ZoneType : uint8_t { ZN_NONE, ZN_POISON, ZN_TORNADO, ZN_BOMB, ZN_TURRET, ZN_ICEWALL, ZN_PILLARS };
+struct Zone {
+    bool active = false;
+    uint8_t type = ZN_NONE, team = 0;
+    int8_t owner = -1, dir = 1;
+    float x = 0, y = 0, r = 0, life = 0, t = 0, tick = 0, dmg = 0;
+    int step = 0;
+};
+constexpr int MAX_ZONES = 24;
+
 struct World {
     const Map* map = nullptr;
     const Balance* bal = nullptr;
     MatchSettings settings;
     uint32_t tick = 0;
-    uint8_t debugForceUlt = 0;   // desenvolvimento: mascara de herois que soltam a ultimate no proximo passo
+    Zone zones[MAX_ZONES];
+    uint8_t debugForceUlt = 0;
+    int8_t debugForceSlot = AB_SPECIAL;   // desenvolvimento: qual habilidade o debugForceUlt solta   // desenvolvimento: mascara de herois que soltam a ultimate no proximo passo
     float time = 0, timeLeft = 0;
     MatchState state = MatchState::Playing;
     uint8_t winner = NO_TEAM;

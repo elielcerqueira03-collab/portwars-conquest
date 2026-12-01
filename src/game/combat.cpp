@@ -104,7 +104,8 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     if (!h.active || h.state != HeroState::Alive || h.invuln > 0 || d.team == h.team) return false;
     if (h.dashIframes > 0) return false;   // inicio do dash atravessa golpes
     if (powersUntouchable(h)) return false;
-    powersOnDamage(w, h, d);
+    bool forceCrit = false, guardBreak = false;
+    powersOnDamage(w, h, d, &forceCrit, &guardBreak);
     float amt = d.amount;
     bool fromFront = (d.srcX - h.body.pos.x) * float(h.facing) >= 0;
     bool crit = false;
@@ -112,10 +113,12 @@ bool damageHero(World& w, int slot, DmgInfo d) {
         if (!fromFront) { amt *= b.backstabMult; crit = true; }
         else if (w.rng.chance(b.critChance)) { amt *= b.critMult; crit = true; }
     }
-    bool blocked = h.blocking && fromFront;
+    if (forceCrit && !crit) { amt *= b.critMult; crit = true; }
+    bool blocked = h.blocking && fromFront && !guardBreak;
     if (blocked) {
         amt *= (1.f - b.blockReduction);
         d.knockX *= 0.3f; d.knockY = 0; d.stun = 0; d.freeze *= 0.5f;
+        powersOnBlock(w, h, d);
         w.emit(EV_BLOCK, h.body.pos.x + h.facing * 6.f, h.body.pos.y - 12, h.slot);
     }
     // barreira: "value" no JSON e o divisor do dano (1,6 = toma 62%; 2,0 = toma 50%)
@@ -207,6 +210,7 @@ bool damageUnit(World& w, int idx, DmgInfo d) {
     u.hurtFlash = 0.1f;
     if (!d.fromUnit) u.hitstop = std::max(u.hitstop, 0.05f);
     w.emit(EV_HIT, u.body.pos.x, u.body.pos.y - 8, 0, 2, uint16_t(amt), uint8_t(d.fx + 1));
+    if (!d.fromUnit) powersOnHitAny(w, d.srcHero);
     if (u.hp <= 0) unitDie(w, u, d.srcHero);
     return true;
 }
@@ -217,6 +221,11 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     const Balance& b = *w.bal;
     float amt = d.amount * d.structMult;
     if (!s.built) amt *= 1.5f;
+    if (d.srcHero >= 0 && d.srcHero < MAX_HEROES && !d.projectile && !d.fromUnit) {
+        Hero& atk = w.heroes[d.srcHero];
+        if (atk.critNext && atk.cls == CL_BRUNOR) { amt *= 3.f; atk.critNext = false; atk.fury = 0; }   // Furia cheia derruba muralhas
+        powersOnHitAny(w, d.srcHero);
+    }
     if (d.team < MAX_TEAMS && w.teams[d.team].bossBuff > 0) amt *= b.boss.buffStructMult;   // Bencao do Colosso
     if (w.time < b.fortifyUntil && (s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE || s.type == ST_CTOWER)) amt *= b.fortifyMult;
     // dominio do mapa ou fase final: portoes e nucleo ficam frageis
@@ -569,7 +578,7 @@ void updateHeroActions(World& w, Hero& h) {
         else if (pressed(BTN_SKILL1)) want = AB_SKILL1;
         else if (pressed(BTN_SKILL2)) want = AB_SKILL2;
         else if (pressed(BTN_SPECIAL)) want = AB_SPECIAL;
-        if (w.debugForceUlt & (1u << h.slot)) { w.debugForceUlt &= uint8_t(~(1u << h.slot)); h.cd[AB_SPECIAL] = 0; h.act = -1; want = AB_SPECIAL; }
+        if (w.debugForceUlt & (1u << h.slot)) { w.debugForceUlt &= uint8_t(~(1u << h.slot)); int fs = w.debugForceSlot; h.cd[fs] = 0; h.act = -1; want = fs; }
         else if (pressed(BTN_DEFEND) && def.kind != AbKind::Block) want = AB_DEFENSE;
         if (want == AB_BASIC && h.act == AB_BASIC) { h.comboQueued = true; want = -1; }
         // esquiva cancela a recuperacao de outros golpes
@@ -601,6 +610,7 @@ void updateHeroActions(World& w, Hero& h) {
                 bool air = !h.body.onGround;
                 if (air) h.airDashLeft--;
                 w.emit(EV_DASH, h.body.pos.x, h.body.pos.y, h.slot, air ? 1 : 0);
+                powersOnMove(w, h, false, true);
             }
         }
     }
@@ -663,6 +673,7 @@ void updateProjectiles(World& w) {
     for (int i = 0; i < MAX_PROJ; i++) {
         Projectile& p = w.projs[i];
         if (!p.active) continue;
+        const bool special = p.type >= PJ_WAVE;
         DmgInfo d;
         d.amount = p.damage; d.team = p.team; d.srcHero = p.ownerHero;
         float dir = p.vel.x >= 0 ? 1.f : -1.f;
@@ -670,7 +681,7 @@ void updateProjectiles(World& w) {
         d.knockX = dir * p.knock; d.knockY = p.knock * 0.3f; d.stun = p.stun; d.freeze = p.freeze;
         d.structMult = p.structMult; d.unitMult = p.unitMult; d.canCrit = p.ownerHero >= 0; d.projectile = true;
         d.fromUnit = p.fromUnit;
-        d.fx = p.type == PJ_ICE ? IFX_ICE : p.type == PJ_FIREBALL ? IFX_FIRE : (p.type == PJ_BOLT || p.type == PJ_ORB || p.type == PJ_CHARGED) ? IFX_ARCANE
+        d.fx = (p.type == PJ_SHARD) ? IFX_ICE : (p.type == PJ_WAVE || p.type == PJ_DART) ? IFX_ARCANE : (p.type == PJ_BOLTX) ? IFX_BLUNT : p.type == PJ_ICE ? IFX_ICE : p.type == PJ_FIREBALL ? IFX_FIRE : (p.type == PJ_BOLT || p.type == PJ_ORB || p.type == PJ_CHARGED) ? IFX_ARCANE
              : (p.type == PJ_ROCK || p.type == PJ_BALLISTA) ? IFX_BLUNT : IFX_CUT;
         // caixa de acerto do tamanho do desenho (bolas e orbes maiores que flechas)
         float phw = 5, phh = 3;
@@ -687,7 +698,9 @@ void updateProjectiles(World& w) {
         p.life -= SIM_DT;
         if (p.life <= 0) {
             if (p.radius <= 0 && d.fx != IFX_CUT) w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0, uint8_t(d.fx + 1));   // dissipa no ar
-            explode(); continue;
+            explode();
+            if (special) powersProjEnd(w, p);
+            continue;
         }
         p.vel.y += p.gravity * SIM_DT;
         // movimento em sub-passos para nao atravessar alvos finos
@@ -698,6 +711,10 @@ void updateProjectiles(World& w) {
             if (p.pos.x < -32 || p.pos.x > m.pixelW() + 32 || p.pos.y > m.pixelH() + 32) { p.active = false; done = true; break; }
             if (m.solidAt(int(std::floor(p.pos.x / TILE)), int(std::floor(p.pos.y / TILE)))) {
                 w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0, uint8_t(d.fx + 1));
+                explode(); done = true; break;
+            }
+            if (powersProjBlocked(w, p)) {   // muralha de cristal
+                w.emit(EV_HIT, p.pos.x, p.pos.y, 2, 0, 0, uint8_t(IFX_ICE + 1));
                 explode(); done = true; break;
             }
             Rect pr(p.pos.x - phw, p.pos.y - phh, phw * 2, phh * 2);
@@ -761,6 +778,7 @@ void updateProjectiles(World& w) {
                 if (p.hitCount < 8) p.hitIds[p.hitCount++] = s.id;
             }
         }
+        if (special && !p.active) powersProjEnd(w, p);
     }
 }
 

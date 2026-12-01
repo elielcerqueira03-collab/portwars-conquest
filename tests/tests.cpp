@@ -101,10 +101,11 @@ TEST(balance_loaded) {
     }
     CHECK(b.classes[CL_DANYEL].buildSpeed > 2.f && b.classes[CL_BRUNOR].buildSpeed < 1.f);
     CHECK(b.classes[CL_YOHANN].ab[AB_BASIC].kind == AbKind::Projectile);
-    CHECK(b.classes[CL_DANYEL].ab[AB_SKILL1].kind == AbKind::Repair);
+    CHECK(b.classes[CL_DANYEL].ab[AB_SKILL1].kind == AbKind::Power);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_BASIC].kind == AbKind::Melee && b.classes[CL_CAROLYNA].ab[AB_BASIC].combo == 3);
-    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL1].kind == AbKind::Dash);
-    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL2].kind == AbKind::Spin);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL1].kind == AbKind::Power);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL2].kind == AbKind::Power);
+    for (int c = 0; c < CL_COUNT; c++) CHECK(b.classes[c].ab[AB_SPECIAL].kind == AbKind::Ultimate && b.classes[c].ab[AB_SPECIAL].cooldown >= 40.f);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_SPECIAL].kind == AbKind::Ultimate);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_DEFENSE].kind == AbKind::Dodge);
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
@@ -1426,6 +1427,96 @@ TEST(lan_discovery_broadcast) {
     CHECK(parseHostPort("192.168.0.7:5000", h, p) && h == "192.168.0.7" && p == 5000);
     CHECK(parseHostPort("10.0.0.1", h, p) && p == PW_DEFAULT_PORT);
     CHECK(!parseHostPort("10.0.0.1:99999", h, p));
+    return ok;
+}
+
+
+// ------------------------------------------------------------------ poderes v2
+
+// dois herois frente a frente num ponto livre do mapa; devolve false se nao houver chao
+static void duelSetup(Sim& s, int clsA, int clsD) {
+    for (auto& h : s.w.heroes) { h.invuln = 0; h.cd[AB_SPECIAL] = 0; }
+    Hero& a = s.w.heroes[0]; Hero& d = s.w.heroes[2];
+    a.cls = uint8_t(clsA); d.cls = uint8_t(clsD);
+    a.body.pos = Vec2(60 * TILE, 20 * TILE); a.facing = 1;
+    d.body.pos = Vec2(60 * TILE + 30, 20 * TILE); d.facing = -1;
+    stepN(s, 4);
+}
+static void pressFor(Sim& s, int slot, uint16_t btn, int frames) {
+    InputCmd in; in.buttons = btn; in.seq = 1000;
+    s.setInput(slot, in); s.step(); s.w.feed.clear();
+    InputCmd none; none.seq = 1001;
+    for (int i = 0; i < frames; i++) { none.seq++; s.setInput(slot, none); s.step(); s.w.feed.clear(); }
+}
+
+TEST(power_elyel_marks_burst) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_ELYEL, CL_PEDRAGON);
+    Hero& d = s.w.heroes[2];
+    d.marks = 2; d.markT = 3.f;
+    simx::DmgInfo x; x.amount = 5; x.team = s.w.heroes[0].team; x.srcHero = 0; x.srcX = s.w.heroes[0].body.pos.x;
+    float hp0 = d.hp;
+    CHECK(simx::damageHero(s.w, 2, x));
+    CHECK(d.marks == 0 && d.slow > 0);          // 3a marca explodiu e deixou lento
+    CHECK(hp0 - d.hp > 6.f);                    // dano extra da explosao
+    return ok;
+}
+
+TEST(power_yohann_chill_freezes) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_YOHANN, CL_ELYEL);
+    Hero& d = s.w.heroes[2];
+    d.stunImmune = 0;
+    simx::DmgInfo x; x.amount = 3; x.team = s.w.heroes[0].team; x.srcHero = 0; x.projectile = true;
+    for (int k = 0; k < 3; k++) { simx::damageHero(s.w, 2, x); d.hitstop = 0; }
+    CHECK(d.freeze > 0.5f);
+    return ok;
+}
+
+TEST(power_vithur_step_backstab) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_VITHUR, CL_ELYEL);
+    Hero& a = s.w.heroes[0]; Hero& d = s.w.heroes[2];
+    pressFor(s, 0, BTN_SKILL2, 4);
+    CHECK(a.critNext || a.act >= 0);
+    CHECK((a.body.pos.x - d.body.pos.x) * float(d.facing) < 0);   // apareceu nas costas do alvo
+    return ok;
+}
+
+TEST(power_tornado_lifts) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_CAROLYNA, CL_ELYEL);
+    Hero& d = s.w.heroes[2];
+    d.body.pos.x = s.w.heroes[0].body.pos.x + 28;
+    float y0 = d.body.pos.y;
+    pressFor(s, 0, BTN_SKILL2, 20);
+    CHECK(d.body.pos.y < y0 - 4.f);   // segurado no ar
+    return ok;
+}
+
+TEST(power_ultimates_hit) {
+    bool ok = true;
+    for (int c = 0; c < CL_COUNT; c++) {
+        Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+        duelSetup(s, c, CL_PEDRAGON);
+        Hero& d = s.w.heroes[2];
+        d.hp = d.maxHp = 5000;
+        float hp0 = d.hp;
+        bool sawUlt = false;
+        InputCmd in; in.buttons = BTN_SPECIAL; in.seq = 2000;
+        s.setInput(0, in); s.step();
+        for (auto& e : s.w.events) if (e.type == EV_ULT) sawUlt = true;
+        InputCmd none; none.seq = 2001;
+        for (int i = 0; i < 100; i++) { none.seq++; s.setInput(0, none); s.step(); s.w.feed.clear(); }
+        if (!sawUlt || d.hp >= hp0) std::printf("  ultimate %d: cena %d, dano %.0f\n", c, sawUlt, hp0 - d.hp);
+        CHECK(sawUlt);
+        if (c != CL_BRUNOR) CHECK(d.hp < hp0);   // Brunor: a ultimate e um reforco (a onda pode nao alcancar)
+        CHECK(!s.w.heroes[0].hidden);
+    }
     return ok;
 }
 

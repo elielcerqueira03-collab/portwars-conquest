@@ -156,5 +156,5 @@ Até a atualização, versões antigas e novas não jogam juntas online.
 | Fase | O que entra |
 |---|---|
 | A | Sistema da ultimate cinematográfica e as 8 ultimates (**feito**, 2026-12-01; mais sons novos de combate) |
-| B | Passivas, Q e W dos 8 heróis e os estados novos |
+| B | Passivas, Q e W dos 8 heróis e os estados novos (**feito**, 2026-12-01) |
 | C | Defesas próprias, bots usando tudo, balanceamento (bot contra bot), polimento e capturas |

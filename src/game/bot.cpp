@@ -507,6 +507,20 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
                             case AbKind::Block:
                                 if (hpR < 0.4f && a.value > 1.4f) { press(buttonForAbility(s)); used = true; }
                                 break;
+                            case AbKind::Power: {
+                                // poderes proprios: alcance por tipo (projetil, investida, area ou torreta)
+                                int code = h.cls * 2 + (s == AB_SKILL2 ? 1 : 0);
+                                bool proj = code == CL_ELYEL * 2 || code == CL_YOHANN * 2 || code == CL_VITHUR * 2 || code == CL_DANYEL * 2;
+                                bool gap = code == CL_ELYEL * 2 + 1 || code == CL_VITHUR * 2 + 1 || code == CL_LEONHART * 2 || code == CL_CAROLYNA * 2;
+                                bool turret = code == CL_DANYEL * 2 + 1;
+                                bool fire = false;
+                                if (proj) fire = haveTarget && adx < 190 && ady < 26;
+                                else if (gap) fire = haveTarget && adx > 26 && adx < 105 && ady < 22;
+                                else if (turret) fire = h.body.onGround && (haveTarget ? adx < 140 : br.targetStruct >= 0);
+                                else fire = (haveTarget && adx < 42 && ady < 26) || nearEnemies >= 3 || (br.targetStruct >= 0 && a.structMult > 1.3f);
+                                if (fire) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            }
                             case AbKind::Ultimate: {
                                 // ultimate: heroi inimigo no alcance, varios inimigos juntos ou (Danyel/Brunor) cerco
                                 bool siege = (h.cls == CL_DANYEL || h.cls == CL_BRUNOR) && br.targetStruct >= 0;

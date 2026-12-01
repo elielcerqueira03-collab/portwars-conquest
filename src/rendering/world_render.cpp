@@ -647,6 +647,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (!stealth) teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean, dw, dh);
             g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean, dw, dh);
             if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255);
+            pfx.drawHeroStatus(g, h, camX, camY, time, dh, h.slot == localSlot);
             hf.lastFrame = f; hf.lastW = dw; hf.lastH = dh;
             hf.lastDX = float(hx); hf.lastDY = float(hy); hf.lastFlip = flip; hf.lastDrawn = true;
             if (big) { x += (cs - 24) / 2; y += cs - 24; }   // enfeites abaixo foram posicionados para a celula 24x24
@@ -671,6 +672,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
 
     // projeteis
     for (auto& p : s.projs) {
+        if (p.type >= PJ_WAVE) continue;   // poderes v2: desenhados em pfx.drawProjectiles
         int x = int(p.x - camX) - 8, y = int(p.y - camY) - 8;
         if (x < -16 || x > VIEW_W || y < -16 || y > VIEW_H) continue;
         double ang = std::atan2(p.vy, p.vx) * 180.0 / 3.14159;
@@ -943,6 +945,11 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 else if (e.a == PJ_ICE) snd = "ice";
                 else if (e.a == PJ_BOLT || e.a == PJ_ORB) snd = "magic";
                 else if (e.a == PJ_ROCK) snd = "swing";
+                else if (e.a == PJ_WAVE) snd = "swing_heavy";
+                else if (e.a == PJ_SHARD) snd = "ice";
+                else if (e.a == PJ_DART) snd = "swing_dagger";
+                else if (e.a == PJ_BOLTX) snd = "xbow";
+                else if (e.a == PJ_WINDBLADE) snd = "pw_wind";
                 au.play(snd, vol * 0.6f);
                 break;
             }

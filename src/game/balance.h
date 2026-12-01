@@ -15,10 +15,12 @@ constexpr int ST_FIRST_BUILDABLE = ST_BARRICADE;
 constexpr int BUILDABLE_COUNT = ST_COUNT - ST_FIRST_BUILDABLE;
 
 enum ProjType : uint8_t {
-    PJ_ARROW, PJ_CHARGED, PJ_FIREBALL, PJ_ICE, PJ_BOLT, PJ_ROCK, PJ_BALLISTA, PJ_TOWERARROW, PJ_ORB, PJ_RAIN, PJ_COUNT
+    PJ_ARROW, PJ_CHARGED, PJ_FIREBALL, PJ_ICE, PJ_BOLT, PJ_ROCK, PJ_BALLISTA, PJ_TOWERARROW, PJ_ORB, PJ_RAIN,
+    PJ_WAVE, PJ_SHARD, PJ_DART, PJ_BOLTX, PJ_WINDBLADE,   // poderes v2 (desenho proprio em powers_fx)
+    PJ_COUNT
 };
 
-enum class AbKind : uint8_t { Melee, Slam, Projectile, Dash, Block, Dodge, Spin, Rain, Explosion, Barrier, Repair, Turret, SiegeBoost, Ultimate };
+enum class AbKind : uint8_t { Melee, Slam, Projectile, Dash, Block, Dodge, Spin, Rain, Explosion, Barrier, Repair, Turret, SiegeBoost, Ultimate, Power };
 
 // chave de localizacao do tipo da habilidade (ex.: "ab.kind.melee")
 const char* abilityKindKey(AbKind k);

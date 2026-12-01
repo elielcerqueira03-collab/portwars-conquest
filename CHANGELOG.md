@@ -1,5 +1,29 @@
 # Changelog
 
+## Não lançado: poderes v2 fase B (passivas, Q e W) (2026-12-01)
+
+Cada herói agora tem passiva, Q e W próprios, com efeito visual e som. Captura em `docs/screenshots/poderes_v2/q_e_w.png`.
+
+| Herói | Passiva | Q | W |
+|---|---|---|---|
+| Elyel | **Marca do Eclipse:** a 3ª marca explode em sombra, com dano extra e lentidão | **Onda Sombria:** onda violeta rente ao chão, que atravessa | **Passo das Sombras:** teleporte cortando tudo no caminho; atravessar alvo marcado devolve meia recarga |
+| Yohann | **Frio Cortante:** 3 cargas de Gelado congelam por 1 s | **Estilhaço Glacial:** cristal que estoura em 5 fragmentos | **Muralha de Cristal:** brota do chão, joga para cima, bloqueia passagem e projéteis inimigos |
+| Pedragon | **Inabalável:** bloqueando não é empurrado e ganha armadura | **Quebra-Terra:** 3 pilares de pedra em sequência | **Provocação de Ferro:** inimigos perto causam 40% menos dano; ele ganha armadura |
+| Leonhart | **Coração de Leão:** abaixo de 40% da vida, +25% de dano e roubo de vida | **Bote do Leão:** salto em arco com corte em X | **Dança do Rei:** 3 giros crescentes; o último lança |
+| Brunor | **Fúria:** a barra enche com acertos; cheia, o golpe é crítico, quebra a guarda e causa o triplo em estruturas | **Demolidor:** cratera que lança | **Ciclone de Machados:** gira 1,4 s puxando e cortando |
+| Vithur | **Peçonha:** veneno que acumula até 3 vezes | **Dardo Venenoso:** deixa uma poça de veneno por 3 s | **Passo da Víbora:** aparece nas costas do inimigo mais perto com o próximo golpe crítico |
+| Danyel | **Engenhoca:** torretas duram 50% mais | **Virote Explosivo:** gruda e explode | **Torreta de Arremesso:** a torreta voa em arco e se monta onde cai |
+| Carolyna | **Ventania:** saltos, dashes e acertos dão cargas; com 3, o básico solta uma lâmina de vento | **Investida do Vento:** dash que atravessa acertando | **Tornado:** segura os inimigos no ar por 1,2 s |
+
+- **Sobre os heróis:** marcas, cargas de Gelado, barra de Fúria, cargas de vento, ícone de provocado, brilho de armadura e de golpe preparado.
+- **Projéteis novos:** onda, estilhaço, dardo, virote e lâmina de vento, cada um com desenho próprio.
+- **Zonas persistentes:** veneno, tornado, bomba, torreta e pilares. Ficam no servidor e o cliente desenha pelo evento.
+- **Mira assistida:** os projéteis de Q viram para o inimigo mais próximo.
+- **Bots:** usam cada poder pelo tipo (projétil, investida, área, torreta).
+- **Testes:** 5 novos (marcas, congelamento, Passo da Víbora, tornado e as 8 ultimates acertando); 58 no total.
+- **Desenvolvimento:** `PW_DEMO_SLOT=1|2|3` junto de `PW_DEMO_ULT` escolhe se a demonstração solta Q, W ou a ultimate.
+- **Ainda falta (fase C):** defesas próprias (F), balanceamento com bot contra bot e polimento visual.
+
 ## Não lançado: poderes v2 fase A (ultimates) e sons novos (2026-12-01)
 
 Desenho completo em `docs/PODERES_v2.md`. Capturas em `docs/screenshots/poderes_v2/`. **Protocolo de rede 7:** o snapshot leva os estados novos, e versões antigas não jogam online com esta.

@@ -20,6 +20,23 @@ enum PowerFx : uint8_t {
     PF_DANYEL_DROP,    // bombas comecaram a cair
     PF_CARO_IMPACT,    // Lanca dos Ceus caiu; v = raio
     PF_POISON_TICK,    // veneno: numero verde; v = dano
+    // fase B (passivas, Q e W)
+    PF_MARK_BURST,     // 3 marcas do Elyel explodiram no alvo
+    PF_STEP,           // teleporte curto (Elyel, Vithur): (x,y) destino, v = x de origem, c = classe
+    PF_ICEWALL,        // muralha de cristal: v = duracao * 100
+    PF_PILLAR,         // pilar de pedra do Quebra-Terra; c = indice
+    PF_TAUNT,          // Provocacao de Ferro: v = raio
+    PF_TAUNTED,        // alvo provocado (x,y do alvo)
+    PF_LEON_X,         // corte em X do Bote do Leao
+    PF_LEON_SPIN,      // giro da Danca do Rei: c = indice, v = raio
+    PF_CRATER,         // cratera do Demolidor: v = raio
+    PF_POOL,           // poca de veneno: v = duracao * 100
+    PF_BOMB,           // virote grudado prestes a explodir: v = duracao * 100
+    PF_TURRET_THROW,   // torreta arremessada: (x,y) destino, v = x de origem
+    PF_WIND_TRAIL,     // rastro de investida (Carolyna, Leonhart): c = classe
+    PF_TORNADO,        // tornado: v = duracao * 100
+    PF_SHARD_BURST,    // estilhaco glacial estourou
+    PF_CYCLONE,        // giro do Ciclone de Machados (a cada corte)
     PF_COUNT
 };
 
@@ -37,7 +54,14 @@ float powersAttackMult(const Hero& h);                         // dano causado (
 float powersTakenMult(const Hero& h);                          // dano recebido (armadura)
 float powersSpeedMult(const Hero& h);                          // lentidao, rugido, furia
 float powersBasicCdMult(const Hero& h);                        // furia: ataque basico mais rapido
-void powersOnDamage(World& w, Hero& victim, DmgInfo& d);       // antes do dano: imunidade da furia
+void powersOnDamage(World& w, Hero& victim, DmgInfo& d, bool* forceCrit, bool* guardBreak);   // antes do dano
+void powersOnBlock(World& w, Hero& victim, DmgInfo& d);         // dano bloqueado (Inabalavel)
+void powersOnHitAny(World& w, int srcHero);                     // acertou qualquer coisa (Furia, Ventania)
+void powersOnMove(World& w, Hero& h, bool jumped, bool dashed); // pulo/dash (Ventania)
+void powersWorldUpdate(World& w);                               // zonas (veneno, tornado, bomba, muralha...)
+void powersProjEnd(World& w, const Projectile& p);              // projetil de poder acabou (estilhaco, dardo, virote)
+bool powersProjBlocked(World& w, const Projectile& p);          // bateu na muralha de cristal
+void powersBlockers(const World& w, std::vector<Blocker>& out); // muralhas de cristal bloqueiam passagem
 void powersAfterDamage(World& w, Hero& victim, const DmgInfo& d, float amount);   // roubo de vida etc.
 
 }  // namespace simx

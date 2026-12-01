@@ -212,6 +212,109 @@ float PowerFxRenderer::onEvent(const GameEvent& e, const Snapshot& s, WorldFx& f
             parts.burst(FX_HEAL, x, y, 2, 20, 0.5f, -20, rgba(90, 220, 120));
             break;
         }
+        // ---------------- fase B (passivas, Q e W)
+        case PF_MARK_BURST:
+            fx.ring(x, y - 12, 3, 22, 0.35f, rgba(190, 120, 255), 240);
+            fx.glow(x, y - 12, 4, 20, 0.3f, rgba(160, 90, 240), 220);
+            parts.burst(FX_STAR, x, y - 12, 10, 110, 0.45f, 60, rgba(200, 140, 255));
+            au.play("hit_magic", vol);
+            shake = 3.f;
+            break;
+        case PF_STEP: {
+            float fx0 = float(e.v), dx = x - fx0;
+            Color sc = e.c == CL_VITHUR ? rgba(124, 255, 176) : rgba(190, 120, 255);
+            fx.line(fx0, y - 12, dx, 0.001f, std::fabs(dx) + 1.f, 0.26f, sc, 230);
+            fx.line(fx0, y - 6, dx, 0.001f, std::fabs(dx) + 1.f, 0.18f, rgba(255, 255, 255), 150);
+            parts.burst(FX_SMOKE, fx0, y - 10, 6, 40, 0.5f, -20, e.c == CL_VITHUR ? rgba(40, 90, 60) : rgba(60, 30, 90));
+            parts.burst(FX_STAR, x, y - 12, 6, 70, 0.35f, 0, sc);
+            au.play("pw_teleport", vol);
+            break;
+        }
+        case PF_ICEWALL: {
+            Timed& t = add(PF_ICEWALL, x, y, float(e.v) / 100.f);
+            (void)t;
+            parts.burst(FX_ICE, x, y - 14, 16, 110, 0.6f, 120, rgba(200, 240, 255));
+            fx.ring(x, y - 2, 3, 22, 0.3f, rgba(170, 230, 255), 220, true);
+            au.play("pw_freeze", vol * 0.8f);
+            shake = 2.5f;
+            break;
+        }
+        case PF_PILLAR:
+            add(PF_PILLAR, x, y, 0.55f).p = float(e.c);
+            parts.burst(FX_CHIP, x, y - 4, 7, 120, 0.6f, 380);
+            parts.burst(FX_DUST, x, y - 2, 6, 70, 0.5f, -10);
+            au.play("hit_blunt", vol * 0.8f);
+            shake = 3.f;
+            break;
+        case PF_TAUNT:
+            fx.ring(x, y - 14, 6, float(e.v), 0.45f, rgba(255, 220, 140), 230);
+            fx.ring(x, y - 14, 4, float(e.v) * 0.6f, 0.55f, rgba(255, 255, 255), 160);
+            au.play("block", vol);
+            au.play("pw_roar", vol * 0.5f);
+            shake = 2.f;
+            break;
+        case PF_TAUNTED:
+            parts.burst(FX_STAR, x, y - 26, 4, 30, 0.4f, 0, rgba(255, 140, 90));
+            break;
+        case PF_LEON_X:
+            add(PF_LEON_X, x, y, 0.3f);
+            parts.sparks(x, y - 12, 10, 160, 0, 3.f, 0.35f, rgba(255, 220, 120));
+            fx.glow(x, y - 12, 5, 22, 0.25f, rgba(255, 213, 106), 210);
+            au.play("swing_heavy", vol);
+            au.play("hit_cut", vol * 0.8f);
+            shake = 3.f;
+            break;
+        case PF_LEON_SPIN:
+            fx.ring(x, y - 12, 4, float(e.v), 0.3f, e.c == 2 ? rgba(255, 240, 180) : rgba(255, 213, 106), 230);
+            parts.sparks(x, y - 12, 6 + e.c * 3, 140, 0, 3.f, 0.3f, rgba(255, 220, 120));
+            au.play("swing_sword", vol);
+            if (e.c == 2) { au.play("swing_heavy", vol); shake = 3.f; }
+            break;
+        case PF_CRATER: {
+            float r = float(e.v);
+            add(PF_CRATER, x, y, 0.9f).p = r;
+            fx.ring(x, y - 2, 4, r, 0.4f, rgba(255, 200, 140), 230, true);
+            parts.burst(FX_CHIP, x, y - 4, 14, 170, 0.8f, 420);
+            parts.burst(FX_DUST, x, y - 2, 12, 110, 0.7f, -10);
+            au.play("pw_quake", vol * 0.8f);
+            au.play("hit_blunt", vol);
+            shake = 6.f;
+            break;
+        }
+        case PF_CYCLONE:
+            au.play("swing_axe", vol * 0.8f);
+            parts.sparks(x, y - 12, 4, 130, 0, 3.f, 0.25f, rgba(230, 235, 245));
+            break;
+        case PF_POOL:
+            add(PF_POOL, x, y, float(e.v) / 100.f);
+            parts.burst(FX_HEAL, x, y - 2, 8, 60, 0.6f, 40, rgba(90, 220, 120));
+            au.play("pw_poison", vol);
+            break;
+        case PF_BOMB:
+            add(PF_BOMB, x, y, float(e.v) / 100.f);
+            au.play("block", vol * 0.5f);
+            break;
+        case PF_TURRET_THROW: {
+            Timed& t = add(PF_TURRET_THROW, x, y, 0.42f); t.x2 = float(e.v);
+            au.play("swing_heavy", vol * 0.7f);
+            break;
+        }
+        case PF_WIND_TRAIL:
+            fx.line(x, y - 10, float(s.heroes[e.a % MAX_HEROES].facing), 0.001f, 40.f, 0.3f,
+                    e.c == CL_LEONHART ? rgba(255, 213, 106) : rgba(255, 179, 212), 200);
+            parts.burst(FX_DUST, x, y - 1, 5, 60, 0.4f, -10);
+            au.play(e.c == CL_LEONHART ? "pw_roar" : "pw_wind", vol * (e.c == CL_LEONHART ? 0.45f : 0.8f));
+            break;
+        case PF_TORNADO:
+            add(PF_TORNADO, x, y, float(e.v) / 100.f);
+            parts.burst(FX_DUST, x, y - 2, 10, 90, 0.5f, -30);
+            au.play("pw_wind", vol);
+            break;
+        case PF_SHARD_BURST:
+            fx.glow(x, y, 4, 16, 0.25f, rgba(170, 230, 255), 220);
+            parts.burst(FX_ICE, x, y, 10, 120, 0.5f, 150, rgba(200, 240, 255));
+            au.play("hit_ice", vol);
+            break;
         default: break;
     }
     return shake * std::min(1.f, vol + 0.3f);
@@ -246,6 +349,19 @@ void PowerFxRenderer::drawHeroAura(Gfx& g, const SnapHero& h, float camX, float 
     }
     if (h.status & SS_POISON) {
         g.sprite(g.light, 0, 0, 64, 64, cx - 11, cy - 11, false, 110, rgba(90, 230, 110), 0, 22, 22);
+    }
+    if (h.cls == CL_BRUNOR && h.act == AB_SKILL2 && h.actTime > 0.12f && h.actTime < 1.52f) {
+        // Ciclone de Machados: dois machados orbitando e anel de vento
+        for (int k = 0; k < 2; k++) {
+            float ang = time * 22.f + k * 3.14159f;
+            int ax = cx + int(std::cos(ang) * 17), ay = cy + 2 + int(std::sin(ang) * 6);
+            g.fill(ax - 3, ay - 2, 7, 5, rgba(200, 205, 215));
+            g.fill(ax - 1, ay - 1, 3, 3, rgba(240, 243, 248));
+        }
+        for (int q = 0; q < 24; q++) {
+            float ang = q * 0.2618f + time * 10.f;
+            g.fill(cx + int(std::cos(ang) * 19), cy + 2 + int(std::sin(ang) * 7), 2, 1, rgba(255, 220, 190, 120));
+        }
     }
 }
 
@@ -376,9 +492,102 @@ void PowerFxRenderer::drawOver(Gfx& g, const Snapshot& s, float camX, float camY
                 }
                 break;
             }
+            // ---------------- fase B
+            case PF_ICEWALL: {
+                // muralha de cristal: brota do chao em 0,15 s, racha e derrete no fim
+                float grow = std::min(1.f, t.t / 0.15f);
+                float melt = t.life - t.t < 0.4f ? (t.life - t.t) / 0.4f : 1.f;
+                int hgt = int(32 * grow);
+                int a = int(240 * melt);
+                for (int yy = 0; yy < hgt; yy++) {
+                    int ww = 12 - (yy * 6) / std::max(1, hgt) + ((yy / 3) % 2);
+                    Color c = yy > hgt - 5 ? rgba(235, 250, 255, a) : (yy % 7 < 2) ? rgba(140, 210, 245, a) : rgba(100, 180, 235, a);
+                    g.fill(x - ww / 2, y - yy, ww, 1, c);
+                }
+                // espinhos e brilho
+                for (int q = -1; q <= 1; q++) g.fill(x + q * 4, y - hgt - 3 + std::abs(q) * 3, 2, 4, rgba(220, 245, 255, a));
+                g.fill(x - 3, y - hgt + 6, 1, hgt - 10 > 0 ? hgt - 10 : 1, rgba(255, 255, 255, a / 2));
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 14, y - hgt - 6, false, Uint8(90 * melt), rgba(150, 220, 255), 0, 28, hgt + 12);
+                break;
+            }
+            case PF_PILLAR: {
+                // pilar de pedra sobe rapido, segura e afunda
+                float up = t.t < 0.08f ? t.t / 0.08f : t.t > 0.35f ? std::max(0.f, 1.f - (t.t - 0.35f) / 0.2f) : 1.f;
+                int hgt = int((18 + 4 * t.p) * up);
+                for (int yy = 0; yy < hgt; yy++) {
+                    int ww = 9 - (yy > hgt - 4 ? (yy - (hgt - 4)) : 0);
+                    Color c = (yy + int(t.p)) % 5 == 0 ? rgba(90, 80, 70) : yy > hgt - 3 ? rgba(170, 160, 145) : rgba(125, 112, 98);
+                    g.fill(x - ww / 2, y - yy, ww, 1, c);
+                }
+                g.fill(x - 4, y - hgt, 2, hgt, rgba(160, 148, 130, 160));
+                break;
+            }
+            case PF_LEON_X: {
+                int a = int(250 * (1.f - k)), L = 12;
+                for (int q = -L; q <= L; q++) {
+                    g.fill(x + q, y - 12 + q, 2, 2, rgba(255, 228, 140, a));
+                    g.fill(x + q, y - 12 - q, 2, 2, rgba(255, 250, 230, a));
+                }
+                break;
+            }
+            case PF_CRATER: {
+                int a = int(200 * (1.f - k));
+                int r = int(t.p);
+                g.fill(x - r, y - 1, r * 2, 2, rgba(40, 28, 20, a));
+                for (int q = 0; q < 6; q++) g.fill(x - r + q * r / 3, y - 2 - (q % 2), 3, 1, rgba(70, 50, 35, a));
+                break;
+            }
+            case PF_POOL: {
+                float fade = t.life - t.t < 0.5f ? (t.life - t.t) / 0.5f : std::min(1.f, t.t / 0.15f);
+                int a = int(200 * fade);
+                for (int yy = -2; yy <= 2; yy++) {
+                    int ww = int(24 * std::sqrt(1.f - (yy * yy) / 6.f));
+                    g.fill(x - ww, y - 1 + yy, ww * 2, 1, yy < 0 ? rgba(110, 230, 120, a) : rgba(40, 140, 70, a));
+                }
+                // bolhas
+                for (int q = 0; q < 4; q++) {
+                    float ph = std::fmod(time * 1.6f + q * 0.27f, 1.f);
+                    int bx = x - 16 + q * 10, by = y - 2 - int(ph * 8);
+                    g.fill(bx, by, 2, 2, rgba(170, 255, 170, int(a * (1.f - ph))));
+                }
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 26, y - 10, false, Uint8(70 * fade), rgba(90, 230, 110), 0, 52, 16);
+                break;
+            }
+            case PF_BOMB: {
+                bool on = int(time * (6.f + 18.f * k)) % 2 == 0;
+                g.fill(x - 3, y - 2, 6, 3, rgba(110, 80, 50));
+                g.fill(x - 1, y - 3, 2, 1, on ? rgba(255, 60, 50) : rgba(120, 30, 25));
+                if (on && g.light) g.sprite(g.light, 0, 0, 64, 64, x - 8, y - 10, false, 160, rgba(255, 60, 50), 0, 16, 16);
+                break;
+            }
+            case PF_TURRET_THROW: {
+                // caixa da torreta em arco ate o ponto de montagem
+                float sx = t.x2 - camX, ex = float(x);
+                float px = sx + (ex - sx) * k;
+                float py = float(y) - 10.f - std::sin(k * 3.14159f) * 34.f;
+                g.fill(int(px) - 4, int(py) - 4, 8, 8, rgba(120, 85, 50));
+                g.fill(int(px) - 4, int(py) - 4, 8, 2, rgba(212, 166, 62));
+                g.fill(int(px) - 1, int(py) - 6, 2, 3, rgba(140, 145, 160));
+                break;
+            }
+            case PF_TORNADO: {
+                float fade = t.life - t.t < 0.3f ? (t.life - t.t) / 0.3f : std::min(1.f, t.t / 0.12f);
+                int a = int(220 * fade);
+                for (int q = 0; q < 14; q++) {
+                    float hh = q / 13.f;
+                    int yy = y - int(hh * 52);
+                    int rx = int(6 + hh * 16);
+                    float ang = time * 18.f + q * 0.9f;
+                    int px = x + int(std::cos(ang) * rx);
+                    g.fill(px - 2, yy, 5, 2, (q % 3 == 0) ? rgba(255, 255, 255, a) : rgba(255, 190, 225, a));
+                    g.fill(x - rx, yy, rx * 2, 1, rgba(255, 200, 230, a / 4));
+                }
+                break;
+            }
             default: break;
         }
     }
+    drawProjectiles(g, s, camX, camY, time);
 }
 
 void PowerFxRenderer::drawUi(Gfx& g, const Snapshot& s) {
@@ -419,4 +628,98 @@ void PowerFxRenderer::drawUi(Gfx& g, const Snapshot& s) {
     g.textUiOutline(tx, by + 16, name, 1, hc, Align::Left);
     const SnapHero& h = s.heroes[cine_.slot % MAX_HEROES];
     if (h.active) g.textUiOutline(tx, by + 50, h.name, 0, rgba(240, 235, 255), Align::Left);
+}
+
+void PowerFxRenderer::drawProjectiles(Gfx& g, const Snapshot& s, float camX, float camY, float time) {
+    for (auto& p : s.projs) {
+        if (p.type < PJ_WAVE) continue;
+        int x = int(p.x - camX), y = int(p.y - camY);
+        if (x < -24 || x > VIEW_W + 24 || y < -24 || y > VIEW_H + 24) continue;
+        int dir = p.vx >= 0 ? 1 : -1;
+        switch (p.type) {
+            case PJ_WAVE: {   // onda sombria: crescente violeta rente ao chao
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 14, y - 16, false, 170, rgba(170, 100, 255), 0, 28, 30);
+                for (int yy = -11; yy <= 8; yy++) {
+                    int ww = 6 - std::abs(yy + 2) / 3;
+                    if (ww <= 0) continue;
+                    int ox = dir > 0 ? -std::abs(yy) / 4 : std::abs(yy) / 4;
+                    g.fill(x + ox - (dir > 0 ? ww : 0), y + yy, ww, 1, std::abs(yy + 2) < 4 ? rgba(240, 220, 255) : rgba(150, 80, 230));
+                }
+                for (int k = 1; k <= 3; k++) g.fill(x - dir * (6 + k * 5) - 1, y - 6 + k, 3, 8 - k * 2, rgba(120, 60, 200, 160 - k * 40));
+                break;
+            }
+            case PJ_SHARD: {   // cristal grande girando
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 12, y - 12, false, 190, rgba(140, 220, 255), 0, 24, 24);
+                int fr = int(time * 16) % 2;
+                g.fill(x - 4, y - 1, 9, 3, rgba(120, 200, 245));
+                g.fill(x - 2 + fr, y - 3, 5, 7, rgba(170, 230, 255));
+                g.fill(x - 1, y - 2, 2, 2, rgba(255, 255, 255));
+                g.fill(x + dir * 5, y, 2, 1, rgba(230, 250, 255));
+                break;
+            }
+            case PJ_DART: {   // agulha verde
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 7, y - 7, false, 150, rgba(110, 240, 140), 0, 14, 14);
+                g.fill(x - (dir > 0 ? 6 : 0), y, 7, 1, rgba(90, 200, 120));
+                g.fill(x + (dir > 0 ? 1 : -1), y, 1, 1, rgba(230, 255, 235));
+                g.fill(x - dir * 6, y - 1, 1, 3, rgba(60, 40, 30));
+                break;
+            }
+            case PJ_BOLTX: {   // virote com carga piscando
+                g.fill(x - (dir > 0 ? 7 : 0), y, 8, 1, rgba(200, 180, 140));
+                g.fill(x + (dir > 0 ? 0 : -1), y - 1, 2, 3, rgba(140, 145, 160));
+                bool on = int(time * 14) % 2 == 0;
+                g.fill(x - dir * 3, y - 1, 2, 2, on ? rgba(255, 70, 50) : rgba(120, 40, 30));
+                if (on && g.light) g.sprite(g.light, 0, 0, 64, 64, x - 7, y - 7, false, 130, rgba(255, 80, 60), 0, 14, 14);
+                break;
+            }
+            case PJ_WINDBLADE: {   // lamina de vento rosa
+                if (g.light) g.sprite(g.light, 0, 0, 64, 64, x - 14, y - 14, false, 160, rgba(255, 170, 210), 0, 28, 28);
+                for (int yy = -8; yy <= 8; yy++) {
+                    int off = (yy * yy) / 10;
+                    g.fill(x - dir * off, y + yy, 2, 1, std::abs(yy) < 4 ? rgba(255, 245, 250) : rgba(255, 150, 200));
+                }
+                break;
+            }
+            default: break;
+        }
+    }
+}
+
+void PowerFxRenderer::drawHeroStatus(Gfx& g, const SnapHero& h, float camX, float camY, float time, int top, bool local) {
+    if (h.state != uint8_t(HeroState::Alive) || (h.status & SS_HIDDEN)) return;
+    int cx = int(h.x - camX), ty = int(h.y - camY) - top - 6;
+    // marcas do Elyel (violeta) e cargas de Gelado (azul) sobre a cabeca
+    auto pips = [&](int n, Color c, int y) {
+        for (int k = 0; k < n; k++) {
+            int px = cx - (n - 1) * 3 + k * 6;
+            g.fill(px - 1, y, 3, 3, c);
+            g.fill(px, y - 1, 1, 5, c);
+        }
+    };
+    int y = ty;
+    if (h.marks) { pips(h.marks, rgba(190, 120, 255), y); y -= 6; }
+    if (h.chill) { pips(h.chill, rgba(150, 220, 255), y); y -= 6; }
+    // cargas de vento da Carolyna e furia do Brunor (so o dono e aliados precisam ler, mas todos veem)
+    if (h.cls == CL_CAROLYNA && h.wind) {
+        for (int k = 0; k < 3; k++) g.fill(cx - 7 + k * 5, ty + 2, 4, 2, k < h.wind ? rgba(255, 179, 212) : rgba(70, 40, 60, 160));
+        if (h.wind >= 3 && g.light) g.sprite(g.light, 0, 0, 64, 64, cx - 10, ty - 6, false, Uint8(120 + 60 * std::sin(time * 12)), rgba(255, 179, 212), 0, 20, 14);
+    }
+    if (h.cls == CL_BRUNOR) {
+        int w = 16, f = int(w * h.fury / 100);
+        g.fill(cx - w / 2 - 1, ty + 2, w + 2, 3, rgba(20, 10, 10, 200));
+        g.fill(cx - w / 2, ty + 3, f, 1, h.fury >= 100 ? (int(time * 10) % 2 ? rgba(255, 240, 160) : rgba(255, 90, 40)) : rgba(230, 90, 40));
+    }
+    if (h.status & SS_TAUNT) {   // provocado: espada quebrada vermelha
+        g.fill(cx - 3, y - 4, 1, 5, rgba(255, 110, 90));
+        g.fill(cx + 1, y - 2, 1, 4, rgba(255, 110, 90));
+        g.fill(cx - 4, y, 7, 1, rgba(255, 200, 120));
+    }
+    if (h.status & SS_ARMOR) {   // armadura: brilho metalico nas bordas
+        if (g.light) g.sprite(g.light, 0, 0, 64, 64, cx - 12, int(h.y - camY) - 26, false, 90, rgba(220, 225, 240), 0, 24, 28);
+    }
+    if ((h.status & SS_CRITNEXT) && int(time * 10) % 2) {
+        int gx = cx + h.facing * 8;
+        g.fill(gx, int(h.y - camY) - 14, 2, 2, h.cls == CL_BRUNOR ? rgba(255, 200, 80) : rgba(180, 255, 200));
+    }
+    (void)local;
 }

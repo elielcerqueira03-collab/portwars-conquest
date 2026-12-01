@@ -18,7 +18,8 @@ const char* unitKey(int u) { return (u >= 0 && u < UT_COUNT) ? kUnitIds[u] : "?"
 const char* structKey(int s) { return (s >= 0 && s < ST_COUNT) ? kStructIds[s] : "?"; }
 
 static int projFromName(const std::string& s) {
-    static const char* names[PJ_COUNT] = {"arrow", "charged", "fireball", "ice", "bolt", "rock", "ballista", "tower_arrow", "orb", "rain"};
+    static const char* names[PJ_COUNT] = {"arrow", "charged", "fireball", "ice", "bolt", "rock", "ballista", "tower_arrow", "orb", "rain",
+                                            "wave", "shard", "dart", "boltx", "windblade"};
     for (int i = 0; i < PJ_COUNT; i++) if (s == names[i]) return i;
     return PJ_ARROW;
 }
@@ -27,7 +28,7 @@ static AbKind kindFromName(const std::string& s) {
         {"melee", AbKind::Melee}, {"slam", AbKind::Slam}, {"projectile", AbKind::Projectile}, {"dash", AbKind::Dash},
         {"block", AbKind::Block}, {"dodge", AbKind::Dodge}, {"spin", AbKind::Spin}, {"rain", AbKind::Rain},
         {"explosion", AbKind::Explosion}, {"barrier", AbKind::Barrier}, {"repair", AbKind::Repair},
-        {"turret", AbKind::Turret}, {"siege_boost", AbKind::SiegeBoost}, {"ultimate", AbKind::Ultimate}};
+        {"turret", AbKind::Turret}, {"siege_boost", AbKind::SiegeBoost}, {"ultimate", AbKind::Ultimate}, {"power", AbKind::Power}};
     for (auto& e : t) if (s == e.n) return e.k;
     return AbKind::Melee;
 }
@@ -35,6 +36,7 @@ static AbKind kindFromName(const std::string& s) {
 const char* abilityKindKey(AbKind k) {
     switch (k) {
         case AbKind::Ultimate: return "ab.kind.ultimate";
+        case AbKind::Power: return "ab.kind.power";
         case AbKind::Melee: return "ab.kind.melee";
         case AbKind::Slam: return "ab.kind.slam";
         case AbKind::Projectile: return "ab.kind.projectile";

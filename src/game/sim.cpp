@@ -521,7 +521,7 @@ void Sim::step() {
             updateHeroActions(w, h);
             bool jumped = false;
             heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, w.teams[h.team].abyssBuff > 0 ? b.abyssSpeed : 1.f, &jumped);
-            if (jumped) w.emit(EV_JUMP, h.body.pos.x, h.body.pos.y, 0);
+            if (jumped) { w.emit(EV_JUMP, h.body.pos.x, h.body.pos.y, 0); powersOnMove(w, h, true, false); }
             repairNearby(w, h, SIM_DT);
             if (h.regenDelay <= 0) {
                 float regen = 0;
@@ -542,6 +542,7 @@ void Sim::step() {
     updateJungle(w);
     updateStructures(w);
     updateProjectiles(w);
+    powersWorldUpdate(w);
     updateFlags(w);
     updateEconomy(w);
     freeWaves(w);

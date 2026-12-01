@@ -17,6 +17,8 @@ public:
     void drawHeroAura(Gfx& g, const SnapHero& h, float camX, float camY, float time);   // brilho da ultimate/estados atras do heroi
     void drawOver(Gfx& g, const Snapshot& s, float camX, float camY, float time); // esferas, retículas, feixes, leao
     void drawUi(Gfx& g, const Snapshot& s);                                       // faixa da ultimate (640x480)
+    void drawProjectiles(Gfx& g, const Snapshot& s, float camX, float camY, float time);   // projeteis dos poderes v2
+    void drawHeroStatus(Gfx& g, const SnapHero& h, float camX, float camY, float time, int top, bool local);   // marcas, cargas, furia
     bool reduceFlashes = false;
     bool casting(int slot) const { return cine_.t >= 0 && cine_.slot == slot; }
 

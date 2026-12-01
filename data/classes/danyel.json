@@ -28,22 +28,24 @@
       "structMult": 1.2
     },
     "skill1": {
-      "id": "field_repair",
-      "kind": "repair",
-      "cooldown": 10.0,
-      "startup": 0.1,
-      "active": 0.2,
-      "recovery": 0.2,
-      "radius": 28,
-      "value": 120
+      "id": "explosive_bolt",
+      "kind": "power",
+      "startup": 0.25,
+      "active": 0.06,
+      "recovery": 0.25,
+      "cooldown": 5.0,
+      "damage": 1.6,
+      "speed": 340,
+      "moveMult": 0.3
     },
     "skill2": {
-      "id": "portable_turret",
-      "kind": "turret",
-      "cooldown": 14.0,
+      "id": "turret_throw",
+      "kind": "power",
       "startup": 0.2,
-      "active": 0.1,
-      "recovery": 0.25
+      "active": 0.05,
+      "recovery": 0.25,
+      "cooldown": 14.0,
+      "moveMult": 0.3
     },
     "special": {
       "id": "siege_bombardment",
