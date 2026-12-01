@@ -149,7 +149,7 @@ def pkg_source():
                 z.write(p, "PortWarsConquest/" + item)
                 continue
             for base, dirs, files in os.walk(p):
-                dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", ".github")]
+                dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", ".github", "tmp")]   # tmp: rascunhos (gitignored)
                 for f in files:
                     full = os.path.join(base, f)
                     z.write(full, "PortWarsConquest/" + os.path.relpath(full, ROOT).replace("\\", "/"))

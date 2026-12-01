@@ -129,6 +129,7 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     light = loadOptional("sprites/light.png");
     heroes32 = loadOptional("sprites/heroes32.png");
     hudIcons = loadOptional("sprites/hud_icons.png");
+    abilityIcons = loadOptional("sprites/ability_icons.png");
     vfx = loadOptional("sprites/vfx.png");
     vfxAdd = loadOptional("sprites/vfx.png");
     if (vfxAdd) SDL_SetTextureBlendMode(vfxAdd, SDL_BLENDMODE_ADD);
@@ -212,7 +213,7 @@ const UiGlyph& Gfx::uiGlyph(uint32_t cp, int size) const {
 }
 
 void Gfx::shutdown() {
-    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons,
+    SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons, abilityIcons,
                            uiFontTex[0], uiFontTex[1], uiKitTex, logo, glassCard, titleSky, titleMountains, titleCastle,
                            titleWindows, titleForest, titleForeground};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
@@ -442,6 +443,11 @@ void Gfx::transitionCurtain(float t, Color c) {
         fill(0, y, e, 1, c);
         if (e < UI_W) fill(e, y, 2, 1, rgba(255, 217, 119, 210));
     }
+}
+
+void Gfx::abilityIcon(int cls, int ab, int x, int y, int size, Uint8 alpha) {
+    if (abilityIcons) sprite(abilityIcons, ab * 32, cls * 32, 32, 32, x, y, false, alpha, Color{}, 0, size, size);
+    else icon(IC_AB0 + cls * 5 + ab, x, y, size / 16, alpha);
 }
 
 void Gfx::icon(int idx, int x, int y, int scale, Uint8 alpha, Color tint) {

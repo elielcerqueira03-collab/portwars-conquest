@@ -114,6 +114,8 @@ public:
     SDL_Texture* heroesV3[CL_COUNT] = {};
     int heroesV3Cell[CL_COUNT] = {};      // lado da celula de cada folha v3 (altura da folha / 4 equipes)
     SDL_Texture* splash[CL_COUNT] = {};   // arte de menu (heroes/<id>/splash.png), opcional
+    SDL_Texture* abilityIcons = nullptr;   // icones das habilidades v2 (32x32: colunas = habilidade, linhas = heroi), opcional
+    void abilityIcon(int cls, int ab, int x, int y, int size, Uint8 alpha = 255);   // usa a folha nova ou cai no icone antigo
     SDL_Texture* hudIcons = nullptr;   // icones modernos do HUD (24x24, opcional)   // herois reanimados: 41 quadros 32x32 (opcional; sem ele usa heroes)
     SDL_Texture* vfx = nullptr, * vfxAdd = nullptr;   // efeitos de combate (mesma folha, normal e aditiva)
     SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)

@@ -1,5 +1,18 @@
 # Changelog
 
+## Não lançado: ícones das habilidades e salto (2026-12-01)
+
+- **Ícones novos das habilidades:** 40 desenhos de 32x32, um por habilidade dos 8 heróis (básico, Q, W, ultimate e F). Antes, vários se repetiam; os do Yohann eram todos o mesmo cristal.
+  - Gerador: `tools/art/ability_icons.py`.
+  - Folha: `assets/sprites/ability_icons.png`.
+  - Prévia: `art_review/ability_icons_preview.png`.
+  - Aparecem na barra do HUD (32 px) e nas telas de herói. Sem a folha, o jogo volta aos ícones antigos.
+- **Salto legível nos 8 heróis:** as poses compartilhadas de `jump`, `apex`, `fall` e `prejump` em `tools/art/hero_hd.py` foram refeitas. Antes os pés subiam só 2 a 3 px e o salto parecia o herói parado no ar. As folhas HD foram regeradas.
+  - **Subindo:** joelho da frente no alto e braço erguido.
+  - **No topo:** pernas encolhidas.
+  - **Caindo:** pernas soltas e braços para cima.
+- **Pacote de código-fonte:** não leva mais as pastas `tmp/` de rascunho.
+
 ## Não lançado: poderes v2 fase C (defesas e balanceamento) (2026-12-01)
 
 ### Defesas próprias (tecla F)

@@ -790,7 +790,7 @@ void App::drawHud() {
             if (ready) gfx.glow(x + 21, y + 20, 26, acc, 60);
             gfx.skewBar(x - 1, y - 1, 44, 42, 5, ready ? rgba(acc.r, acc.g, acc.b, 230) : rgba(60, 56, 80, 230));
             gfx.skewBar(x + 1, y + 1, 40, 38, 5, rgba(14, 12, 26, 240));
-            gfx.icon(IC_AB0 + h.cls * 5 + a, x + 7, y + 4, 2, ready ? 255 : 150);
+            gfx.abilityIcon(h.cls, a, x + 5, y + 3, 32, ready ? 255 : 150);
             if (!ready) {
                 int ch = 38 * h.cd[a] / 255;
                 gfx.skewBar(x + 1, y + 1, 40, ch, 5 * ch / 38, rgba(6, 4, 14, 170));

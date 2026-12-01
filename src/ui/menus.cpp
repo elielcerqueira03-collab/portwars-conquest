@@ -930,7 +930,7 @@ void App::drawHeroSelect() {
     for (int a = 0; a <= AB_COUNT; a++) {
         int y = 138 + a * 47;
         bool dash = a == AB_COUNT;
-        if (!dash) gfx.icon(IC_AB0 + c * 5 + a, 336, y + 2, 1);
+        if (!dash) gfx.abilityIcon(c, a, 334, y, 20);
         else gfx.sprite(gfx.uiKitTex, (UK_ARROW_R % 8) * 48, (UK_ARROW_R / 8) * 48, 48, 48, 334, y, false, 230, Color{}, 0, 20, 20);
         std::string btn = dash ? (input.showKeyboard() ? std::string(keyLabel(GA_DASH)) : std::string(T("ctl.double_tap")))
                                : (input.showKeyboard() ? std::string(keyLabel(abActions[a])) : std::string(padButtons[a]));
@@ -1121,7 +1121,7 @@ void App::drawMenus() {
             };
             for (int a = 0; a < AB_COUNT; a++) {
                 int y = 292 + a * 24;
-                gfx.icon(IC_AB0 + setupClass_ * 5 + a, 362, y, 1);
+                gfx.abilityIcon(setupClass_, a, 361, y - 1, 18);
                 std::string btn = input.showKeyboard() ? keyLabel(abActions[a]) : padButtons[a];
                 gfx.textUi(384, y + 2, btn, 0, rgba(191, 244, 255), Align::Left, false);
                 std::string name = T((std::string("hero.skill.") + std::to_string(setupClass_) + "." + std::to_string(a)).c_str());
