@@ -1,5 +1,34 @@
 # Changelog
 
+## Não lançado: heróis HD, lote 2 e retratos novos (2026-12-01)
+
+Brunor, Vithur, Danyel e Carolyna refeitos no padrão HD. Com isso, os 8 heróis estão no padrão novo. Os rostos agora são desenhados à mão, pixel a pixel, em vez de elipse reduzida. Comparação no jogo em `art_review/hero_hd/lote2_jogo_zoom.png`.
+
+- **Brunor:**
+  - o mais largo do elenco, em laranja e couro;
+  - capuz laranja e barba escura;
+  - cinto com fivela de latão;
+  - dois machados de lâmina dupla, um em cada mão;
+  - poeira no Demolidor.
+- **Vithur:**
+  - magro e inclinado para a frente;
+  - capuz verde pontudo com o rosto na sombra e um olho verde brilhando;
+  - colete de couro e cachecol da equipe solto atrás;
+  - uma adaga verde-veneno em cada mão e gotas no rastro.
+- **Danyel:**
+  - gorro de couro com óculos de lente ciano;
+  - avental bege;
+  - mochila com chave inglesa;
+  - besta clara e dourada nas duas mãos, com clarão no disparo.
+- **Carolyna:**
+  - rosto novo de perfil, sem a bolha rosa com bochecha corada: pele clara, franja, sobrancelha, olho, nariz e queixo fino;
+  - rabo de cavalo preto com faixa rosa e laço;
+  - roupa roxo-escura, ombreira prateada e faixa da equipe;
+  - lança longa com ponta de aço e fita rosa.
+- **Retratos (seleção de herói e HUD):**
+  - o novo `tools/art/hd_portraits.py` gera o retrato 96x96 em close de busto a partir da folha HD de cada herói;
+  - os 8 retratos foram refeitos.
+
 ## Não lançado: heróis HD, lote 1 (2026-12-01)
 
 Yohann, Pedragon e Leonhart refeitos no padrão HD do Elyel. Cada um tem um módulo em `tools/art/heroes_hd/<id>.py` e uma folha em `assets/sprites/heroes_v3/<id>.png`. O jogo carrega as folhas sozinho, sem recompilar. Cada herói tem um check numérico em `tools/art/heroes_hd/check_<id>.py`. Comparação no jogo em `art_review/hero_hd/lote1_jogo_*.png`.
