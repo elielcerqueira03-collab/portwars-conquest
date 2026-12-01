@@ -1,0 +1,42 @@
+{
+ "elyel": {
+  "hp": 150,
+  "attack": 19,
+  "defense": 30
+ },
+ "yohann": {
+  "hp": 80,
+  "attack": 19,
+  "defense": 8
+ },
+ "pedragon": {
+  "hp": 165,
+  "attack": 19,
+  "defense": 40
+ },
+ "leonhart": {
+  "hp": 120,
+  "attack": 20,
+  "defense": 20
+ },
+ "brunor": {
+  "hp": 145,
+  "attack": 22,
+  "defense": 26
+ },
+ "vithur": {
+  "hp": 90,
+  "attack": 20,
+  "defense": 8
+ },
+ "danyel": {
+  "hp": 105,
+  "attack": 14,
+  "defense": 16
+ },
+ "carolyna": {
+  "hp": 95,
+  "attack": 20,
+  "defense": 10
+ }
+}

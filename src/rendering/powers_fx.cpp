@@ -315,6 +315,68 @@ float PowerFxRenderer::onEvent(const GameEvent& e, const Snapshot& s, WorldFx& f
             parts.burst(FX_ICE, x, y, 10, 120, 0.5f, 150, rgba(200, 240, 255));
             au.play("hit_ice", vol);
             break;
+        // ---------------- fase C (defesas)
+        case PF_PARRY: {
+            float fx0 = float(e.v), dx = x - fx0;
+            fx.line(fx0, y - 12, dx, 0.001f, std::fabs(dx) + 1.f, 0.3f, rgba(190, 120, 255), 240);
+            fx.ring(x, y - 12, 3, 26, 0.35f, rgba(230, 200, 255), 240);
+            parts.burst(FX_STAR, x, y - 12, 10, 120, 0.4f, 0, rgba(210, 160, 255));
+            au.play("block", vol);
+            au.play("pw_teleport", vol);
+            if (!reduceFlashes) fx.localFlash(0.08f);
+            shake = 4.f;
+            break;
+        }
+        case PF_CLONE: {
+            Timed& t = add(PF_CLONE, x, y, 0.6f); t.slot = e.a; t.p = e.c ? -1.f : 1.f;
+            parts.burst(FX_ICE, x, y - 10, 8, 60, 0.4f, 0, rgba(200, 240, 255));
+            au.play("ice", vol * 0.7f);
+            break;
+        }
+        case PF_CLONE_BURST:
+            fx.ring(x, y - 10, 4, float(e.v), 0.35f, rgba(190, 240, 255), 240);
+            parts.burst(FX_ICE, x, y - 10, 18, 150, 0.6f, 140, rgba(210, 245, 255));
+            au.play("hit_ice", vol);
+            shake = 3.f;
+            break;
+        case PF_BASTION:
+            add(PF_BASTION, x, y, float(e.v) / 100.f).slot = e.a;
+            parts.burst(FX_DUST, x, y - 2, 10, 80, 0.5f, -10);
+            fx.ring(x, y - 14, 4, 22, 0.35f, rgba(229, 188, 87), 230);
+            au.play("block", vol);
+            au.play("hit_blunt", vol * 0.6f);
+            shake = 2.5f;
+            break;
+        case PF_REFLECT:
+            fx.glow(x, y, 4, 14, 0.2f, rgba(255, 230, 150), 230);
+            parts.sparks(x, y, 6, 130, 0, 3.f, 0.25f, rgba(255, 230, 160));
+            au.play("hit_metal", vol);
+            break;
+        case PF_ROAR_SHORT:
+            fx.ring(x + float(s.heroes[e.a % MAX_HEROES].facing) * 16.f, y - 12, 4, 26, 0.3f, rgba(255, 213, 106), 230);
+            au.play("pw_roar", vol * 0.8f);
+            shake = 2.f;
+            break;
+        case PF_IRON_FURY:
+            fx.ring(x, y - 12, 3, 20, 0.3f, rgba(255, 120, 60), 230);
+            parts.burst(FX_FIRE, x, y - 10, 8, 70, 0.4f, -20);
+            au.play("hit_metal", vol * 0.8f);
+            break;
+        case PF_SMOKE:
+            for (int k = 0; k < 18; k++) {
+                float a = k * 0.349f;
+                parts.spawn(FX_SMOKE, x + std::cos(a) * 6, y - 10 + std::sin(a) * 6, std::cos(a) * 45, std::sin(a) * 30 - 10, 0.9f, -15,
+                            rgba(60, 140, 90));
+            }
+            au.play("pw_poison", vol * 0.6f);
+            au.play("pw_teleport", vol * 0.5f);
+            break;
+        case PF_WOODWALL:
+            add(PF_WOODWALL, x, y, float(e.v) / 100.f);
+            parts.burst(FX_CHIP, x, y - 6, 6, 70, 0.4f, 300);
+            au.play("build_done", vol * 0.8f);
+            au.play("hit_blunt", vol * 0.6f);
+            break;
         default: break;
     }
     return shake * std::min(1.f, vol + 0.3f);
@@ -582,6 +644,44 @@ void PowerFxRenderer::drawOver(Gfx& g, const Snapshot& s, float camX, float camY
                     g.fill(px - 2, yy, 5, 2, (q % 3 == 0) ? rgba(255, 255, 255, a) : rgba(255, 190, 225, a));
                     g.fill(x - rx, yy, rx * 2, 1, rgba(255, 200, 230, a / 4));
                 }
+                break;
+            }
+            // ---------------- fase C (defesas)
+            case PF_CLONE: {
+                // clone de gelo: copia azul translucida do Yohann, rachando antes de explodir
+                if (t.slot < MAX_HEROES && s.heroes[t.slot].active) {
+                    const SnapHero& h = s.heroes[t.slot];
+                    SDL_Texture* tex = h.cls < CL_COUNT ? g.heroesV3[h.cls] : nullptr;
+                    if (tex) {
+                        int cs = g.heroesV3Cell[h.cls];
+                        Uint8 a = Uint8(170 + 60 * std::sin(time * 30.f * (0.3f + k)));
+                        g.sprite(tex, 0, h.team * cs, cs, cs, x - cs / 2, y - cs, t.p < 0, a, rgba(150, 220, 255));
+                    }
+                }
+                break;
+            }
+            case PF_BASTION: {
+                // escudo cravado no chao a frente do Pedragon
+                if (t.slot < MAX_HEROES && s.heroes[t.slot].active) {
+                    const SnapHero& h = s.heroes[t.slot];
+                    int bx = int(h.x - camX) + h.facing * 9, by = int(h.y - camY);
+                    float fade = t.life - t.t < 0.15f ? (t.life - t.t) / 0.15f : 1.f;
+                    int a = int(255 * fade);
+                    g.fill(bx - 4, by - 22, 8, 22, rgba(229, 188, 87, a));
+                    g.fill(bx - 3, by - 21, 6, 20, rgba(60, 90, 200, a));
+                    g.fill(bx - 1, by - 16, 2, 2, rgba(255, 240, 200, a));
+                    if (g.light) g.sprite(g.light, 0, 0, 64, 64, bx - 12, by - 30, false, Uint8(110 * fade), rgba(255, 220, 140), 0, 24, 36);
+                }
+                break;
+            }
+            case PF_WOODWALL: {
+                float fade = t.life - t.t < 0.25f ? (t.life - t.t) / 0.25f : std::min(1.f, t.t / 0.08f);
+                int a = int(255 * fade);
+                for (int q = 0; q < 4; q++) g.fill(x - 5, y - 30 + q * 8, 10, 7, rgba(130, 90, 55, a));
+                g.fill(x - 5, y - 30, 10, 2, rgba(140, 145, 160, a));
+                g.fill(x - 5, y - 16, 10, 2, rgba(140, 145, 160, a));
+                g.fill(x - 1, y - 26, 2, 2, rgba(212, 166, 62, a));
+                g.fill(x - 1, y - 10, 2, 2, rgba(212, 166, 62, a));
                 break;
             }
             default: break;

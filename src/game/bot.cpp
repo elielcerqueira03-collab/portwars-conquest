@@ -281,7 +281,9 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     for (int j = 0; j < MAX_HEROES; j++) {
         Hero& o = w.heroes[j];
         if (!o.active || o.state != HeroState::Alive || !w.isEnemy(o.team, h.team)) continue;
+        if (o.stealth > 0 || o.hidden) continue;   // invisivel ou fora de cena: o bot nao ve
         float dx = absf(o.body.pos.x - pos.x), dy = absf(o.body.pos.y - pos.y);
+        if (h.taunt > 0 && h.tauntSrc == j && dx < 200 && dy < 60) { br.targetHero = j; bestD = -1e9f; continue; }   // provocado
         // prioriza quem esta com pouca vida (vale "mais perto" na conta), nao so o mais proximo
         float score = (dx + dy) * (0.45f + 0.55f * clampf(o.hp / std::max(1.f, o.maxHp), 0.f, 1.f));
         if (dx < 160 && dy < 48 && score < bestD) { bestD = score; br.targetHero = j; }

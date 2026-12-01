@@ -1,6 +1,7 @@
 // PortWars: Conquest - testes automatizados (unidade + integracao, incluindo rede real em loopback)
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <cstring>
 #include <functional>
@@ -90,10 +91,13 @@ TEST(balance_loaded) {
     bool ok = true;
     const Balance& b = gContent.bal;
     CHECK(CL_COUNT == 8);
-    CHECK(b.classes[CL_ELYEL].hp == 150 && b.classes[CL_ELYEL].attack == 19);
-    CHECK(b.classes[CL_YOHANN].hp == 80 && b.classes[CL_PEDRAGON].hp == 165 && b.classes[CL_LEONHART].hp == 120);
-    CHECK(b.classes[CL_BRUNOR].hp == 145 && b.classes[CL_VITHUR].hp == 90 && b.classes[CL_DANYEL].hp == 105);
-    CHECK(b.classes[CL_CAROLYNA].hp == 95 && b.classes[CL_CAROLYNA].speed > 90);
+    // identidade (os numeros exatos saem da arena de balanceamento: tools/balance_arena.py)
+    for (int c = 0; c < CL_COUNT; c++) {
+        CHECK(b.classes[c].hp >= 60 && b.classes[c].hp <= 200 && b.classes[c].attack >= 10 && b.classes[c].attack <= 30);
+        CHECK(b.classes[CL_YOHANN].hp <= b.classes[c].hp);                 // o mago e o mais fragil
+        CHECK(b.classes[CL_PEDRAGON].defense >= b.classes[c].defense);     // o tanque tem a maior defesa
+    }
+    CHECK(b.classes[CL_CAROLYNA].speed > 90 && b.classes[CL_VITHUR].speed >= b.classes[CL_CAROLYNA].speed);
     for (int c = 0; c < CL_COUNT; c++) {
         CHECK(std::string(heroKey(c)).rfind("class.", 0) == 0);
         CHECK(!b.classes[c].id.empty());
@@ -1516,6 +1520,118 @@ TEST(power_ultimates_hit) {
         CHECK(sawUlt);
         if (c != CL_BRUNOR) CHECK(d.hp < hp0);   // Brunor: a ultimate e um reforco (a onda pode nao alcancar)
         CHECK(!s.w.heroes[0].hidden);
+    }
+    return ok;
+}
+
+
+TEST(power_elyel_perfect_parry) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_BRUNOR, CL_ELYEL);
+    Hero& a = s.w.heroes[0]; Hero& d = s.w.heroes[2];
+    d.body.pos.x = a.body.pos.x + 14; d.facing = -1;
+    d.blocking = true; d.blockTime = 0.05f; d.defT = 0;
+    simx::DmgInfo x; x.amount = 20; x.team = a.team; x.srcHero = 0; x.srcX = a.body.pos.x;
+    float hpA = a.hp;
+    simx::damageHero(s.w, 2, x);
+    CHECK(a.hp < hpA);                                            // contra-ataque acertou
+    CHECK((d.body.pos.x - a.body.pos.x) * float(a.facing) < 0);   // Elyel foi para as costas
+    return ok;
+}
+
+TEST(power_pedragon_bastion_reflects) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_PEDRAGON, CL_YOHANN);
+    Hero& a = s.w.heroes[0];
+    pressFor(s, 0, BTN_DEFEND, 4);
+    int p = simx::spawnProjectile(s.w, PJ_ICE, s.w.heroes[2].team, 2, Vec2(a.body.pos.x + 20, a.body.pos.y - 10), Vec2(-200, 0), 10);
+    CHECK(p >= 0);
+    float hp0 = a.hp;
+    for (int i = 0; i < 6; i++) { s.step(); s.w.feed.clear(); }
+    CHECK(a.hp >= hp0);                                           // nao tomou dano
+    CHECK(!s.w.projs[p].active || s.w.projs[p].team == a.team);   // devolvido (ou ja acertou do outro lado)
+    return ok;
+}
+
+TEST(power_vithur_veil_stealth) {
+    bool ok = true;
+    Sim s; CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
+    duelSetup(s, CL_VITHUR, CL_ELYEL);
+    pressFor(s, 0, BTN_DEFEND, 3);
+    CHECK(s.w.heroes[0].stealth > 1.f);
+    Snapshot snap; buildSnapshot(s.w, snap, false);
+    CHECK((snap.heroes[0].status & SS_STEALTH) != 0);
+    return ok;
+}
+
+
+// Arena de balanceamento (so com PW_BALANCE=1): duelo de bots, cada par de herois, varias sementes.
+// Imprime a matriz de vitorias e a taxa de cada heroi.
+static int arenaDuel(int clsA, int clsB, uint32_t seed, float* secs) {
+    MatchSettings ms = botSettings(GameMode::CastleWar, "vale", 0);
+    ms.slots[0].cls = uint8_t(clsA); ms.slots[2].cls = uint8_t(clsB);
+    Sim s;
+    std::string err;
+    if (!s.init(ms, gContent.find("vale"), &gContent.bal, seed, err)) return -1;
+    World& w = s.w;
+    w.heroes[1].active = false; w.heroes[3].active = false;
+    float cx = float(w.map->pixelW()) * 0.5f;
+    float gy = w.map->groundBelow(cx, 40.f);
+    for (int i = 0; i < MAX_UNITS; i++) w.units[i].active = false;
+    Hero& a = w.heroes[0]; Hero& b = w.heroes[2];
+    a.body.pos = Vec2(cx - 40.f, gy); b.body.pos = Vec2(cx + 40.f, gy);
+    a.invuln = b.invuln = 0;
+    a.level = b.level = 4; a.maxHp = a.hp = simx::heroMaxHp(w, a); b.maxHp = b.hp = simx::heroMaxHp(w, b);
+    a.cd[AB_SPECIAL] = b.cd[AB_SPECIAL] = 8.f;
+    for (int t = 0; t < 30 * 90; t++) {
+        for (auto& tm : w.teams) tm.waveTimer = 999.f;
+        for (int i = 0; i < MAX_UNITS; i++) w.units[i].active = false;
+        s.step(); w.feed.clear();
+        if (a.state != HeroState::Alive || b.state != HeroState::Alive) {
+            if (secs) *secs = float(t) / 30.f;
+            if (a.state != HeroState::Alive && b.state != HeroState::Alive) return 2;
+            return a.state == HeroState::Alive ? 0 : 1;
+        }
+        // mantem os dois no centro (nao fogem para o castelo)
+        if (absf(a.body.pos.x - cx) > 220.f || absf(b.body.pos.x - cx) > 220.f) {
+            a.body.pos = Vec2(cx - 40.f, gy); b.body.pos = Vec2(cx + 40.f, gy);
+        }
+    }
+    if (secs) *secs = 90.f;
+    return a.hp / a.maxHp >= b.hp / b.maxHp ? 0 : 1;   // tempo esgotado: quem tem mais vida
+}
+
+TEST(balance_arena) {
+    bool ok = true;
+    if (!std::getenv("PW_BALANCE")) return ok;
+    int wins[CL_COUNT] = {}, games[CL_COUNT] = {};
+    int mat[CL_COUNT][CL_COUNT] = {};
+    float total = 0; int n = 0;
+    const int seeds = std::getenv("PW_BALANCE_SEEDS") ? std::atoi(std::getenv("PW_BALANCE_SEEDS")) : 6;
+    for (int x = 0; x < CL_COUNT; x++)
+        for (int y = 0; y < CL_COUNT; y++) {
+            if (x == y) continue;
+            for (int k = 0; k < seeds; k++) {
+                float sec = 0;
+                int r = arenaDuel(x, y, uint32_t(100 + k * 31 + x * 7 + y), &sec);
+                if (r < 0 || r == 2) continue;
+                int win = r == 0 ? x : y;
+                wins[win]++; games[x]++; games[y]++;
+                if (r == 0) mat[x][y]++;
+                total += sec; n++;
+            }
+        }
+    static const char* nm[CL_COUNT] = {"Elyel", "Yohann", "Pedragon", "Leonhart", "Brunor", "Vithur", "Danyel", "Carolyna"};
+    std::printf("  arena: %d duelos, duracao media %.1f s\n", n, n ? total / n : 0.f);
+    for (int c = 0; c < CL_COUNT; c++)
+        std::printf("  %-9s %5.1f%% (%d/%d)\n", nm[c], games[c] ? 100.f * wins[c] / games[c] : 0.f, wins[c], games[c]);
+    std::printf("  matriz (linha venceu coluna, jogando a esquerda):\n");
+    for (int x = 0; x < CL_COUNT; x++) {
+        std::printf("  %-9s", nm[x]);
+        for (int y = 0; y < CL_COUNT; y++) std::printf(" %2d", x == y ? -1 : mat[x][y]);
+        std::printf("\n");
     }
     return ok;
 }

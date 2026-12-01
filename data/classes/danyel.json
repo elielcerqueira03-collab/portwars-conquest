@@ -1,6 +1,6 @@
 {
-  "hp": 105,
-  "attack": 14,
+  "hp": 106,
+  "attack": 14.1,
   "speed": 82,
   "defense": 16,
   "jump": 380,
@@ -63,11 +63,14 @@
       "structMult": 2.5
     },
     "defense": {
-      "id": "fortress_guard",
-      "kind": "block",
-      "cooldown": 0.8,
-      "duration": 1.0,
-      "value": 1.8
+      "id": "portable_wall",
+      "kind": "power",
+      "startup": 0.1,
+      "active": 0.1,
+      "recovery": 0.15,
+      "cooldown": 8.0,
+      "duration": 2.0,
+      "moveMult": 0.3
     }
   }
 }

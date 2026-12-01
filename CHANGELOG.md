@@ -1,5 +1,29 @@
 # Changelog
 
+## Não lançado: poderes v2 fase C (defesas e balanceamento) (2026-12-01)
+
+### Defesas próprias (tecla F)
+- **Elyel, Guarda Sombria:** bloqueio. O aparo perfeito (primeiros 0,22 s) teleporta o Elyel para as costas do atacante e devolve um golpe que atordoa.
+- **Yohann, Passo de Neve:** esquiva que deixa um clone de gelo. O clone explode em 0,6 s.
+- **Pedragon, Bastião:** crava o escudo por 1 s. Fica imóvel e invencível, e devolve os projéteis para quem atirou.
+- **Leonhart, Rugido do Leão:** bloqueio. Ao bloquear um golpe, ruge e empurra todos à frente.
+- **Brunor, Ira de Ferro:** rolamento com 50% de armadura por 2 s.
+- **Vithur, Véu Esmeralda:** fumaça verde e invisibilidade por 2,5 s. Atacar revela.
+- **Danyel, Muralha Portátil:** escudo de madeira e ferro à frente por 2 s. Bloqueia passagem e projéteis.
+- **Carolyna, Esquiva do Vento:** esquiva mais longa que dá uma carga de vento.
+- **Bots:** não enxergam herói invisível ou fora de cena, e o bot provocado mira em quem o provocou.
+
+### Balanceamento
+- **Arena de duelos** (`PW_BALANCE=1 pwtests balance_arena`): cada par de heróis em duelo de bots no meio do mapa, sem tropas, com várias sementes.
+- **Ajuste automático** (`tools/balance_arena.py`): mexe em vida, defesa e ataque. Vida e defesa ficam presas perto do original para manter a identidade de cada herói; a base fica em `tools/balance_base.json`.
+- **Ajustes de kit:**
+  - Peçonha mais forte e golpe básico do Vithur maior;
+  - explosão das marcas do Elyel menor;
+  - congelamento do Frio Cortante mais curto, com imunidade maior.
+- **Resultado:** a taxa de vitória ia de 16% a 81% e agora fica entre **45% e 58%** para os 8 heróis.
+- **Ressalva:** isso mede bot contra bot. Jogadores humanos podem mudar a ordem; a arena serve de base para ajustes futuros.
+- **Testes:** a checagem de vida fixa virou checagem de identidade (o Pedragon tem a maior defesa e o Yohann é o mais frágil). Mais 3 testes de defesa: aparo do Elyel, reflexo do Bastião e invisibilidade do Vithur. 62 no total.
+
 ## Não lançado: poderes v2 fase B (passivas, Q e W) (2026-12-01)
 
 Cada herói agora tem passiva, Q e W próprios, com efeito visual e som. Captura em `docs/screenshots/poderes_v2/q_e_w.png`.

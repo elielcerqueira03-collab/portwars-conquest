@@ -37,6 +37,16 @@ enum PowerFx : uint8_t {
     PF_TORNADO,        // tornado: v = duracao * 100
     PF_SHARD_BURST,    // estilhaco glacial estourou
     PF_CYCLONE,        // giro do Ciclone de Machados (a cada corte)
+    // fase C (defesas)
+    PF_PARRY,          // aparo perfeito do Elyel: (x,y) destino, v = x de origem
+    PF_CLONE,          // clone de gelo do Yohann (explode em 0,6 s); c = 1 virado para a esquerda
+    PF_CLONE_BURST,    // clone explodiu; v = raio
+    PF_BASTION,        // Bastiao do Pedragon (escudo cravado); v = duracao * 100
+    PF_REFLECT,        // projetil devolvido pelo Bastiao
+    PF_ROAR_SHORT,     // rugido curto ao bloquear (Leonhart)
+    PF_IRON_FURY,      // Ira de Ferro do Brunor (armadura)
+    PF_SMOKE,          // Veu Esmeralda do Vithur (fumaca, fica invisivel)
+    PF_WOODWALL,       // Muralha Portatil do Danyel: v = duracao * 100
     PF_COUNT
 };
 
@@ -61,6 +71,7 @@ void powersOnMove(World& w, Hero& h, bool jumped, bool dashed); // pulo/dash (Ve
 void powersWorldUpdate(World& w);                               // zonas (veneno, tornado, bomba, muralha...)
 void powersProjEnd(World& w, const Projectile& p);              // projetil de poder acabou (estilhaco, dardo, virote)
 bool powersProjBlocked(World& w, const Projectile& p);          // bateu na muralha de cristal
+bool powersReflect(World& w, int heroSlot, Projectile& p);       // Bastiao devolve o projetil
 void powersBlockers(const World& w, std::vector<Blocker>& out); // muralhas de cristal bloqueiam passagem
 void powersAfterDamage(World& w, Hero& victim, const DmgInfo& d, float amount);   // roubo de vida etc.
 

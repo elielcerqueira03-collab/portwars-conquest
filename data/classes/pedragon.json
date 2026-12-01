@@ -1,8 +1,8 @@
 {
-  "hp": 165,
-  "attack": 19,
+  "hp": 141,
+  "attack": 16.8,
   "speed": 72,
-  "defense": 40,
+  "defense": 35,
   "jump": 369,
   "buildSpeed": 1.1,
   "buildCost": 1.0,
@@ -63,14 +63,12 @@
     },
     "defense": {
       "id": "bastion",
-      "kind": "barrier",
+      "kind": "power",
+      "startup": 0.08,
+      "active": 1.0,
+      "recovery": 0.2,
       "cooldown": 10.0,
-      "startup": 0.1,
-      "active": 0.2,
-      "recovery": 0.22,
-      "radius": 20,
-      "duration": 2.0,
-      "value": 2.0
+      "moveMult": 0.0
     }
   }
 }

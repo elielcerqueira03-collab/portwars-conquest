@@ -1,8 +1,8 @@
 {
-  "hp": 150,
-  "attack": 19,
+  "hp": 128,
+  "attack": 14.2,
   "speed": 82,
-  "defense": 30,
+  "defense": 22,
   "jump": 380,
   "buildSpeed": 1.0,
   "buildCost": 1.0,

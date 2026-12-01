@@ -157,4 +157,4 @@ Até a atualização, versões antigas e novas não jogam juntas online.
 |---|---|
 | A | Sistema da ultimate cinematográfica e as 8 ultimates (**feito**, 2026-12-01; mais sons novos de combate) |
 | B | Passivas, Q e W dos 8 heróis e os estados novos (**feito**, 2026-12-01) |
-| C | Defesas próprias, bots usando tudo, balanceamento (bot contra bot), polimento e capturas |
+| C | Defesas próprias, bots usando tudo, balanceamento (bot contra bot), polimento e capturas (**feito**, 2026-12-01: defesas, bots e arena de balanceamento) |

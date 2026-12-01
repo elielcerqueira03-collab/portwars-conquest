@@ -396,6 +396,27 @@ int spawnPowerProj(World& w, Hero& h, int type, Vec2 pos, Vec2 vel, float dmg) {
 void kitFire(World& w, Hero& h, int slot, const AbilityDef& a) {
     float atk = heroAttack(w, h) * a.dmg;
     float fx = h.body.pos.x, fy = h.body.pos.y;
+    if (slot == AB_DEFENSE) {
+        switch (h.cls) {
+            case CL_PEDRAGON:   // Bastiao: crava o escudo; imovel, invencivel, devolve projeteis
+                emitPower(w, fx, fy, h, PF_BASTION, 0, uint16_t(a.active * 100.f));
+                break;
+            case CL_VITHUR:     // Veu Esmeralda: fumaca e invisibilidade
+                h.stealth = a.duration > 0 ? a.duration : 2.5f;
+                emitPower(w, fx, fy, h, PF_SMOKE);
+                break;
+            case CL_DANYEL: {   // Muralha Portatil: escudo de madeira e ferro a frente
+                float dur = a.duration > 0 ? a.duration : 2.f;
+                float wx = aheadX(w, h, 12.f);
+                float wy = groundAt(w, wx, fy - 20.f);
+                addZone(w, ZN_WOODWALL, h, wx, wy, 5.f, dur, 0);
+                emitPower(w, wx, wy, h, PF_WOODWALL, 0, uint16_t(dur * 100.f));
+                break;
+            }
+            default: break;
+        }
+        return;
+    }
     // mira assistida dos projeteis de Q: vira para o inimigo mais perto (preferindo quem esta na frente)
     if (slot == AB_SKILL1 && (h.cls == CL_ELYEL || h.cls == CL_YOHANN || h.cls == CL_VITHUR || h.cls == CL_DANYEL)) aimX(w, h, 200.f, 0.f);
     switch (h.cls * 2 + (slot == AB_SKILL2 ? 1 : 0)) {
@@ -500,6 +521,10 @@ void kitFire(World& w, Hero& h, int slot, const AbilityDef& a) {
 // Q/W: a cada passo da acao
 void kitTick(World& w, Hero& h, int slot, const AbilityDef& a, float t0, float t1) {
     float s = a.startup, e = a.startup + a.active;
+    if (slot == AB_DEFENSE) {
+        if (h.cls == CL_PEDRAGON && t1 >= s && t0 <= e) h.invuln = std::max(h.invuln, SIM_DT * 1.5f);
+        return;
+    }
     switch (h.cls * 2 + (slot == AB_SKILL2 ? 1 : 0)) {
         case CL_LEONHART * 2: {   // Bote: corte em X ao fim do salto
             if (t0 < e && t1 >= e) {
@@ -628,6 +653,13 @@ void zonesUpdate(World& w) {
                     } else owner->cd[AB_SKILL2] = 1.f;
                 }
                 break;
+            case ZN_CLONE:
+                if (z.t >= z.life) {
+                    DmgInfo d = mkDmg(z.dmg); d.knockX = 90; d.knockY = 90; d.stun = 0.2f; d.fx = IFX_ICE; d.projectile = true;
+                    areaDamage(w, z.x, z.y - 10.f, z.r, d, false);
+                    if (owner) emitPower(w, z.x, z.y, *owner, PF_CLONE_BURST, 0, uint16_t(z.r));
+                }
+                break;
             default: break;
         }
         if (z.t >= z.life) z.active = false;
@@ -637,7 +669,19 @@ void zonesUpdate(World& w) {
 }  // namespace
 
 // ---------------------------------------------------------------- API
+static bool gPassive = false;   // evita que o dano extra das passivas e defesas dispare a passiva de novo
+
 void powersOnStart(World& w, Hero& h, int slot) {
+    if (h.cls == CL_VITHUR && slot != AB_DEFENSE && slot != AB_SPECIAL && slot != AB_SKILL2) h.stealth = 0;   // atacar revela
+    if (slot == AB_DEFENSE) {
+        if (h.cls == CL_YOHANN) {   // Passo de Neve: deixa um clone de gelo que explode
+            addZone(w, ZN_CLONE, h, h.body.pos.x, h.body.pos.y, 26.f, 0.6f, heroAttack(w, h) * 0.6f);
+            emitPower(w, h.body.pos.x, h.body.pos.y, h, PF_CLONE, h.facing < 0 ? 1 : 0);
+        } else if (h.cls == CL_BRUNOR) {   // Ira de Ferro: armadura de 50% por 2 s
+            h.armor = 2.f; h.armorAmt = 0.5f;
+            emitPower(w, h.body.pos.x, h.body.pos.y, h, PF_IRON_FURY);
+        } else if (h.cls == CL_CAROLYNA && h.wind < 3) h.wind++;
+    }
     if (slot != AB_SPECIAL || abOf(w, h, slot).kind != AbKind::Ultimate) return;
     h.ultStep = 0; h.ultN = 0;
     for (auto& t : h.ultTgt) t = -1;
@@ -683,7 +727,7 @@ bool powersTick(World& w, Hero& h, int slot, float t0, float t1) {
 
 void powersUpdate(World& w, Hero& h) {
     auto dec = [](float& v) { if (v > 0) v = std::max(0.f, v - SIM_DT); };
-    dec(h.slow); dec(h.berserk); dec(h.roar); dec(h.stealth); dec(h.taunt); dec(h.armor);
+    dec(h.slow); dec(h.berserk); dec(h.roar); dec(h.stealth); dec(h.taunt); dec(h.armor); dec(h.defT);
     if (h.taunt <= 0) h.tauntSrc = -1;
     if (h.markT > 0) { h.markT -= SIM_DT; if (h.markT <= 0) h.marks = 0; }
     if (h.chillT > 0) { h.chillT -= SIM_DT; if (h.chillT <= 0) h.chill = 0; }
@@ -794,12 +838,32 @@ void powersOnDamage(World& w, Hero& v, DmgInfo& d, bool* forceCrit, bool* guardB
 }
 
 void powersOnBlock(World& w, Hero& v, DmgInfo& d) {
-    (void)w;
+    if (v.defT <= 0 && d.srcHero >= 0 && d.srcHero < MAX_HEROES && !d.projectile && !gPassive) {
+        Hero& atk = w.heroes[d.srcHero];
+        if (v.cls == CL_ELYEL && v.blockTime < 0.22f && atk.active && atk.state == HeroState::Alive) {
+            // aparo perfeito: some e aparece nas costas do atacante, devolvendo um golpe
+            v.defT = 1.f;
+            float fromX = v.body.pos.x;
+            v.body.pos.x = clampf(atk.body.pos.x - float(atk.facing) * 12.f, 8.f, float(w.map->pixelW()) - 8.f);
+            v.body.pos.y = atk.body.pos.y;
+            v.facing = int8_t(atk.body.pos.x >= v.body.pos.x ? 1 : -1);
+            v.blocking = false; v.blockTime = 0; v.invuln = std::max(v.invuln, 0.3f);
+            DmgInfo c; c.amount = heroAttack(w, v) * 1.3f; c.team = v.team; c.srcHero = v.slot; c.srcX = v.body.pos.x;
+            c.knockX = v.facing * 140.f; c.knockY = 80; c.stun = 0.45f; c.canCrit = true; c.fx = IFX_ARCANE; c.hitstop = 0.1f;
+            gPassive = true; damageHero(w, atk.slot, c); gPassive = false;
+            w.emit(EV_POWER, v.body.pos.x, v.body.pos.y, v.slot, uint8_t(PF_PARRY), uint16_t(clampf(fromX, 0, 65535)), 0);
+        } else if (v.cls == CL_LEONHART) {
+            // rugido ao bloquear: empurra todos a frente
+            v.defT = 1.2f;
+            DmgInfo r; r.amount = heroAttack(w, v) * 0.3f; r.team = v.team; r.srcHero = v.slot; r.srcX = v.body.pos.x;
+            r.knockX = 220; r.knockY = 90; r.stun = 0.2f; r.fx = IFX_BLUNT;
+            gPassive = true; areaDamage(w, v.body.pos.x + v.facing * 18.f, v.body.pos.y - 12.f, 26.f, r, false); gPassive = false;
+            w.emit(EV_POWER, v.body.pos.x, v.body.pos.y, v.slot, uint8_t(PF_ROAR_SHORT), 0, 0);
+        }
+    }
     // Inabalavel (Pedragon): bloqueando nao e empurrado e ganha armadura
     if (v.cls == CL_PEDRAGON) { d.knockX = 0; d.knockY = 0; v.armor = 2.f; v.armorAmt = std::max(v.armorAmt, 0.3f); }
 }
-
-static bool gPassive = false;   // evita que o dano extra da passiva dispare a passiva de novo
 
 void powersAfterDamage(World& w, Hero& v, const DmgInfo& d, float amount) {
     if (d.srcHero < 0 || d.srcHero >= MAX_HEROES || gPassive) return;
@@ -817,25 +881,25 @@ void powersAfterDamage(World& w, Hero& v, const DmgInfo& d, float amount) {
             if (v.marks >= 3) {
                 v.marks = 0; v.markT = 0;
                 v.slow = std::max(v.slow, 1.5f); v.slowAmt = std::max(v.slowAmt, 0.3f);
-                DmgInfo b; b.amount = heroAttack(w, atk) * 0.8f; b.team = atk.team; b.srcHero = atk.slot; b.srcX = v.body.pos.x;
+                DmgInfo b; b.amount = heroAttack(w, atk) * 0.6f; b.team = atk.team; b.srcHero = atk.slot; b.srcX = v.body.pos.x;
                 b.knockY = 60; b.stun = 0.2f; b.fx = IFX_ARCANE; b.hitstop = 0.08f;
                 gPassive = true; damageHero(w, v.slot, b); gPassive = false;
                 w.emit(EV_POWER, v.body.pos.x, v.body.pos.y, atk.slot, uint8_t(PF_MARK_BURST), 0, 0);
             }
             break;
         case CL_YOHANN:   // Frio Cortante: 3 cargas congelam
-            v.chill = uint8_t(std::min(3, v.chill + 1)); v.chillT = 3.f;
+            v.chill = uint8_t(std::min(3, v.chill + 1)); v.chillT = 2.5f;
             if (v.chill >= 3) {
                 v.chill = 0; v.chillT = 0;
                 if (v.stunImmune <= 0 && v.berserk <= 0) {
-                    v.freeze = 1.f; v.stunImmune = 1.f + w.bal->stunImmunity; v.act = -1;
+                    v.freeze = 0.7f; v.stunImmune = 0.7f + w.bal->stunImmunity * 1.5f; v.act = -1;
                     w.emit(EV_FREEZE, v.body.pos.x, v.body.pos.y - 10, v.slot);
                 }
             }
             break;
         case CL_VITHUR:   // Peconha: veneno acumula ate 3 vezes
             v.poison = 3.f; v.poisonSrc = int8_t(atk.slot);
-            v.poisonDps = std::min(heroAttack(w, atk) * 0.36f, v.poisonDps + heroAttack(w, atk) * 0.12f);
+            v.poisonDps = std::min(heroAttack(w, atk) * 0.6f, v.poisonDps + heroAttack(w, atk) * 0.2f);
             break;
         default: break;
     }
@@ -885,7 +949,7 @@ void powersProjEnd(World& w, const Projectile& p) {
 
 bool powersProjBlocked(World& w, const Projectile& p) {
     for (auto& z : w.zones) {
-        if (!z.active || z.type != ZN_ICEWALL || z.team == p.team) continue;
+        if (!z.active || (z.type != ZN_ICEWALL && z.type != ZN_WOODWALL) || z.team == p.team) continue;
         if (absf(p.pos.x - z.x) <= z.r + 2.f && p.pos.y <= z.y + 2.f && p.pos.y >= z.y - 32.f) return true;
     }
     return false;
@@ -893,7 +957,21 @@ bool powersProjBlocked(World& w, const Projectile& p) {
 
 void powersBlockers(const World& w, std::vector<Blocker>& out) {
     for (auto& z : w.zones)
-        if (z.active && z.type == ZN_ICEWALL) out.push_back({Rect(z.x - z.r, z.y - 32.f, z.r * 2.f, 32.f), z.team});
+        if (z.active && (z.type == ZN_ICEWALL || z.type == ZN_WOODWALL)) out.push_back({Rect(z.x - z.r, z.y - 32.f, z.r * 2.f, 32.f), z.team});
+}
+
+bool powersReflect(World& w, int slot, Projectile& p) {
+    Hero& h = w.heroes[slot];
+    if (h.cls != CL_PEDRAGON || h.act != AB_DEFENSE || abOf(w, h, AB_DEFENSE).kind != AbKind::Power) return false;
+    const AbilityDef& a = abOf(w, h, AB_DEFENSE);
+    if (h.actTime < a.startup || h.actTime > a.startup + a.active) return false;
+    // devolve: troca de lado e de dono, mais rapido
+    p.vel.x = -p.vel.x * 1.15f; p.vel.y = -absf(p.vel.y) * 0.3f;
+    p.team = h.team; p.ownerHero = int8_t(h.slot); p.fromUnit = false; p.hitCount = 0;
+    p.pos.x += p.vel.x > 0 ? 6.f : -6.f;
+    p.life = std::max(p.life, 0.8f);
+    w.emit(EV_POWER, p.pos.x, p.pos.y, uint8_t(h.slot), uint8_t(PF_REFLECT), 0, 0);
+    return true;
 }
 
 }  // namespace simx

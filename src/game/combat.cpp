@@ -725,6 +725,7 @@ void updateProjectiles(World& w) {
                 bool seen = false;
                 for (int q = 0; q < p.hitCount; q++) if (p.hitIds[q] == hid) seen = true;
                 if (seen) continue;
+                if (powersReflect(w, j, p)) { done = true; break; }   // Bastiao do Pedragon
                 if (p.radius > 0) { explode(); done = true; break; }
                 damageHero(w, j, d);
                 if (!p.pierce) { p.active = false; done = true; break; }

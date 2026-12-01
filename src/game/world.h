@@ -125,6 +125,7 @@ struct Hero {
     uint8_t ultStep = 0, ultN = 0;      // ultimates em sequencia (Eclipse, Mil Picadas)
     int8_t ultTgt[6] = {-1, -1, -1, -1, -1, -1};
     int8_t tauntSrc = -1;               // quem provocou (bots miram nele)
+    float defT = 0;                     // recarga interna dos efeitos da defesa (aparo, rugido)
 };
 
 struct Unit {
@@ -315,7 +316,7 @@ struct MatchSettings {
 };
 
 // zonas persistentes dos poderes (so no servidor; o cliente desenha pelo evento EV_POWER)
-enum ZoneType : uint8_t { ZN_NONE, ZN_POISON, ZN_TORNADO, ZN_BOMB, ZN_TURRET, ZN_ICEWALL, ZN_PILLARS };
+enum ZoneType : uint8_t { ZN_NONE, ZN_POISON, ZN_TORNADO, ZN_BOMB, ZN_TURRET, ZN_ICEWALL, ZN_PILLARS, ZN_CLONE, ZN_WOODWALL };
 struct Zone {
     bool active = false;
     uint8_t type = ZN_NONE, team = 0;
