@@ -103,6 +103,12 @@ void App::handleFeed() {
             case EV_KILLFEED:
                 if (e.a < MAX_HEROES) {
                     f.text = heroName(e.a) + " " + T("feed.defeated") + " " + heroName(e.b);
+                    {   // fala do vencedor (alta se for o jogador; dos outros, mais baixa)
+                        const SnapHero& kh = session->view().heroes[e.a];
+                        int me = session->localSlot;
+                        if (kh.active && kh.state == uint8_t(HeroState::Alive))
+                            audio.voice(e.a, std::string("vo_") + classKey(kh.cls) + "_kill", e.a == me ? 1.f : 0.5f, false);
+                    }
                     f.color = teamColor(session->view().heroes[e.a].team, 1);
                 } else {
                     f.text = heroName(e.b) + " " + T("feed.fell");

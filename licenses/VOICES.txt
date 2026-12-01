@@ -1,0 +1,17 @@
+Vozes dos herois (assets/sfx/voice/)
+=====================================
+
+Geradas offline com Piper TTS (https://github.com/rhasspy/piper e o pacote piper-tts),
+usado apenas como ferramenta; o audio gerado nao inclui codigo do Piper.
+Efeitos de timbre aplicados por tools/audio/voice_gen.py (codigo deste projeto).
+
+Modelos de voz (https://huggingface.co/rhasspy/piper-voices):
+- pt_BR-faber-medium, pt_BR-cadu-medium, pt_BR-jeff-medium
+  Dados: OHF-Voice voice-datasets - licenca CC0 (dominio publico).
+  Usados em: Elyel, Leonhart (faber); Pedragon, Brunor (cadu); Yohann, Vithur, Danyel (jeff).
+- es_AR-daniela-high
+  Dados: OpenSLR 61 (https://www.openslr.org/61/) - licenca Creative Commons
+  Atribuicao-CompartilhaIgual 4.0 Internacional (CC BY-SA 4.0).
+  Treino: https://huggingface.co/larcanio/piper-voices
+  Usado em: Carolyna. As falas da Carolyna (assets/sfx/voice/vo_carolyna_*) sao obra derivada
+  e ficam sob CC BY-SA 4.0.

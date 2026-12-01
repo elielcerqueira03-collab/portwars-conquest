@@ -34,6 +34,19 @@ bool Audio::init(const std::string& base) {
             sf.chunks.push_back(c);
         }
     }
+    // vozes dos herois (tools/audio/voice_gen.py): vo_<heroi>_<categoria>[_vN].wav
+    static const char* kHeroes[] = {"elyel", "yohann", "pedragon", "leonhart", "brunor", "vithur", "danyel", "carolyna"};
+    static const char* kCats[] = {"atk", "hurt", "death", "ult", "kill", "respawn"};
+    for (const char* hn : kHeroes)
+        for (const char* cn : kCats) {
+            std::string n = std::string("vo_") + hn + "_" + cn;
+            Sfx& sf = sfx_[n];
+            for (int v = 1; v <= 4; v++) {
+                std::string p = joinPath(base, "assets/sfx/voice/" + n + (v == 1 ? std::string() : "_v" + std::to_string(v)) + ".wav");
+                if (!fileExists(p)) break;
+                if (Mix_Chunk* c = Mix_LoadWAV(p.c_str())) sf.chunks.push_back(c); else break;
+            }
+        }
     for (const char* n : {"title", "battle"}) {
         std::string p = joinPath(base, std::string("assets/music/") + n + ".wav");
         Mix_Music* m = Mix_LoadMUS(p.c_str());
@@ -73,6 +86,24 @@ void Audio::play(const std::string& name, float volume) {
     if (ch < 0) return;  // todos os canais ocupados: descarta
     float v = volume > 1.f ? 1.f : volume;
     Mix_Volume(ch, int(MIX_MAX_VOLUME * v * sfxVol_ / 100));
+}
+
+bool Audio::voice(int slot, const std::string& name, float volume, bool force) {
+    if (!ok_ || volume <= 0.05f || sfxVol_ <= 0 || slot < 0 || slot >= 8) return false;
+    auto it = sfx_.find(name);
+    if (it == sfx_.end() || it->second.chunks.empty()) return false;
+    int& ch = voiceCh_[slot];
+    if (ch >= 0 && Mix_Playing(ch)) {
+        if (!force) return false;   // o heroi ainda esta falando
+        Mix_HaltChannel(ch);
+    }
+    Sfx& sf = it->second;
+    Mix_Chunk* chunk = sf.chunks[sf.next++ % sf.chunks.size()];
+    ch = Mix_PlayChannel(-1, chunk, 0);
+    if (ch < 0) return false;
+    float v = volume > 1.f ? 1.f : volume;
+    Mix_Volume(ch, int(MIX_MAX_VOLUME * v * sfxVol_ / 100));
+    return true;
 }
 
 void Audio::music(const std::string& name) {

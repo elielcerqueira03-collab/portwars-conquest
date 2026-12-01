@@ -1,5 +1,25 @@
 # Changelog
 
+## Não lançado: vozes dos heróis (2026-12-01)
+
+- **Cada herói fala:** grito de esforço no golpe, gemido ao levar golpe forte, fala na morte, frase da ultimate (junto com a cena escura), provocação no abate e fala ao renascer.
+- **80 falas** em `assets/sfx/voice/`, geradas offline por `tools/audio/voice_gen.py`. Cada uma é feita com o Piper (voz neural) e recebe um tom e um timbre próprios do herói:
+  - **Elyel:** sombrio, com uma oitava grave.
+  - **Yohann:** gelado e cristalino.
+  - **Pedragon:** gigante dentro do elmo.
+  - **Leonhart:** nobre, com eco de salão.
+  - **Brunor:** rouco.
+  - **Vithur:** sussurro.
+  - **Danyel:** voz de rádio.
+  - **Carolyna:** leve, falando em espanhol.
+- **Regras para as falas não virarem bagunça:**
+  - uma fala por herói de cada vez;
+  - intervalo mínimo entre os gritos;
+  - a morte e a ultimate cortam o que estiver tocando;
+  - você sempre ouve o seu herói; os outros, conforme a distância.
+- **Créditos:** novo `licenses/VOICES.txt`. As vozes pt_BR são CC0. A voz Daniela (es_AR) é CC BY-SA 4.0 e tem atribuição na tela de créditos.
+- Amostras por herói: `art_review/vozes/<heroi>_amostra.wav`.
+
 ## Não lançado: golpe aéreo completo (2026-12-01)
 
 - **O problema:** pulando para os lados e batendo, só o quadro do impacto era aéreo. A preparação e a volta usavam as poses de chão, com as pernas plantadas no meio do ar.

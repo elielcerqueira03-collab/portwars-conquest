@@ -65,6 +65,7 @@ void WorldRenderer::update(float dt) {
     if (ninaT_ >= 0.f) ninaT_ += dt;
     fx.update(dt);
     pfx.update(dt);
+    for (float& c : voiceCd_) if (c > 0) c -= dt;
     if (camSlowT_ > 0) camSlowT_ = std::max(0.f, camSlowT_ - dt);
     for (auto& f : padFx_) if (f > 0) f -= dt;
     if (shake_ > 0) {
@@ -881,6 +882,17 @@ void WorldRenderer::impact(float x, float y, int type, float scale, bool crit) {
 void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& s, Audio& au, int localSlot, bool shakeOn) {
     int localTeam = s.heroes[localSlot].active ? s.heroes[localSlot].team : 0;
     char buf[16];
+    // voz do heroi: o proprio jogador sempre ouve a sua; os outros pela distancia
+    auto say = [&](int slot, const char* cat, float chance, float cd, bool force, float vol0) {
+        if (slot < 0 || slot >= MAX_HEROES || !s.heroes[slot].active) return;
+        if (!force && voiceCd_[slot] > 0) return;
+        if (chance < 1.f && float(rng_ % 1000) / 1000.f > chance) { rng_ = rng_ * 1103515245u + 12345u; return; }
+        rng_ = rng_ * 1103515245u + 12345u;
+        const SnapHero& vh = s.heroes[slot];
+        float v = slot == localSlot ? 1.f : vol0;
+        std::string name = std::string("vo_") + classKey(vh.cls) + "_" + cat;
+        if (au.voice(slot, name, v * 0.95f, force)) voiceCd_[slot] = cd;
+    };
     for (auto& e : evs) {
         float x = e.x, y = e.y;
         float vol = soundVol(x, y);
@@ -940,6 +952,15 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     float hv = vol * (e.b == 2 ? 0.55f : 0.85f);   // tropas mais baixas que herois
                     if (ifx != IFX_HEAL) au.play(hs[clampi(ifx, 0, 5)], hv);
                     if (e.v >= 30 && ifx != IFX_BLUNT) au.play("hit_blunt", hv * 0.6f);   // golpe pesado: peso embaixo
+                    if (e.b == 1 && e.v >= 14) {
+                        int vs = -1; float bd = 26.f * 26.f;
+                        for (auto& hh : s.heroes)
+                            if (hh.active && hh.state == uint8_t(HeroState::Alive)) {
+                                float ddx = hh.x - x, ddy = (hh.y - 12.f) - y, d2 = ddx * ddx + ddy * ddy;
+                                if (d2 < bd) { bd = d2; vs = hh.slot; }
+                            }
+                        say(vs, "hurt", e.v >= 30 ? 0.85f : 0.5f, 1.8f, false, vol);
+                    }
                 }
                 break;
             case EV_CRIT:
@@ -960,6 +981,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 parts.burst(FX_SMOKE, x, y - 10, 8, 50, 0.7f, -30);
                 parts.burst(FX_STAR, x, y - 10, 5, 80, 0.4f, 0);
                 au.play("death", std::max(vol, e.a == localSlot ? 1.f : 0.f));
+                say(e.a, "death", 1.f, 2.5f, true, vol);
                 if (e.a == localSlot) {
                     if (shakeOn) { shake(4); camSlowT_ = 0.55f; }
                     else camSlowT_ = 0.35f;
@@ -1043,6 +1065,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
             case EV_RESPAWN:
                 parts.burst(FX_STAR, x, y - 12, 8, 60, 0.6f, -40, teamColor(e.b, 1));
                 if (e.a == localSlot) au.play("respawn", 1.f);
+                say(e.a, "respawn", 0.7f, 2.f, false, vol);
                 break;
             case EV_SWING:
                 // o chiado da arma sai no EV_SLASH (quando o golpe e desferido); aqui so a besta do Danyel
@@ -1065,6 +1088,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, rgba(120, 110, 90), true);
                 };
                 fx.glow(x, y - 4.f, 5.f, e.b == 1 ? 22.f : 16.f, 0.14f, lighter(acc, 35), 140);
+                if (e.a < MAX_HEROES) say(e.a, "atk", e.b == 1 || e.b == 3 ? 0.55f : 0.28f, 1.4f, false, vol);
                 if (near) {
                     // chiado da arma de cada heroi; golpe pesado ganha a camada grave
                     static const char* ws[CL_COUNT] = {"swing_sword", "swing_staff", "swing_hammer", "swing_sword",

@@ -86,6 +86,7 @@ private:
     int shakeX_ = 0, shakeY_ = 0;
     uint32_t rng_ = 99;
     float camSlowT_ = 0;
+    float voiceCd_[MAX_HEROES] = {0, 0, 0, 0};   // intervalo entre falas de esforco/dor de cada heroi
 };
 
 int heroFrameFor(const SnapHero& h, const Balance& b, float time);

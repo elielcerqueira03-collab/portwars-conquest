@@ -247,7 +247,7 @@
  "cred.4": "Custom C++17 engine on SDL2, SDL2_image and SDL2_mixer (zlib license)",
  "cred.5": "LAN networking with ENet (MIT license)",
  "cred.6": "Made for Linux handhelds like the R36S (PortMaster), Windows and Linux",
-  "cred.7": "Inspired by castle war games; no third-party assets were used",
+  "cred.7": "Voices: Piper TTS; pt_BR voices CC0 and es_AR Daniela (OpenSLR 61, CC BY-SA 4.0) - see licenses/VOICES.txt",
   "cred.lord.0": "Elyel, the Shadow Knight",
   "cred.lord.1": "Yohann, the Winter Herald",
   "cred.lord.2": "Pedragon, the Iron Guardian",

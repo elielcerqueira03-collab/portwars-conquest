@@ -73,6 +73,7 @@ float PowerFxRenderer::onEvent(const GameEvent& e, const Snapshot& s, WorldFx& f
         static const char* us[CL_COUNT] = {"ult_elyel", "ult_yohann", "ult_pedragon", "ult_leonhart",
                                            "ult_brunor", "ult_vithur", "ult_danyel", "ult_carolyna"};
         if (e.b < CL_COUNT) au.play(us[e.b], v);
+        if (e.b < CL_COUNT) au.voice(e.a, std::string("vo_") + classKey(e.b) + "_ult", std::min(1.f, v + 0.1f), true);
         Color c = ultLight(e.b);
         fx.ring(x, y - 12, 4, 46, 0.6f, c, 220);
         fx.glow(x, y - 14, 6, 40, 0.7f, c, 200);
