@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "sim.h"
+#include "powers.h"
 
 namespace simx {
 
@@ -13,6 +14,7 @@ float heroMaxHp(const World& w, const Hero& h) {
 }
 float heroAttack(const World& w, const Hero& h) {
     float a = w.bal->classes[h.cls].attack * (1.f + w.bal->lvlDmg * float(h.level - 1));
+    a *= powersAttackMult(h);
     if (h.bot) a *= w.bal->botDamage[clampi(int(w.settings.difficulty), 0, 2)];
     if (h.buffEmber > 0) a *= w.bal->emberDamage;   // Brasa Rubra
     return a;
@@ -55,6 +57,7 @@ static void heroDie(World& w, Hero& h, int killer) {
     h.dashTime = h.dashIframes = h.dashCd = 0;
     h.airDashLeft = int8_t(w.bal->dash.airDashes);
     h.stun = h.freeze = 0;
+    powersReset(h);
     h.respawn = (b.respawnTime + b.respawnPerMin * w.time / 60.f) * (w.state == MatchState::SuddenDeath ? 1.5f : 1.f);
     // equipe em desvantagem renasce um pouco mais rapido
     int ownFlags = w.teams[h.team].flags, maxFlags = 0;
@@ -100,6 +103,8 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     const Balance& b = *w.bal;
     if (!h.active || h.state != HeroState::Alive || h.invuln > 0 || d.team == h.team) return false;
     if (h.dashIframes > 0) return false;   // inicio do dash atravessa golpes
+    if (powersUntouchable(h)) return false;
+    powersOnDamage(w, h, d);
     float amt = d.amount;
     bool fromFront = (d.srcX - h.body.pos.x) * float(h.facing) >= 0;
     bool crit = false;
@@ -116,12 +121,14 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     // barreira: "value" no JSON e o divisor do dano (1,6 = toma 62%; 2,0 = toma 50%)
     if (h.barrier > 0 && h.barrierMult > 1.f) amt /= h.barrierMult;
     if (d.fromUnit) amt *= b.unitVsHero;
+    amt *= powersTakenMult(h);
     if (w.teams[h.team].abyssBuff > 0) amt *= b.abyssArmor;   // Folego do Abismo
     float def = heroDefense(w, h);
     amt *= b.defenseK / (b.defenseK + def);
     if (amt < 1) amt = 1;
     h.hp -= amt;
     h.regenDelay = 3.f;
+    powersAfterDamage(w, h, d, amt);
     if (d.srcHero >= 0 && d.srcHero < MAX_HEROES) {
         w.heroes[d.srcHero].stats.damage += uint32_t(amt);
         h.dmgFrom[d.srcHero] = b.assistWindow;
@@ -419,8 +426,10 @@ static void startAction(World& w, Hero& h, int slot) {
     h.hitCount = 0;
     h.spinTick = 0;
     h.comboQueued = false;
-    h.cd[slot] = a.cooldown * heroCooldownMult(w, h);
+    h.cd[slot] = a.cooldown * heroCooldownMult(w, h) * (slot == AB_BASIC ? powersBasicCdMult(h) : 1.f);
+    powersOnStart(w, h, slot);
     if (a.kind == AbKind::Dodge) w.emit(EV_DODGE, h.body.pos.x, h.body.pos.y, h.slot);
+    else if (a.kind == AbKind::Ultimate) {}
     else w.emit(EV_SWING, h.body.pos.x, h.body.pos.y - 12, h.slot, uint8_t(slot), 0, h.cls);
 }
 
@@ -560,6 +569,7 @@ void updateHeroActions(World& w, Hero& h) {
         else if (pressed(BTN_SKILL1)) want = AB_SKILL1;
         else if (pressed(BTN_SKILL2)) want = AB_SKILL2;
         else if (pressed(BTN_SPECIAL)) want = AB_SPECIAL;
+        if (w.debugForceUlt & (1u << h.slot)) { w.debugForceUlt &= uint8_t(~(1u << h.slot)); h.cd[AB_SPECIAL] = 0; h.act = -1; want = AB_SPECIAL; }
         else if (pressed(BTN_DEFEND) && def.kind != AbKind::Block) want = AB_DEFENSE;
         if (want == AB_BASIC && h.act == AB_BASIC) { h.comboQueued = true; want = -1; }
         // esquiva cancela a recuperacao de outros golpes
@@ -605,13 +615,14 @@ void updateHeroActions(World& w, Hero& h) {
     bool activeNow = t1 > s && t0 < e;
     if (!h.actFired && t1 >= s) {
         h.actFired = true;
-        fireAbility(w, h, a);
+        if (!powersFire(w, h, h.act)) fireAbility(w, h, a);
         if (a.kind == AbKind::Melee || a.kind == AbKind::Slam || a.kind == AbKind::Dash || a.kind == AbKind::Spin) {
             uint8_t style = a.kind == AbKind::Spin ? 3 : (a.kind == AbKind::Slam || a.dmg >= 1.5f) ? 1 : (a.hitW >= a.hitH * 2.2f ? 2 : 0);
             float cx = a.kind == AbKind::Spin ? h.body.pos.x : h.body.pos.x + h.facing * a.hitX;
             w.emit(EV_SLASH, cx, h.body.pos.y - a.hitY, h.slot, style, uint16_t(a.kind == AbKind::Spin ? a.radius * 2 : a.hitW), h.cls);
         }
     }
+    if (powersTick(w, h, h.act, t0, t1)) activeNow = false;
     if (activeNow) {
         float comboMult = (h.act == AB_BASIC && a.combo > 1 && h.comboStep == a.combo - 1) ? 1.4f : 1.f;
         switch (a.kind) {

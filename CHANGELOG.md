@@ -1,5 +1,49 @@
 # Changelog
 
+## Não lançado: poderes v2 fase A (ultimates) e sons novos (2026-12-01)
+
+Desenho completo em `docs/PODERES_v2.md`. Capturas em `docs/screenshots/poderes_v2/`. **Protocolo de rede 7:** o snapshot leva os estados novos, e versões antigas não jogam online com esta.
+
+### Ultimates com cena (tecla E)
+- **Cena (0,6 s), igual para os 8:**
+  - a tela escurece na cor do herói;
+  - uma faixa diagonal entra com o retrato, o nome do poder e o nome do jogador;
+  - o herói fica parado e invencível enquanto carrega;
+  - o golpe sai com clarão e tremor.
+- **Recarga:** 50 a 55 s. Começa a partida em meia recarga, como nos MOBAs.
+- **Mira:** as ultimates de área miram sozinhas no inimigo mais próximo.
+- **As 8 ultimates:**
+  - **Eclipse (Elyel):** some e reaparece 6 vezes cortando os inimigos em volta. Fecha com uma queda em área e um sol negro no céu.
+  - **Inverno Eterno (Yohann):** uma esfera gigante de gelo cai e congela a área por 1,8 s, com cristais no chão.
+  - **Juízo do Martelo (Pedragon):** sai da tela, uma retícula marca o chão e ele cai como meteoro, atordoando 1,5 s em área enorme.
+  - **Rugido do Rei (Leonhart):** leão espectral dourado e investida longa que atravessa todos. Ele e os aliados por perto ganham 30% de dano e de velocidade por 6 s.
+  - **Fúria do Berserker (Brunor):** onda de fogo. Por 7 s ele fica 30% maior, com 50% a mais de dano, imune a atordoamento, roubando vida e batendo mais rápido.
+  - **Mil Picadas (Vithur):** fica invisível, marca até 3 alvos com um olho verde e aparece nas costas de cada um com golpe crítico e veneno.
+  - **Bombardeio de Cerco (Danyel):** retícula vermelha e 8 bombas de catapulta, com muito dano em estruturas.
+  - **Lança dos Céus (Carolyna):** sai da tela e cai como lança de luz. Lanças de vento caem em volta.
+- **Estados novos no herói:** lentidão, veneno, fúria (maior, aura vermelha), rugido (aura dourada), invisível (o aliado vê translúcido, o inimigo não vê), cargas de marca e de gelo.
+- **Código:**
+  - `src/game/powers.*` (regras);
+  - `src/rendering/powers_fx.*` (cena e efeitos);
+  - eventos `EV_ULT` e `EV_POWER`;
+  - os bots usam a ultimate com inimigo no alcance, em grupo, no cerco e no chefe.
+
+### Sons novos (`tools/audio/sfx_gen.py`)
+- Sintetizados com camadas: ruído filtrado, parciais metálicos, grave com queda de afinação e reverberação. Saem a 44,1 kHz, com 2 a 3 variações por som, sorteadas a cada vez.
+- **Golpes:** cada herói tem o chiado da própria arma (espada, cajado, martelo, machados, adagas, lança, besta). O golpe pesado ganha uma camada grave.
+- **Impactos pelo material:** corte, pancada, gelo, fogo e magia. O crítico tem baque e brilho metálico, e o bloqueio soa como escudo.
+- **Morte do herói:** golpe abafado, corpo batendo duas vezes, armadura chacoalhando e o ar saindo.
+- **Ultimates:** a entrada da cena tem som próprio, e cada herói tem o seu:
+  - rugido de leão (Leonhart);
+  - meteoro (Pedragon);
+  - cristal (Yohann);
+  - grito de guerra (Brunor);
+  - sibilo (Vithur);
+  - mira travando (Danyel);
+  - ventania (Carolyna);
+  - gongo (Elyel).
+- **Desenvolvimento:** `PW_DEMO_ULT=<quadro>` na partida de demonstração põe os inimigos na frente e solta a ultimate do herói.
+
 ## Não lançado: heróis HD, lote 2 e retratos novos (2026-12-01)
 
 Brunor, Vithur, Danyel e Carolyna refeitos no padrão HD. Com isso, os 8 heróis estão no padrão novo. Os rostos agora são desenhados à mão, pixel a pixel, em vez de elipse reduzida. Comparação no jogo em `art_review/hero_hd/lote2_jogo_zoom.png`.

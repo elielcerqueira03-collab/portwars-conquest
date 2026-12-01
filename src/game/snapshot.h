@@ -10,6 +10,12 @@ enum SnapHeroFlags : uint8_t {
     SH_GROUND = 1, SH_BLOCK = 2, SH_INVULN = 4, SH_STUN = 8, SH_FROZEN = 16, SH_BARRIER = 32, SH_JUMPHELD = 64, SH_BOT = 128
 };
 
+// estados dos poderes v2 (SnapHero.status)
+enum SnapHeroStatus : uint16_t {
+    SS_SLOW = 1, SS_POISON = 2, SS_BERSERK = 4, SS_ROAR = 8, SS_STEALTH = 16, SS_TAUNT = 32, SS_ARMOR = 64,
+    SS_HIDDEN = 128, SS_CRITNEXT = 256
+};
+
 struct SnapHero {
     bool active = false;
     uint8_t slot = 0, team = 0, cls = 0, state = 0, level = 1, flags = 0, cosmetic = 0, order = 0;
@@ -22,6 +28,8 @@ struct SnapHero {
     uint8_t buffEmber = 0, buffSap = 0, launch = 0;   // segundos (launch em 1/60 s)
     uint8_t fxFlags = 0;                      // 1 ferido agora, 2 em parada de impacto, 4 agarrado na parede, 8 parede a direita
     uint8_t comboStep = 0, pendingClass = 255, spawnChoice = 0;
+    uint16_t status = 0;                      // SnapHeroStatus
+    uint8_t marks = 0, chill = 0, wind = 0, fury = 0;   // cargas (poderes v2)
     uint32_t lastSeq = 0;
     HeroStats stats;
     char name[16] = {0};

@@ -9,19 +9,30 @@
 static const char* kSfx[] = {"swing", "hit", "hit_heavy", "crit", "block", "arrow", "magic", "fireball", "explosion", "ice",
                              "jump", "death", "unit_die", "capture", "neutral", "build_start", "build_done", "destroy",
                              "levelup", "respawn", "menu_move", "menu_select", "menu_back", "coin", "alarm", "heal", "dodge",
-                             "error", "victory", "defeat"};
+                             "error", "victory", "defeat",
+                             // combate v2 (tools/audio/sfx_gen.py): golpe por arma, impacto por material, ultimates e poderes
+                             "swing_sword", "swing_dagger", "swing_spear", "swing_staff", "swing_hammer", "swing_axe", "swing_heavy",
+                             "xbow", "hit_cut", "hit_blunt", "hit_metal", "hit_ice", "hit_magic", "hit_fire",
+                             "ult_cine", "ult_elyel", "ult_yohann", "ult_pedragon", "ult_leonhart", "ult_brunor", "ult_vithur",
+                             "ult_danyel", "ult_carolyna",
+                             "pw_teleport", "pw_quake", "pw_wind", "pw_poison", "pw_roar", "pw_bomb", "pw_freeze"};
 
 bool Audio::init(const std::string& base) {
-    if (Mix_OpenAudio(22050, AUDIO_S16SYS, 2, 1024) != 0) {
+    if (Mix_OpenAudio(44100, AUDIO_S16SYS, 2, 1024) != 0) {
         logWarn("audio indisponivel: %s (o jogo segue sem som)", Mix_GetError());
         return false;
     }
-    Mix_AllocateChannels(16);
+    Mix_AllocateChannels(24);
     for (const char* n : kSfx) {
-        std::string p = joinPath(base, std::string("assets/sfx/") + n + ".wav");
-        Mix_Chunk* c = Mix_LoadWAV(p.c_str());
-        if (!c) logWarn("som ausente: %s", p.c_str());
-        sfx_[n].chunk = c;
+        Sfx& sf = sfx_[n];
+        for (int v = 1; v <= 4; v++) {
+            std::string file = std::string("assets/sfx/") + n + (v == 1 ? std::string() : "_v" + std::to_string(v)) + ".wav";
+            std::string p = joinPath(base, file);
+            if (v > 1 && !fileExists(p)) break;
+            Mix_Chunk* c = Mix_LoadWAV(p.c_str());
+            if (!c) { if (v == 1) logWarn("som ausente: %s", p.c_str()); break; }
+            sf.chunks.push_back(c);
+        }
     }
     for (const char* n : {"title", "battle"}) {
         std::string p = joinPath(base, std::string("assets/music/") + n + ".wav");
@@ -37,7 +48,7 @@ void Audio::shutdown() {
     if (!ok_) return;
     Mix_HaltMusic();
     Mix_HaltChannel(-1);
-    for (auto& kv : sfx_) if (kv.second.chunk) Mix_FreeChunk(kv.second.chunk);
+    for (auto& kv : sfx_) for (Mix_Chunk* c : kv.second.chunks) Mix_FreeChunk(c);
     for (auto& kv : music_) if (kv.second) Mix_FreeMusic(kv.second);
     sfx_.clear(); music_.clear();
     Mix_CloseAudio();
@@ -52,11 +63,13 @@ void Audio::setVolumes(int music, int sfx) {
 void Audio::play(const std::string& name, float volume) {
     if (!ok_ || volume <= 0.02f || sfxVol_ <= 0) return;
     auto it = sfx_.find(name);
-    if (it == sfx_.end() || !it->second.chunk) return;
+    if (it == sfx_.end() || it->second.chunks.empty()) return;
     double now = SDL_GetTicks() / 1000.0;
     if (now - it->second.last < 0.045) return;  // evita o mesmo som empilhado no mesmo instante
     it->second.last = now;
-    int ch = Mix_PlayChannel(-1, it->second.chunk, 0);
+    Sfx& sf = it->second;
+    Mix_Chunk* chunk = sf.chunks[sf.next++ % sf.chunks.size()];
+    int ch = Mix_PlayChannel(-1, chunk, 0);
     if (ch < 0) return;  // todos os canais ocupados: descarta
     float v = volume > 1.f ? 1.f : volume;
     Mix_Volume(ch, int(MIX_MAX_VOLUME * v * sfxVol_ / 100));

@@ -318,6 +318,19 @@ int App::run(int argc, char** argv) {
         frame(dt);
         if (!running_) break;
         frameCount++;
+        // desenvolvimento: PW_DEMO_ULT=<quadro> poe os inimigos na frente do heroi 0 e solta a ultimate dele
+        static const int ultFrame = std::getenv("PW_DEMO_ULT") ? std::atoi(std::getenv("PW_DEMO_ULT")) : 0;
+        if (ultFrame > 0 && frameCount == ultFrame && host()) {
+            World& w = host()->sim.w;
+            Hero& me = w.heroes[0];
+            int k = 0;
+            for (auto& o : w.heroes)
+                if (o.active && o.team != me.team && o.state == HeroState::Alive) {
+                    o.body.pos = Vec2(me.body.pos.x + float(me.facing) * (34.f + 22.f * float(k++)), me.body.pos.y);
+                    o.body.vel = Vec2(0, 0);
+                }
+            w.debugForceUlt |= 1;
+        }
         static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
         if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {
             if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());

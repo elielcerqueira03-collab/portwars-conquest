@@ -507,6 +507,14 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
                             case AbKind::Block:
                                 if (hpR < 0.4f && a.value > 1.4f) { press(buttonForAbility(s)); used = true; }
                                 break;
+                            case AbKind::Ultimate: {
+                                // ultimate: heroi inimigo no alcance, varios inimigos juntos ou (Danyel/Brunor) cerco
+                                bool siege = (h.cls == CL_DANYEL || h.cls == CL_BRUNOR) && br.targetStruct >= 0;
+                                bool inRange = haveTarget && adx < (a.radius > 0 ? std::min(a.radius, 120.f) : 90.f) && ady < 40;
+                                bool boss = w.boss.alive() && absf(w.boss.rect().cx() - pos.x) < 80.f && absf(w.boss.rect().cy() - pos.y) < 60.f;
+                                if (nearEnemies >= 4 || inRange || siege || boss) { press(buttonForAbility(s)); used = true; }
+                                break;
+                            }
                             default: break;
                         }
                     }

@@ -18,7 +18,7 @@ enum ProjType : uint8_t {
     PJ_ARROW, PJ_CHARGED, PJ_FIREBALL, PJ_ICE, PJ_BOLT, PJ_ROCK, PJ_BALLISTA, PJ_TOWERARROW, PJ_ORB, PJ_RAIN, PJ_COUNT
 };
 
-enum class AbKind : uint8_t { Melee, Slam, Projectile, Dash, Block, Dodge, Spin, Rain, Explosion, Barrier, Repair, Turret, SiegeBoost };
+enum class AbKind : uint8_t { Melee, Slam, Projectile, Dash, Block, Dodge, Spin, Rain, Explosion, Barrier, Repair, Turret, SiegeBoost, Ultimate };
 
 // chave de localizacao do tipo da habilidade (ex.: "ab.kind.melee")
 const char* abilityKindKey(AbKind k);

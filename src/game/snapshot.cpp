@@ -30,6 +30,10 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         o.flags = (h.body.onGround ? SH_GROUND : 0) | (h.blocking ? SH_BLOCK : 0) | (h.invuln > 0 ? SH_INVULN : 0) |
                   (h.stun > 0 ? SH_STUN : 0) | (h.freeze > 0 ? SH_FROZEN : 0) | (h.barrier > 0 ? SH_BARRIER : 0) |
                   (h.body.jumpHeld ? SH_JUMPHELD : 0) | (h.bot ? SH_BOT : 0);
+        o.status = uint16_t((h.slow > 0 ? SS_SLOW : 0) | (h.poison > 0 ? SS_POISON : 0) | (h.berserk > 0 ? SS_BERSERK : 0) |
+                            (h.roar > 0 ? SS_ROAR : 0) | (h.stealth > 0 ? SS_STEALTH : 0) | (h.taunt > 0 ? SS_TAUNT : 0) |
+                            (h.armor > 0 ? SS_ARMOR : 0) | (h.hidden ? SS_HIDDEN : 0) | (h.critNext ? SS_CRITNEXT : 0));
+        o.marks = h.marks; o.chill = h.chill; o.wind = h.wind; o.fury = h.fury;
         o.facing = h.facing; o.act = int8_t(h.act);
         o.x = h.body.pos.x; o.y = h.body.pos.y; o.vx = h.body.vel.x; o.vy = h.body.vel.y;
         o.actTime = h.actTime; o.coyote = h.body.coyote; o.jumpBuffer = h.body.jumpBuffer; o.dropTimer = h.body.dropTimer;
@@ -142,7 +146,8 @@ void writeSnapshot(const Snapshot& s, ByteWriter& o) {
         o.u8(h.team); o.u8(h.cls); o.u8(h.state); o.u8(h.level); o.u8(h.flags); o.u8(h.cosmetic); o.u8(h.order);
         o.i8(h.facing); o.i8(h.act);
         o.f32(h.x); o.f32(h.y); o.f32(h.vx); o.f32(h.vy);
-        o.u8(uint8_t(clampf(h.actTime * 100.f, 0, 255)));
+        o.u16(uint16_t(clampf(h.actTime * 100.f, 0, 65535)));
+        o.u16(h.status); o.u8(uint8_t((h.marks & 3) | ((h.chill & 3) << 2) | ((h.wind & 3) << 4))); o.u8(h.fury);
         o.u8(uint8_t(clampf(h.coyote * 1000.f / 4.f, 0, 255)));
         o.u8(uint8_t(clampf(h.jumpBuffer * 1000.f / 4.f, 0, 255)));
         o.u8(uint8_t(clampf(h.dropTimer * 1000.f / 4.f, 0, 255)));
@@ -223,7 +228,10 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         h.team = r.u8(); h.cls = r.u8(); h.state = r.u8(); h.level = r.u8(); h.flags = r.u8(); h.cosmetic = r.u8(); h.order = r.u8();
         h.facing = r.i8(); h.act = r.i8();
         h.x = r.f32(); h.y = r.f32(); h.vx = r.f32(); h.vy = r.f32();
-        h.actTime = r.u8() / 100.f;
+        h.actTime = r.u16() / 100.f;
+        h.status = r.u16();
+        { uint8_t st = r.u8(); h.marks = st & 3; h.chill = (st >> 2) & 3; h.wind = (st >> 4) & 3; }
+        h.fury = r.u8();
         h.coyote = r.u8() * 4.f / 1000.f; h.jumpBuffer = r.u8() * 4.f / 1000.f; h.dropTimer = r.u8() * 4.f / 1000.f;
         h.hp = r.u16(); h.maxHp = r.u16(); h.gold = r.u16(); h.xp = r.u16();
         for (int a = 0; a < AB_COUNT; a++) h.cd[a] = r.u8();
@@ -349,6 +357,11 @@ void heroFromSnap(const SnapHero& sh, Hero& h) {
     h.actAir = (sh.fxFlags & 16) != 0;
     h.blocking = (sh.flags & SH_BLOCK) != 0;
     h.stun = (sh.flags & SH_STUN) ? 0.1f : 0.f;
+    // estados dos poderes que mexem no movimento previsto do cliente
+    h.slow = (sh.status & SS_SLOW) ? 0.1f : 0.f; h.slowAmt = h.slow > 0 ? 0.15f * std::max<int>(1, sh.chill) : 0.f;
+    h.roar = (sh.status & SS_ROAR) ? 0.1f : 0.f; h.berserk = (sh.status & SS_BERSERK) ? 0.1f : 0.f;
+    h.hidden = (sh.status & SS_HIDDEN) != 0;
+    h.marks = sh.marks; h.chill = sh.chill; h.wind = sh.wind; h.fury = sh.fury;
     h.freeze = (sh.flags & SH_FROZEN) ? 0.1f : 0.f;
     h.hp = sh.hp; h.maxHp = sh.maxHp;
 }

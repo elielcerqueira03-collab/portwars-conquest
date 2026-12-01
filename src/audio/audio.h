@@ -2,6 +2,7 @@
 #pragma once
 #include <map>
 #include <string>
+#include <vector>
 
 #include <SDL_mixer.h>
 
@@ -14,7 +15,8 @@ public:
     void music(const std::string& name);   // "" para parar
     bool ok() const { return ok_; }
 private:
-    struct Sfx { Mix_Chunk* chunk = nullptr; double last = 0; };
+    // variacoes do mesmo som (nome.wav, nome_v2.wav, nome_v3.wav): toca uma diferente a cada vez
+    struct Sfx { std::vector<Mix_Chunk*> chunks; double last = 0; unsigned next = 0; };
     std::map<std::string, Sfx> sfx_;
     std::map<std::string, Mix_Music*> music_;
     std::string current_;

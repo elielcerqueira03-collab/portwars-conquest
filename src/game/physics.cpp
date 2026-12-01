@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "sim.h"
+#include "powers.h"
 
 namespace simx {
 
@@ -148,7 +149,7 @@ float heroSpeedMult(const Hero& h, const ClassDef& cd) {
     float m = 1.f;
     if (h.blocking) m = 0.35f;
     if (h.act >= 0) m = std::min(m, cd.ab[h.act].moveMult);
-    return m;
+    return m * powersSpeedMult(h);
 }
 
 void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, const std::vector<Blocker>& bl,
@@ -171,6 +172,8 @@ void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, con
         dashing = true;
         b.vel.x = float(h.dashDir) * bal.dash.speed;
         b.vel.y = 0;
+    } else if (alive && powersMotion(h, cd, b.vel)) {
+        dashing = true;   // o poder controla a velocidade (cena, teleportes, investida, salto)
     } else if (h.act >= 0) {
         const AbilityDef& a = cd.ab[h.act];
         if ((a.kind == AbKind::Dash || a.kind == AbKind::Dodge) && h.actTime >= a.startup && h.actTime < a.startup + a.active) {

@@ -7,6 +7,7 @@
 #include "fx_effects.h"
 #include "gfx.h"
 #include "particles.h"
+#include "powers_fx.h"
 
 class Audio;
 
@@ -28,6 +29,7 @@ public:
     float camX = 0, camY = 0;
     Particles parts;
     WorldFx fx;
+    PowerFxRenderer pfx;   // ultimates e poderes v2
     BuildGhost ghost;
     std::vector<std::string> messages;   // avisos para o jogador local (chaves de texto)
     std::vector<int> levelUps;

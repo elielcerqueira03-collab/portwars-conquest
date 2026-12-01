@@ -1,5 +1,6 @@
 // Laco principal da simulacao: entradas, herois, tropas, estruturas, captura, economia e vitoria
 #include "sim.h"
+#include "powers.h"
 
 #include <cstring>
 
@@ -175,6 +176,8 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
         int c = castleOfTeam(w, h.team);
         h.facing = int8_t(c >= 0 ? map->castles[size_t(c)].facing : 1);
         h.invuln = bal->spawnProtect;
+        // ultimate comeca a partida em recarga (metade do tempo), como nos MOBAs
+        if (bal->classes[h.cls].ab[AB_SPECIAL].kind == AbKind::Ultimate) h.cd[AB_SPECIAL] = bal->classes[h.cls].ab[AB_SPECIAL].cooldown * 0.5f;
         if (!sc.bot) humanTeam[h.team] = true;
     }
     for (int t = 0; t < w.numTeams; t++) w.teams[t].ai = !humanTeam[t];
@@ -491,6 +494,7 @@ void Sim::step() {
             if (h.stunImmune > 0) h.stunImmune -= SIM_DT;
         }
         if (h.barrier > 0) h.barrier -= SIM_DT;
+        if (!inHitstop) powersUpdate(w, h);
         if (h.siegeBoost > 0) h.siegeBoost -= SIM_DT;
         if (h.regenDelay > 0) h.regenDelay -= SIM_DT;
         for (float& f : h.dmgFrom) if (f > 0) f -= SIM_DT;

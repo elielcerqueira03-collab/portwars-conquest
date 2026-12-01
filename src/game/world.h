@@ -106,6 +106,24 @@ struct Hero {
     float interactHeld = 0;
     float regenDelay = 0;
     bool connected = true;
+    // ---- poderes v2 (powers.cpp): estados e cargas ----
+    float slow = 0, slowAmt = 0;        // lentidao (fracao 0..1 da velocidade perdida)
+    float poison = 0, poisonDps = 0;    // veneno: segundos restantes e dano por segundo
+    int8_t poisonSrc = -1;
+    float berserk = 0;                  // Furia do Berserker (Brunor)
+    float roar = 0;                     // Rugido do Rei (aliados do Leonhart)
+    float stealth = 0;                  // invisivel (Vithur)
+    float taunt = 0;                    // provocado: causa menos dano
+    float armor = 0, armorAmt = 0;      // reducao de dano recebido
+    float markT = 0, chillT = 0;        // duracao das marcas do Elyel e das cargas de Gelado do Yohann
+    uint8_t marks = 0, chill = 0;       // cargas no alvo (0..3)
+    uint8_t fury = 0;                   // Furia do Brunor (0..100)
+    uint8_t wind = 0;                   // cargas de vento da Carolyna (0..3)
+    bool critNext = false;              // proximo golpe e critico (Vithur)
+    bool hidden = false;                // fora de cena (salto da ultimate): nao desenha, nao colide, nao toma dano
+    float ultX = 0, ultY = 0;           // alvo da ultimate (retícula / ponto de queda)
+    uint8_t ultStep = 0, ultN = 0;      // ultimates em sequencia (Eclipse, Mil Picadas)
+    int8_t ultTgt[6] = {-1, -1, -1, -1, -1, -1};
 };
 
 struct Unit {
@@ -204,7 +222,9 @@ enum EventType : uint8_t {
     EV_CAMP_ATTACK,  // efeito: a = monstro
     EV_NINA,         // efeito + feed: Nina, a curandeira, curou todos os herois
     EV_SLASH,        // efeito: golpe corpo a corpo ativo; a = heroi, b = estilo (0 leve,1 pesado,2 estocada,3 giro), c = classe, v = largura
-    EV_DASH          // efeito: dash universal; a = heroi, b = 1 se no ar
+    EV_DASH,         // efeito: dash universal; a = heroi, b = 1 se no ar
+    EV_ULT,          // efeito: ultimate comecou (cena); a = heroi, b = classe, c = equipe
+    EV_POWER         // efeito: poder v2; a = heroi, b = codigo (PowerFx), c = fase/param, v = param, (x,y) = ponto
 };
 // tipo de impacto visual (GameEvent.c de EV_HIT = tipo + 1)
 enum ImpactFx : uint8_t { IFX_CUT, IFX_BLUNT, IFX_ICE, IFX_FIRE, IFX_ARCANE, IFX_HEAL };
@@ -298,6 +318,7 @@ struct World {
     const Balance* bal = nullptr;
     MatchSettings settings;
     uint32_t tick = 0;
+    uint8_t debugForceUlt = 0;   // desenvolvimento: mascara de herois que soltam a ultimate no proximo passo
     float time = 0, timeLeft = 0;
     MatchState state = MatchState::Playing;
     uint8_t winner = NO_TEAM;

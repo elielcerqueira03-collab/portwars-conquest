@@ -15,6 +15,7 @@ void WorldRenderer::reset(const Map* m) {
     prepareSanct();
     parts.clear();
     fx.reset();
+    pfx.reset();
     for (auto& hf : hfx_) hf = HeroFx();
     std::memset(whiteHero_, 0, sizeof whiteHero_);
     std::memset(whiteUnit_, 0, sizeof whiteUnit_);
@@ -63,6 +64,7 @@ void WorldRenderer::update(float dt) {
     parts.update(dt);
     if (ninaT_ >= 0.f) ninaT_ += dt;
     fx.update(dt);
+    pfx.update(dt);
     if (camSlowT_ > 0) camSlowT_ = std::max(0.f, camSlowT_ - dt);
     for (auto& f : padFx_) if (f > 0) f -= dt;
     if (shake_ > 0) {
@@ -181,6 +183,18 @@ int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bo
             case AbKind::Dodge: return H2_ROLL + clampi(int(t / tot * 4.f), 0, 3);
             case AbKind::Spin: return (int(t * 16) % 2) ? H2_ATKA + 1 : H2_ATKB + 1;
             case AbKind::Dash: return t >= s && t < e ? H2_DASH : phase(H2_ATKA, true);
+            case AbKind::Ultimate: {
+                if (t < s) return (int(t * 10) % 2) ? H2_CAST + 1 : H2_CAST;   // cena: carregando
+                float u = t - s;
+                if (t >= e) return phase(H2_HEAVY, false);
+                switch (h.cls) {
+                    case CL_ELYEL: case CL_VITHUR: return (int(u / 0.2f) % 2) ? H2_ATKB + 1 : H2_ATKA + 1;
+                    case CL_LEONHART: return H2_DASH;
+                    case CL_BRUNOR: return H2_VICTORY;
+                    case CL_YOHANN: case CL_DANYEL: return H2_CAST + 1;
+                    default: return H2_HEAVY + 1;   // Pedragon e Carolyna caindo
+                }
+            }
             case AbKind::Melee: case AbKind::Slam:
                 if (heavy && h.act != AB_BASIC) return phase(H2_HEAVY, false);
                 return phase((h.comboStep % 2) ? H2_ATKB : H2_ATKA, true);
@@ -438,6 +452,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         }
     }
 
+    pfx.drawUnder(g, camX, camY);   // ultimate: tela escura por tras dos herois
     // herois (o local por ultimo, por cima)
     for (auto& hf : hfx_) hf.lastDrawn = false;
     for (int pass = 0; pass < 2; pass++) {
@@ -569,9 +584,21 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 hf.lastHp = h.hp;
             }
             if (x < -cs || x > VIEW_W || y < -cs || y > VIEW_H) continue;
+            if (h.status & SS_HIDDEN) continue;   // saltou para fora da tela (ultimate)
+            // invisivel: aliados veem translucido, inimigos nao veem
+            bool stealth = (h.status & SS_STEALTH) != 0;
+            bool ally = h.slot == localSlot || (myTeam >= 0 && h.team == myTeam);
+            if (stealth && !ally) continue;
             Uint8 a = 255;
             if ((h.flags & SH_INVULN) && !rolling && int(time * 16) % 2) a = 110;
             Color tint = (h.flags & SH_FROZEN) ? rgba(140, 210, 255) : Color{};
+            if (!(h.flags & SH_FROZEN)) {
+                if (h.status & SS_POISON) tint = rgba(170, 255, 170);
+                else if (h.chill > 0) tint = rgba(185, 225, 255);
+                else if (h.status & SS_BERSERK) tint = rgba(255, 190, 170);
+            }
+            if (stealth) a = 90;
+            pfx.drawHeroAura(g, h, camX, camY, time);
             int jx = (h.fxFlags & 2) ? ((int(time * 60) & 1) ? 1 : -1) : 0;
             // brilho da cor da equipe sob o heroi: fica facil achar quem e quem no meio da briga
             if (g.light && h.state == uint8_t(HeroState::Alive)) {
@@ -609,14 +636,15 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                     hf.wallT = 0.055f;
                 }
             }
-            int dw = int(cs * kx + 0.5f), dh = int(cs * ky + 0.5f);
+            float gk = (h.status & SS_BERSERK) ? 1.3f : 1.f;   // furia: fica maior
+            int dw = int(cs * kx * gk + 0.5f), dh = int(cs * ky * gk + 0.5f);
             int hx = int(h.x - camX) - dw / 2 + jx, hy = int(h.y - camY) - dh;
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
             bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
             Color outline = teamColor(h.team, 1);
             if (h.slot == localSlot) outline = lighter(outline, 45);
             Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
-            teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean, dw, dh);
+            if (!stealth) teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean, dw, dh);
             g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean, dw, dh);
             if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255);
             hf.lastFrame = f; hf.lastW = dw; hf.lastH = dh;
@@ -693,6 +721,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     fx.draw(g, camX, camY);
     parts.drawAnims(g, camX, camY);
     parts.draw(g, camX, camY);
+    pfx.drawOver(g, s, camX, camY, time);
     // (removido: o passe que redesenhava inimigos tingidos POR CIMA cobria o sprite com a cor da equipe e
     //  apagava o heroi; o contorno de equipe ja e desenhado por tras do sprite no laco dos herois e tropas)
     fx.grade(g);
@@ -767,6 +796,7 @@ void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
         g.fill(x - bw / 2, y + 10, std::max(1, bw * h.hp / std::max<int>(1, h.maxHp)), 3, teamColor(h.team));
     }
     parts.drawText(g, camX, camY);
+    pfx.drawUi(g, s);
     drawNina(g);
 }
 
@@ -804,6 +834,8 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 if (nearest(x, y, s.creatures[i].x, s.creatures[i].y, 28.f)) whiteCreature_[i] = 2;
         };
         fx.onEvent(e, s, parts, localSlot, vol);
+        pfx.reduceFlashes = fx.reduceFlashes;
+        { float sh = pfx.onEvent(e, s, fx, parts, au, localSlot, vol); if (sh > 0 && shakeOn) shake(sh); }
         switch (e.type) {
             case EV_HIT:
                 if (e.a == 2) {   // projetil no chao/parede ou dissipando no ar
@@ -832,7 +864,15 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     Color nc = e.b == 1 ? rgba(255, 120, 110) : e.b == 3 ? rgba(210, 210, 220) : rgba(255, 240, 200);
                     parts.number(x, y - 6, buf, nc, e.v >= 30 ? 1 : 0);
                 }
-                au.play(e.v >= 30 ? "hit_heavy" : "hit", vol * 0.8f);
+                {
+                    // impacto pelo material: corte, pancada, gelo, fogo, magia; estrutura e sempre pancada
+                    int ifx = e.c ? e.c - 1 : (e.b == 3 ? IFX_BLUNT : IFX_CUT);
+                    if (e.b == 3) ifx = IFX_BLUNT;
+                    static const char* hs[] = {"hit_cut", "hit_blunt", "hit_ice", "hit_fire", "hit_magic", "heal"};
+                    float hv = vol * (e.b == 2 ? 0.55f : 0.85f);   // tropas mais baixas que herois
+                    if (ifx != IFX_HEAL) au.play(hs[clampi(ifx, 0, 5)], hv);
+                    if (e.v >= 30 && ifx != IFX_BLUNT) au.play("hit_blunt", hv * 0.6f);   // golpe pesado: peso embaixo
+                }
                 break;
             case EV_CRIT:
                 impact(x, y, e.c ? e.c - 1 : IFX_CUT, 1.5f, true);
@@ -932,7 +972,8 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 if (e.a == localSlot) au.play("respawn", 1.f);
                 break;
             case EV_SWING:
-                if (near) au.play("swing", vol * (e.a == localSlot ? 0.9f : 0.5f));
+                // o chiado da arma sai no EV_SLASH (quando o golpe e desferido); aqui so a besta do Danyel
+                if (near && e.c == CL_DANYEL && e.b == AB_BASIC) au.play("xbow", vol * (e.a == localSlot ? 0.9f : 0.6f));
                 // aviso de golpe forte: brilho na arma durante a preparacao (habilidades, nao o basico)
                 if (e.a < MAX_HEROES && e.b != AB_BASIC) {
                     float gx = x + (s.heroes[e.a].facing < 0 ? -8.f : 8.f);
@@ -951,6 +992,14 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     parts.anim(style * 5 * 48, 0, 48, 32, 5, 32.f, sx, y, fl, 0, sc, rgba(120, 110, 90), true);
                 };
                 fx.glow(x, y - 4.f, 5.f, e.b == 1 ? 22.f : 16.f, 0.14f, lighter(acc, 35), 140);
+                if (near) {
+                    // chiado da arma de cada heroi; golpe pesado ganha a camada grave
+                    static const char* ws[CL_COUNT] = {"swing_sword", "swing_staff", "swing_hammer", "swing_sword",
+                                                       "swing_axe", "swing_dagger", "swing_staff", "swing_spear"};
+                    float sv = vol * (e.a == localSlot ? 0.85f : 0.55f);
+                    au.play(ws[e.c < CL_COUNT ? e.c : 0], sv);
+                    if (e.b == 1 || e.b == 3) au.play("swing_heavy", sv * 0.7f);
+                }
                 if (e.b == 1 && shakeOn && near) shake(1.2f * vol);
                 if (e.b == 3) { slash(x + 14, false); slash(x - 14, true); }
                 else slash(x, flip);

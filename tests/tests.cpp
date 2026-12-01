@@ -105,7 +105,7 @@ TEST(balance_loaded) {
     CHECK(b.classes[CL_CAROLYNA].ab[AB_BASIC].kind == AbKind::Melee && b.classes[CL_CAROLYNA].ab[AB_BASIC].combo == 3);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL1].kind == AbKind::Dash);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_SKILL2].kind == AbKind::Spin);
-    CHECK(b.classes[CL_CAROLYNA].ab[AB_SPECIAL].kind == AbKind::Rain);
+    CHECK(b.classes[CL_CAROLYNA].ab[AB_SPECIAL].kind == AbKind::Ultimate);
     CHECK(b.classes[CL_CAROLYNA].ab[AB_DEFENSE].kind == AbKind::Dodge);
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
     CHECK(b.structs[ST_GATE].hp == 1200 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 350);
@@ -928,14 +928,14 @@ TEST(snapshot_rejects_garbage) {
         Snapshot s;
         CHECK(!readSnapshot(r, s));
     }
-    if (w.size() > 68) {
+    if (w.size() > 73) {
         auto badCls = w.buf;
         badCls[23] = uint8_t(CL_COUNT);
         ByteReader rc(badCls.data(), badCls.size());
         Snapshot sc;
         CHECK(!readSnapshot(rc, sc));
         auto badPending = w.buf;
-        badPending[66] = uint8_t(CL_COUNT);
+        badPending[71] = uint8_t(CL_COUNT);   // +5 bytes: actTime u16, estados e cargas (protocolo 7)
         ByteReader rp(badPending.data(), badPending.size());
         Snapshot sp;
         CHECK(!readSnapshot(rp, sp));

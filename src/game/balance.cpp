@@ -27,13 +27,14 @@ static AbKind kindFromName(const std::string& s) {
         {"melee", AbKind::Melee}, {"slam", AbKind::Slam}, {"projectile", AbKind::Projectile}, {"dash", AbKind::Dash},
         {"block", AbKind::Block}, {"dodge", AbKind::Dodge}, {"spin", AbKind::Spin}, {"rain", AbKind::Rain},
         {"explosion", AbKind::Explosion}, {"barrier", AbKind::Barrier}, {"repair", AbKind::Repair},
-        {"turret", AbKind::Turret}, {"siege_boost", AbKind::SiegeBoost}};
+        {"turret", AbKind::Turret}, {"siege_boost", AbKind::SiegeBoost}, {"ultimate", AbKind::Ultimate}};
     for (auto& e : t) if (s == e.n) return e.k;
     return AbKind::Melee;
 }
 
 const char* abilityKindKey(AbKind k) {
     switch (k) {
+        case AbKind::Ultimate: return "ab.kind.ultimate";
         case AbKind::Melee: return "ab.kind.melee";
         case AbKind::Slam: return "ab.kind.slam";
         case AbKind::Projectile: return "ab.kind.projectile";
