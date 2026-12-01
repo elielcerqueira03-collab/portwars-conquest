@@ -18,7 +18,11 @@ constexpr uint8_t NO_TEAM = 255;
 constexpr float SIM_HZ = 30.f;
 constexpr float SIM_DT = 1.f / SIM_HZ;
 
-enum class GameMode : uint8_t { CastleWar, Duel, FourKingdoms, Coop, Training };
+enum class GameMode : uint8_t { CastleWar, Duel, FourKingdoms, Coop, Training, Arena };
+constexpr uint8_t GAME_MODE_LAST = uint8_t(GameMode::Arena);
+// Arena PvP: mapa pequeno, so herois (sem tropas, castelos, bandeiras, chefe nem bots); vence quem fizer ARENA_KILLS abates
+constexpr int ARENA_KILLS = 10;
+constexpr float ARENA_RESPAWN = 3.0f;
 enum class Difficulty : uint8_t { Easy, Normal, Hard };
 const char* modeKey(GameMode m);       // chave de texto
 const char* modeMapTag(GameMode m);    // etiqueta usada em map.modes

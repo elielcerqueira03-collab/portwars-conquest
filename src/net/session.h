@@ -87,6 +87,7 @@ protected:
 
 class HostSession : public Session {
 public:
+    bool allowArenaBots = false;   // so desenvolvimento (capturas da arena com --demo arena)
     ~HostSession() override;
     void shutdown();   // fecha a sala (clientes sao avisados pela desconexao)
     bool init(const Content* c, const std::string& roomName, const std::string& hostName, uint8_t cosmetic,

@@ -1636,6 +1636,41 @@ TEST(balance_arena) {
     return ok;
 }
 
+
+// ------------------------------------------------------------------ arena PvP
+
+TEST(arena_pvp_mode) {
+    bool ok = true;
+    MatchSettings ms;
+    ms.mode = GameMode::Arena; ms.mapId = "arena"; ms.timeLimitMin = 6;
+    for (int i = 0; i < 3; i++) {
+        SlotConfig& c = ms.slots[i];
+        c.used = true; c.bot = false; c.cls = uint8_t(i); c.team = uint8_t(i); c.name = "P" + std::to_string(i);
+    }
+    const Map* m = gContent.find("arena");
+    CHECK(m != nullptr);
+    if (!m) return ok;
+    CHECK(m->supportsMode("arena"));
+    Sim s; std::string err;
+    CHECK(s.init(ms, m, &gContent.bal, 5, err));
+    World& w = s.w;
+    CHECK(w.numFlags == 0 && w.teams[0].active && w.teams[2].active && !w.teams[3].active);
+    for (int i = 0; i < 30 * 40; i++) { s.step(); w.feed.clear(); }
+    int units = 0, structs = 0;
+    for (auto& u : w.units) if (u.active) units++;
+    for (auto& st : w.structs) if (st.active) structs++;
+    CHECK(units == 0 && structs == 0);                 // sem tropas, castelos ou torres
+    CHECK(w.state == MatchState::Playing);
+    // renascimento rapido
+    simx::killHero(w, 1, 0);
+    CHECK(w.heroes[1].state == HeroState::Dead && w.heroes[1].respawn <= ARENA_RESPAWN + 0.01f);
+    // primeiro a ARENA_KILLS abates vence
+    w.heroes[0].stats.kills = ARENA_KILLS;
+    s.step();
+    CHECK(w.state == MatchState::Ended && w.winner == w.heroes[0].team);
+    return ok;
+}
+
 int main(int argc, char** argv) {
     // uso: pwtests [--data <pasta>] [filtro]
     std::string filter, dataArg;

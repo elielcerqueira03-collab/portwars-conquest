@@ -92,14 +92,14 @@ bool App::init(int argc, char** argv) {
     transT_ = 1.f;
     if (!autoMode_.empty()) {
         // modo demonstracao (capturas de tela e teste visual): partida local so com bots
-        GameMode m = autoMode_ == "ffa" ? GameMode::FourKingdoms : GameMode::CastleWar;
-        std::string map = m == GameMode::FourKingdoms ? "ruinas" : "vale";
+        GameMode m = autoMode_ == "ffa" ? GameMode::FourKingdoms : autoMode_ == "arena" ? GameMode::Arena : GameMode::CastleWar;
+        std::string map = m == GameMode::FourKingdoms ? "ruinas" : m == GameMode::Arena ? "arena" : "vale";
         if (!demoMap_.empty()) {
             if (content.find(demoMap_)) map = demoMap_;
             else logWarn("mapa invalido em --map: %s", demoMap_.c_str());
         }
         int cls = forcedHero_ >= 0 ? forcedHero_ : CL_ELYEL;
-        startLocalMatch(m, map, Difficulty::Normal, 15, cls, false);
+        startLocalMatch(m, map, Difficulty::Normal, 15, cls, false, m == GameMode::Arena);
         if (host()) host()->sim.setBot(0, true);
     }
     if (initialScreen_ == "pause" && screen_ == Screen::Game) {

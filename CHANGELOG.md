@@ -1,5 +1,29 @@
 # Changelog
 
+## Não lançado: modo Arena PvP (2026-12-01)
+
+- **Modo novo, Arena PvP** (`GameMode::Arena`): só jogadores, sem tropas, castelos, torres, bandeiras, chefe, monstros da selva nem bots.
+  - Cada um por si, de 2 a 4 jogadores.
+  - Vence quem fizer **10 abates** primeiro (`ARENA_KILLS`). Se o tempo acabar empatado, entra em morte súbita e o próximo abate decide.
+  - Renascimento em **3 s** (`ARENA_RESPAWN`).
+  - Não há construir, recrutar nem comandar tropas.
+- **Mapa novo, "Arena do Coliseu"** (`data/maps/arena.json`, 70 × 26 tiles, menos da metade do Vale):
+  - morro central;
+  - plataformas baixas, médias e no topo;
+  - sacadas nas paredes;
+  - 4 pontos de nascimento.
+- **Lobby:** a arena aparece entre os modos de LAN e online. As vagas ficam abertas para jogadores; nunca são preenchidas com bots, e quem cai da conexão fica parado em vez de virar bot.
+- **HUD da arena:**
+  - placar de abates com o retrato de cada jogador na cor dele;
+  - a meta "Primeiro a 10 abates vence";
+  - sem ouro, suprimentos, tropas, dica de construir nem escolha de local de renascimento.
+- **A ultimate não zera mais ao renascer** (todos os modos). Antes, morrer devolvia a ultimate pronta.
+- **Protocolo de rede 8** (modo novo no lobby). Servidor e jogadores precisam da versão nova.
+- **Headless:** `--mode arena --map arena`.
+- **Desenvolvimento:** `--demo arena` (a demonstração usa bots só para captura).
+- **Testes:** `arena_pvp_mode` (63 no total). Uma partida de arena em rede com host e cliente headless correu sem erro de previsão.
+- Captura: `docs/screenshots/poderes_v2/arena_pvp.png`.
+
 ## Não lançado: animação v2 dos heróis (2026-12-01)
 
 - **9 quadros novos por herói** (as folhas HD passam de 48 para 57 colunas, sem mudar a ordem das antigas):

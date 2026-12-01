@@ -197,7 +197,7 @@ bool RoomServer::createRoom(const std::string& roomName, const std::string& play
     std::string cleanRoom = sanitizeName(roomName, badWords_);
     std::string cleanPlayer = sanitizeName(playerName, badWords_);
     if (cleanRoom.empty() || cleanPlayer.empty()) { reason = ME_NAME; msg = "nome invalido"; return false; }
-    if (mode > uint8_t(GameMode::Training)) { reason = ME_BAD; msg = "modo invalido"; return false; }
+    if (mode > GAME_MODE_LAST) { reason = ME_BAD; msg = "modo invalido"; return false; }
     if (difficulty > 2) { reason = ME_BAD; msg = "dificuldade invalida"; return false; }
     if (!(timeLimit == 0 || (timeLimit >= 5 && timeLimit <= 20))) { reason = ME_BAD; msg = "tempo invalido"; return false; }
     const Map* m = content_.find(mapId);

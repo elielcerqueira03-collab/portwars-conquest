@@ -82,7 +82,7 @@ private:
     void drawTitleScene();
     void drawHeroSelect();
     void drawLoading();
-    void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial);
+    void startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial, bool arenaBots = false);
     void createLanRoom();
     bool onlineTarget(std::string& host, uint16_t& port) const;
     std::string onlineServerAddr() const;  // config do jogador ou, se vazia, o padrao de data/online.json

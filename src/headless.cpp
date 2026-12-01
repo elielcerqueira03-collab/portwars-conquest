@@ -28,6 +28,7 @@ const char* argVal(int& i, int argc, char** argv) { return i + 1 < argc ? argv[+
 
 GameMode parseMode(const std::string& s) {
     if (s == "duel") return GameMode::Duel;
+    if (s == "arena") return GameMode::Arena;
     if (s == "ffa") return GameMode::FourKingdoms;
     if (s == "coop") return GameMode::Coop;
     if (s == "training") return GameMode::Training;

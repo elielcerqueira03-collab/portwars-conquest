@@ -13,7 +13,7 @@
 static const int kTimes[] = {5, 10, 15, 20, 0};
 static const char* kDiffKeys[] = {"diff.easy", "diff.normal", "diff.hard"};
 static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel", "class.carolyna"};
-static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
+static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop, GameMode::Arena};
 
 // linhas de cada aba (ids): 0 idioma 1 musica 2 efeitos 3 qualidade 4 particulas 5 parallax 6 fps 7 tremor 8 visual
 // 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar
@@ -302,11 +302,12 @@ void App::drawBackdrop(float dt) {
     }
 }
 
-void App::startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial) {
+void App::startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial, bool arenaBots) {
     leaveSession();
     auto h = std::make_unique<HostSession>();
     std::string err;
     if (!h->init(&content, "Local", playerName(), uint8_t(settings.cosmetic), false, 0, 0, err)) { toast(err); return; }
+    h->allowArenaBots = arenaBots;
     h->configure(mode, mapId, timeLimit, diff);
     h->setSlotClass(0, cls);
     if (tutorial) { h->setSlotKind(1, SlotKind::Empty); h->setSlotKind(3, SlotKind::Empty); }

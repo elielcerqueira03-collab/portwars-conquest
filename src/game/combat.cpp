@@ -64,6 +64,7 @@ static void heroDie(World& w, Hero& h, int killer) {
     for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && t != h.team) maxFlags = std::max(maxFlags, w.teams[t].flags);
     if (ownFlags + 2 <= maxFlags) h.respawn *= 0.75f;
     if (gatesDown(w, h.team)) h.respawn *= 1.5f;   // castelo aberto: renascimento mais lento
+    if (w.settings.mode == GameMode::Arena) h.respawn = ARENA_RESPAWN;
     h.stats.deaths++;
     w.emit(EV_HERO_DIE, h.body.pos.x, h.body.pos.y, h.slot, h.team);
     if (killer >= 0 && killer < MAX_HEROES && w.heroes[killer].active && w.heroes[killer].team != h.team) {

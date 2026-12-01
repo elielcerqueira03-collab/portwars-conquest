@@ -579,7 +579,29 @@ void App::drawHud() {
         else if (v.timeLeft < 0) std::snprintf(tbuf, sizeof tbuf, "%s", T("time.unlimited"));
         else std::snprintf(tbuf, sizeof tbuf, "%d:%02d", int(v.timeLeft) / 60, int(v.timeLeft) % 60);
         hudTextOutline(gfx,UI_W / 2, 8, tbuf, 2, sudden ? rgba(255, 110, 100) : rgba(240, 240, 255), Align::Center);
-        for (int t = 0; t < v.numTeams && v.numTeams == 2; t++) {
+        const bool arena = m.supportsMode("arena") && m.modes.size() == 1;
+        if (arena) {
+            // arena PvP: placar de abates (cada jogador na cor da equipe) e meta
+            int n = 0;
+            for (auto& hh : v.heroes) if (hh.active) n++;
+            int cw = 64, x0 = UI_W / 2 - n * (cw + 6) / 2;
+            int k = 0;
+            for (auto& hh : v.heroes) {
+                if (!hh.active) continue;
+                int bx = x0 + k * (cw + 6);
+                Color tc = teamColor(hh.team, 1);
+                bool me = hh.slot == h.slot;
+                gfx.skewBar(bx - 1, 29, cw + 2, 22, 4, me ? rgba(tc.r, tc.g, tc.b, 230) : kInk);
+                gfx.skewBar(bx + 1, 31, cw - 2, 18, 4, rgba(14, 12, 26, 235));
+                if (hh.cls < CL_COUNT && gfx.portraits[hh.cls]) gfx.sprite(gfx.portraits[hh.cls], 0, 0, 96, 96, bx + 3, 32, false, 255, Color{}, 0, 16, 16);
+                hudTextOutline(gfx, bx + cw - 8, 33, std::to_string(hh.stats.kills), 1, hh.stats.kills >= ARENA_KILLS - 2 ? rgba(255, 210, 90) : tc, Align::Right);
+                k++;
+            }
+            char gb[64];
+            std::snprintf(gb, sizeof gb, T("hud.arena_goal"), ARENA_KILLS);
+            hudTextOutline(gfx, UI_W / 2, 54, gb, 0, rgba(220, 215, 240), Align::Center);
+        }
+        for (int t = 0; t < v.numTeams && v.numTeams == 2 && !arena; t++) {
             float hp = 0;
             for (auto& st : v.structs) if (st.type == ST_CORE && st.team == t) hp = float(st.hp) / std::max(1.f, float(st.maxHp));
             int bw = 70, bx = t == 0 ? UI_W / 2 - 46 - bw : UI_W / 2 + 46;
@@ -591,7 +613,7 @@ void App::drawHud() {
             else gfx.skewBar(bx, 13, fw, 7, sk, teamColor(t));
             gfx.hudIcon(HI_CORE, t == 0 ? bx - 22 : bx + bw + 2, 4, 20, 255, teamColor(t, 1));
         }
-        if (v.numTeams != 2)
+        if (v.numTeams != 2 && !arena)
             for (int t = 0; t < v.numTeams; t++) {
                 float hp = 0;
                 for (auto& st : v.structs) if (st.type == ST_CORE && st.team == t) hp = float(st.hp) / std::max(1.f, float(st.maxHp));
@@ -610,7 +632,7 @@ void App::drawHud() {
     }
 
     // linha de objetivo (abaixo das bandeiras), seta na borda quando o alvo esta fora da tela e pontos por equipe
-    if (settings.hudHints && !tutorial_ && h.state == uint8_t(HeroState::Alive)) {
+    if (settings.hudHints && !tutorial_ && h.state == uint8_t(HeroState::Alive) && !(m.supportsMode("arena") && m.modes.size() == 1)) {
         std::string obj, sub;   // sub: segunda linha (protecao do castelo inimigo)
         float tx = -1.f, ty = -1.f;
         int myCastle = v.teams[h.team].castle;
@@ -716,16 +738,22 @@ void App::drawHud() {
             gfx.hudIcon(icon, rx - w - 26, y, 24);
             return w + 32;
         };
-        int used = stat(HI_COIN, std::to_string(h.gold), rgba(255, 214, 90), 6, 2);
-        rx -= used;
-        stat(HI_SUPPLIES, std::to_string(v.teams[h.team].supplies), rgba(230, 196, 150), 6, 2);
+        const bool arenaHud = m.supportsMode("arena") && m.modes.size() == 1;   // arena: sem ouro, suprimentos nem tropas
+        int used = 0;
+        if (!arenaHud) {
+            used = stat(HI_COIN, std::to_string(h.gold), rgba(255, 214, 90), 6, 2);
+            rx -= used;
+            stat(HI_SUPPLIES, std::to_string(v.teams[h.team].supplies), rgba(230, 196, 150), 6, 2);
+        }
         rx = UI_W - 12;
-        int myUnits = 0;
-        for (auto& u : v.units) if (u.team == h.team) myUnits++;
-        used = stat(HI_TROOPS, std::to_string(myUnits) + "/" + std::to_string(v.unitCap), rgba(220, 225, 240), 32, 1);
-        rx -= used;
-        gfx.hudIcon(HI_CMD0 + h.order, rx - 22, 32, 22);
-        rx -= 30;
+        if (!arenaHud) {
+            int myUnits = 0;
+            for (auto& u : v.units) if (u.team == h.team) myUnits++;
+            used = stat(HI_TROOPS, std::to_string(myUnits) + "/" + std::to_string(v.unitCap), rgba(220, 225, 240), 32, 1);
+            rx -= used;
+            gfx.hudIcon(HI_CMD0 + h.order, rx - 22, 32, 22);
+            rx -= 30;
+        }
         if (session->networked() && !session->isHost()) {
             Color pc = session->pingMs > 150 ? rgba(255, 120, 100) : rgba(150, 255, 170);
             hudTextOutline(gfx,rx, 40, std::to_string(session->pingMs) + "ms", 1, pc, Align::Right);
@@ -885,7 +913,7 @@ void App::drawHud() {
         hudTextOutline(gfx,UI_W / 2, 150, std::string(T("hud.level")) + " " + std::to_string(wr.levelUps.back()) + "!", 3, rgba(214, 170, 255), Align::Center);
         if (lvT > 1.6f) { wr.levelUps.clear(); lvT = 0; }
     }
-    if (h.state == 0 && !radialOpen_ && !input.actionHeld(GA_MAP) && screenTime_ < 12)
+    if (h.state == 0 && !radialOpen_ && !input.actionHeld(GA_MAP) && screenTime_ < 12 && !(m.supportsMode("arena") && m.modes.size() == 1))
         hudTextOutline(gfx,UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
 }
 
@@ -978,6 +1006,7 @@ void App::drawRespawn() {
         for (auto& st : v.structs) if (st.team == h.team && st.built && st.type == ST_BARRACKS) bars++;
         sp = idx <= bars ? std::string(T("st.barracks")) + " " + std::to_string(idx) : std::string(T("respawn.flag")) + " " + std::to_string(idx - bars);
     }
+    if (session->map->supportsMode("arena") && session->map->modes.size() == 1) return;   // arena: um so ponto de renascimento
     hudTextOutline(gfx,UI_W / 2, 312, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 230, 190), Align::Center);
     hudTextOutline(gfx,UI_W / 2, 336, T("respawn.help"), 1, rgba(170, 170, 195), Align::Center);
 }

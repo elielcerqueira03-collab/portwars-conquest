@@ -13,6 +13,7 @@ const char* modeKey(GameMode m) {
         case GameMode::FourKingdoms: return "mode.ffa";
         case GameMode::Coop: return "mode.coop";
         case GameMode::Training: return "mode.training";
+        case GameMode::Arena: return "mode.arena";
     }
     return "mode.castle";
 }
@@ -23,6 +24,7 @@ const char* modeMapTag(GameMode m) {
         case GameMode::FourKingdoms: return "ffa";
         case GameMode::Coop: return "coop";
         case GameMode::Training: return "training";
+        case GameMode::Arena: return "arena";
     }
     return "castle";
 }
@@ -138,11 +140,20 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
     w.rng = Rng(seed);
     for (auto& p : pending_) p.clear();
     for (auto& b : brains) b = BotBrain();
+    const bool arena = s.mode == GameMode::Arena;
     switch (s.mode) {
-        case GameMode::FourKingdoms: w.numTeams = 4; break;
+        case GameMode::FourKingdoms: case GameMode::Arena: w.numTeams = 4; break;
         default: w.numTeams = 2; break;
     }
-    for (int t = 0; t < w.numTeams; t++) {
+    for (int t = 0; t < w.numTeams && arena; t++) {
+        // arena: cada jogador e uma equipe; so ficam ativas as equipes com alguem; nada de castelo, tropa ou bandeira
+        bool used = false;
+        for (int i = 0; i < MAX_HEROES; i++) if (s.slots[i].used && s.slots[i].team == t) used = true;
+        w.teams[t].active = used;
+        w.teams[t].supplies = 0;
+        w.teams[t].waveTimer = 1e9f;
+    }
+    for (int t = 0; t < w.numTeams && !arena; t++) {
         bool ok = false;
         for (auto& c : map->castles) if (c.team == t) ok = true;
         if (!ok) { err = "o mapa nao tem castelo para a equipe " + std::to_string(t); return false; }
@@ -151,9 +162,10 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
         w.teams[t].waveTimer = bal->freeWaveInterval * 0.5f;
     }
     w.unitCap = s.unitCapOverride > 0 ? s.unitCapOverride : map->unitCap > 0 ? map->unitCap : bal->unitCap;
-    w.numFlags = std::min(int(map->flags.size()), MAX_FLAGS);
+    w.numFlags = arena ? 0 : std::min(int(map->flags.size()), MAX_FLAGS);
     for (int f = 0; f < w.numFlags; f++) w.flags[f].pos = map->flags[size_t(f)];
-    setupCastles(w);
+    if (arena) w.unitCap = 0;
+    else setupCastles(w);
     bool humanTeam[MAX_TEAMS] = {false, false, false, false};
     for (int i = 0; i < MAX_HEROES; i++) {
         const SlotConfig& sc = s.slots[i];
@@ -183,8 +195,12 @@ bool Sim::init(const MatchSettings& s, const Map* map, const Balance* bal, uint3
     for (int t = 0; t < w.numTeams; t++) w.teams[t].ai = !humanTeam[t];
     w.timeLeft = s.timeLimitMin > 0 ? float(s.timeLimitMin * 60) : -1.f;
     w.state = MatchState::Playing;
-    setupBoss(w);
-    setupJungle(w);
+    if (!arena) {
+        setupBoss(w);
+        setupJungle(w);
+    } else {
+        w.ninaNext = -1.f;
+    }
     return true;
 }
 
@@ -216,7 +232,7 @@ static void doRespawn(World& w, Hero& h) {
     h.hp = h.maxHp;
     h.state = HeroState::Alive;
     h.invuln = w.bal->spawnProtect;
-    for (float& c : h.cd) c = 0;
+    for (int a = 0; a < AB_COUNT; a++) if (a != AB_SPECIAL) h.cd[a] = 0;   // a ultimate continua em recarga
     h.act = -1;
     h.stun = h.freeze = h.barrier = 0;
     h.blocking = false;
@@ -379,8 +395,40 @@ static void endMatch(World& w, uint8_t winner) {
     w.feed.push_back(fe);
 }
 
+static int arenaKills(const World& w, int t) {
+    int k = 0;
+    for (auto& h : w.heroes) if (h.active && h.team == t) k += h.stats.kills;
+    return k;
+}
+
+static void checkArenaVictory(World& w) {
+    int best = -1, bt = -1;
+    bool tie = false;
+    for (int t = 0; t < MAX_TEAMS; t++) {
+        if (!w.teams[t].active) continue;
+        int k = arenaKills(w, t);
+        if (k >= ARENA_KILLS) { endMatch(w, uint8_t(t)); return; }
+        if (k > best) { best = k; bt = t; tie = false; }
+        else if (k == best) tie = true;
+    }
+    if (w.timeLeft < 0) return;
+    if (w.state == MatchState::Playing) {
+        w.timeLeft -= SIM_DT;
+        if (w.timeLeft <= 0) {
+            w.timeLeft = 0;
+            if (!tie && bt >= 0) endMatch(w, uint8_t(bt));
+            else { w.state = MatchState::SuddenDeath; w.suddenLeft = w.bal->suddenDeath; }   // proximo abate decide
+        }
+    } else if (w.state == MatchState::SuddenDeath) {
+        if (!tie && bt >= 0) { endMatch(w, uint8_t(bt)); return; }
+        w.suddenLeft -= SIM_DT;
+        if (w.suddenLeft <= 0) endMatch(w, NO_TEAM);
+    }
+}
+
 static void checkVictory(World& w) {
     if (w.state == MatchState::Ended) return;
+    if (w.settings.mode == GameMode::Arena) { checkArenaVictory(w); return; }
     for (int t = 0; t < MAX_TEAMS; t++) {
         TeamState& ts = w.teams[t];
         if (!ts.active || ts.eliminated) continue;
@@ -463,6 +511,7 @@ void Sim::step() {
         Hero& h = w.heroes[i];
         for (auto& a : pending_[i]) {
             if (!h.active) continue;
+            if (w.settings.mode == GameMode::Arena && (a.type == ActionType::Recruit || a.type == ActionType::Build || a.type == ActionType::Command)) continue;
             switch (a.type) {
                 case ActionType::Recruit: recruit(w, i, a.arg); break;
                 case ActionType::Build: {
@@ -537,14 +586,19 @@ void Sim::step() {
         }
         h.prevInput = h.input;
     }
-    updateUnits(w);
-    updateBoss(w);
-    updateJungle(w);
-    updateStructures(w);
+    const bool arena = w.settings.mode == GameMode::Arena;
+    if (!arena) {
+        updateUnits(w);
+        updateBoss(w);
+        updateJungle(w);
+        updateStructures(w);
+    }
     updateProjectiles(w);
     powersWorldUpdate(w);
-    updateFlags(w);
-    updateEconomy(w);
-    freeWaves(w);
+    if (!arena) {
+        updateFlags(w);
+        updateEconomy(w);
+        freeWaves(w);
+    }
     checkVictory(w);
 }
