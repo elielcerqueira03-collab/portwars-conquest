@@ -251,7 +251,17 @@ void App::frame(float dt) {
                 toast(T(why.empty() ? "net.host_lost" : why.c_str()), 4);
             }
         }
-        drawBackdrop(dt);
+        // Configuracoes/Controles abertos pela pausa: a partida congelada fica visivel atras
+        if (inPauseMenu_ && session && session->map) {
+            const Snapshot& v = session->view();
+            gfx.beginWorld();
+            wr.draw(gfx, v, content.bal, session->localSlot, time_, settings.parallax && !settings.lowQuality);
+            gfx.endWorld(wr.shakeX(), wr.shakeY());
+            wr.drawOverlay(gfx, v, session->localSlot);
+            gfx.fill(0, 0, UI_W, UI_H, rgba(10, 8, 24, 150));
+        } else {
+            drawBackdrop(dt);
+        }
         updateMenus(dt);
         if (!running_) return;
         drawMenus();

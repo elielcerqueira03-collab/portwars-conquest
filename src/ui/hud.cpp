@@ -377,7 +377,7 @@ void App::updateGame(float dt) {
             if (input.actionHeld(e.a)) local_.held |= e.b;
             if (input.actionPressed(e.a)) local_.latched |= e.b;
         }
-        // dash universal: toque duplo esquerda/direita, Shift ou o botao remapeado
+        // dash universal: toque duplo esquerda/direita, Shift ou o botao remapeado (BTN_DASH = 128 em src/game/world.h)
         if (input.dashDoubleTap() || input.actionPressed(GA_DASH)) local_.latched |= BTN_DASH;
     }
 
@@ -525,8 +525,11 @@ void App::drawHud() {
             gfx.sprite(gfx.portraits[h.cls], 0, 0, 96, 96, px + 6, py + 4, false, 255, Color{}, 0, 32, 32);
         else gfx.icon(IC_HERO0 + h.cls, px + 7, py + 4, 2);
         int nx = px + 54;
-        hudTextOutline(gfx,nx, py, h.name, 1, teamC);
+        // nome com contraste: placa escura, texto quase branco e sublinhado na cor da equipe
         int lw = hudTextWidth(gfx,h.name, 1);
+        gfx.fillRounded(nx - 3, py - 3, lw + 6, 15, 4, rgba(8, 6, 16, 175));
+        hudTextOutline(gfx,nx, py, h.name, 1, rgba(255, 248, 240));
+        gfx.fill(nx, py + 11, lw, 2, teamC);
         gfx.hudIcon(HI_GEM, nx + lw + 4, py - 6, 20);
         hudTextOutline(gfx,nx + lw + 24, py, std::to_string(h.level), 1, rgba(214, 170, 255));
         // vida: um segmento a cada 20 pontos (como coracoes), inclinados
@@ -562,6 +565,10 @@ void App::drawHud() {
         gfx.skewBar(nx - 1, sy + sh + 4, xw + 2, 5, 2, kInk);
         gfx.skewBar(nx, sy + sh + 5, xw, 3, 1, rgba(46, 30, 70, 230));
         gfx.skewBar(nx, sy + sh + 5, int(xw * clampf(xpFrac, 0, 1)), 3, 1, rgba(176, 108, 255));
+        // experiencia com rotulo: o numero solto vira "150 XP" com icone
+        int xpx = nx + xw + 8;
+        gfx.hudIcon(HI_GEM, xpx, sy + sh + 1, 16, 255, rgba(176, 108, 255));
+        hudTextOutline(gfx,xpx + 17, sy + sh + 1, std::to_string(h.xp) + " " + T("hud.xp"), 0, rgba(214, 170, 255));
     }
 
     // centro: tempo grande, bandeiras como icones e vida dos nucleos em barras inclinadas
@@ -849,8 +856,17 @@ void App::drawHud() {
             uint8_t owners[MAX_FLAGS]; float xs[MAX_FLAGS], ys[MAX_FLAGS];
             for (int i = 0; i < v.numFlags; i++) { owners[i] = v.flags[i].owner; xs[i] = v.flags[i].x; ys[i] = v.flags[i].y; }
             const CastleDef& cd = m.castles[size_t(ci)];
-            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, (cd.x1 + cd.x2) * 0.5f, m.lanes.empty() ? 0.f : 96.f)) {
-                hudTextOutline(gfx,UI_W / 2, UI_H - 102, T("hud.flag_locked"), 1, rgba(255, 200, 140), Align::Center);
+            float cx = (cd.x1 + cd.x2) * 0.5f, band = m.lanes.empty() ? 0.f : 96.f;
+            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, cx, band)) {
+                // diz qual bandeira capturar antes (a mais proxima que ja pode)
+                int nextCap = -1; float nd = 1e9f;
+                for (int i = 0; i < v.numFlags; i++)
+                    if (owners[i] == NO_TEAM && flagCapturable(i, h.team, owners, xs, ys, v.numFlags, cx, band)) {
+                        float d = absf(xs[i] - h.x) + absf(ys[i] - h.y);
+                        if (d < nd) { nd = d; nextCap = i; }
+                    }
+                std::string lockedTxt = nextCap >= 0 ? withNum(T("hud.flag_locked_n"), nextCap + 1) : std::string(T("hud.flag_locked"));
+                hudTextOutline(gfx,UI_W / 2, UI_H - 102, lockedTxt, 1, rgba(255, 200, 140), Align::Center);
                 continue;
             }
         }
@@ -973,6 +989,26 @@ void App::drawScoreboard(bool full) {
     gfx.fill(26, 70, 3, 320, rgba(95, 216, 255, 120));
     gfx.fill(26, 70, 62, 2, rgba(255, 179, 71, 205));
     hudText(gfx,UI_W / 2, 80, T("score.title"), 2, rgba(255, 217, 119), Align::Center);
+    // pontos por equipe: mesma conta de teamScore em sim.cpp (bandeira 150, portao 200 x vida, nucleo 1000 x vida)
+    {
+        int pts[MAX_TEAMS] = {0, 0, 0, 0};
+        for (int t = 0; t < v.numTeams; t++) {
+            float sc = float(v.teams[t].flags) * 150.f;
+            for (auto& st : v.structs) {
+                if (st.team != t) continue;
+                if (st.type == ST_CORE) sc += 1000.f * float(st.hp) / std::max(1.f, float(st.maxHp));
+                else if (st.type == ST_GATE) sc += 200.f * float(st.hp) / std::max(1.f, float(st.maxHp));
+            }
+            pts[t] = int(sc);
+        }
+        int py = v.numTeams == 2 ? 84 : 96;
+        for (int t = 0; t < v.numTeams; t++) {
+            char pb[64];
+            std::snprintf(pb, sizeof pb, "%s %d %s", teamName(t).c_str(), pts[t], T("hud.points"));
+            int x = v.numTeams == 2 ? (t == 0 ? 60 : UI_W - 60) : 30 + t * (UI_W - 60) / std::max(1, int(v.numTeams));
+            hudText(gfx, x, py, pb, 0, teamColor(t, 1), v.numTeams == 2 && t == 1 ? Align::Right : Align::Left);
+        }
+    }
     // mapa tatico maior
     SDL_Texture* mini = wr.minimap(gfx);
     const Map& m = *session->map;
@@ -1060,16 +1096,32 @@ void App::drawResults() {
     hudText(gfx,UI_W / 2, bannerY + 22, title, 2, rgba(15, 11, 36), Align::Center, false);
     if (s.winner != NO_TEAM)
         hudText(gfx,UI_W / 2, 86, std::string(T("results.winner")) + ": " + teamName(s.winner), 1, teamColor(s.winner, 1), Align::Center);
-    hudText(gfx,UI_W / 2, 110, std::string(T("results.time")) + " " + std::to_string(int(s.time) / 60) + ":" + (int(s.time) % 60 < 10 ? "0" : "") + std::to_string(int(s.time) % 60),
+    // motivo do fim: nucleo destruido (todos os adversarios eliminados), pontos (tempo/surto) ou tempo esgotado
+    bool coreWin = s.winner != NO_TEAM;
+    for (int t = 0; t < s.numTeams; t++)
+        if (t != s.winner && s.teams[t].active && !s.teams[t].eliminated) coreWin = false;
+    const char* reasonKey = s.winner == NO_TEAM ? "results.reason.time" : (coreWin ? "results.reason.core" : "results.reason.points");
+    hudText(gfx,UI_W / 2, 104, std::string(T("results.reason")) + ": " + T(reasonKey), 0, rgba(191, 244, 255), Align::Center);
+    hudText(gfx,UI_W / 2, 118, std::string(T("results.time")) + " " + std::to_string(int(s.time) / 60) + ":" + (int(s.time) % 60 < 10 ? "0" : "") + std::to_string(int(s.time) % 60),
             0, rgba(220, 216, 240), Align::Center);
+    // experiencia ganha pelo heroi local nesta partida (rotulo no topo, sem competir com o MVP)
+    hudText(gfx,UI_W - 24, 118, std::string(T("results.xp")) + ": " + std::to_string(me.active ? int(me.xp) : 0), 0,
+            rgba(176, 108, 255), Align::Right);
     gfx.gradient(20, 128, UI_W - 40, 232, rgba(10, 8, 24, 190), rgba(10, 8, 24, 60));
     gfx.fill(20, 128, 3, 232, rgba(95, 216, 255, 120));
     gfx.fill(20, 128, 62, 2, rgba(255, 179, 71, 205));
     const char* cols[] = {"score.player", "K", "D", "A", "score.cap", "score.dmg", "score.heal", "score.built", "score.destroyed", "score.total"};
     int cx[] = {34, 236, 270, 304, 340, 386, 442, 494, 534, 584};
     for (int c = 0; c < 10; c++) hudText(gfx,cx[c], 138, T(cols[c]), 0, rgba(191, 244, 255), Align::Left, false);
+    // MVP: mais pontos de eliminacao + captura + destruicao
     int best = -1, bestScore = -1;
-    for (auto& o : s.heroes) if (o.active && o.stats.score() > bestScore) { bestScore = o.stats.score(); best = o.slot; }
+    for (auto& o : s.heroes) if (o.active) {
+        int mvpScore = o.stats.kills * 100 + o.stats.captures * 60 + o.stats.destroys * 50;
+        if (mvpScore > bestScore) { bestScore = mvpScore; best = o.slot; }
+    }
+    int activeCount = 0;
+    for (auto& o : s.heroes) if (o.active) activeCount++;
+    int rowH = activeCount <= 4 ? 42 : 24;   // 5-8 jogadores cabem sem invadir o MVP
     int y = 156;
     for (auto& o : s.heroes) {
         if (!o.active) continue;
@@ -1081,12 +1133,13 @@ void App::drawResults() {
                  std::string(T(kClassKeys[o.cls])) + " " + std::to_string(o.level), 0, rgba(154, 147, 184));
         int vals[] = {o.stats.kills, o.stats.deaths, o.stats.assists, o.stats.captures, int(o.stats.damage), int(o.stats.healing), o.stats.builds, o.stats.destroys, o.stats.score()};
         for (int c = 0; c < 9; c++) hudText(gfx,cx[c + 1], y + 4, std::to_string(vals[c]), 0, rgba(220, 216, 240));
-        y += 42;
+        y += rowH;
     }
+    int mvpY = std::max(330, 156 + activeCount * rowH + 4);
     if (best >= 0) {
-        gfx.glow(UI_W / 2, 344, 90, rgba(255, 217, 119), 55);
-        uiBand(UI_W / 2 - 124, 330, 248, 24, rgba(255, 179, 71, 205));
-        hudText(gfx,UI_W / 2, 336, std::string(T("results.mvp")) + ": " + s.heroes[best].name, 0, rgba(15, 11, 36), Align::Center, false);
+        gfx.glow(UI_W / 2, mvpY + 14, 90, rgba(255, 217, 119), 55);
+        uiBand(UI_W / 2 - 124, mvpY, 248, 24, rgba(255, 179, 71, 205));
+        hudText(gfx,UI_W / 2, mvpY + 6, std::string(T("results.mvp")) + ": " + s.heroes[best].name, 0, rgba(15, 11, 36), Align::Center, false);
     }
     static const char* buttons[2] = {"results.wait_host_btn", "results.menu"};
     static const char* rematch = "results.rematch";
