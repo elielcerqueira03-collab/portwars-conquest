@@ -1,5 +1,24 @@
 # Changelog
 
+## Não lançado: heróis HD, lote 1 (2026-12-01)
+
+Yohann, Pedragon e Leonhart refeitos no padrão HD do Elyel. Cada um tem um módulo em `tools/art/heroes_hd/<id>.py` e uma folha em `assets/sprites/heroes_v3/<id>.png`. O jogo carrega as folhas sozinho, sem recompilar. Cada herói tem um check numérico em `tools/art/heroes_hd/check_<id>.py`. Comparação no jogo em `art_review/hero_hd/lote1_jogo_*.png`.
+
+- **Yohann:**
+  - black power quase preto, redondo e largo, com borda em calombos de cachos;
+  - casaco longo azul-marinho e cachecol na cor da equipe;
+  - cajado de madeira com cristal de gelo que brilha;
+  - rastro de gelo nos golpes.
+- **Pedragon:**
+  - armadura quase branca, ombros mais largos e elmo de topo reto com listra dourada;
+  - escudo com borda dourada e centro na cor da equipe, sempre visível;
+  - martelo enorme de cabeça quadrada com faixa dourada;
+  - arco de impacto curto e poeira no Quebra-Terra.
+- **Leonhart:**
+  - elmo dourado com coroa de joias, juba de leão e visor vermelho;
+  - capa vermelha com forro na cor da equipe;
+  - espada clara com guarda dourada e arco dourado.
+
 ## Não lançado: fases 2 e 3 da revisão 0.14 (2026-11-30)
 
 Jogabilidade, visual neon, menus e HUD. A rede (`src/net`, `snapshot`, `src/server`) não foi alterada. Capturas em `docs/screenshots/fase2_3/`.

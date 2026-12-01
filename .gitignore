@@ -11,3 +11,6 @@ __pycache__/
 *.pyc
 *.log
 *.tmp
+
+# rascunhos do opencode na arte dos herois
+tools/art/heroes_hd/tmp/
