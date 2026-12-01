@@ -7,10 +7,21 @@
 
 #include "../game/balance.h"
 
-constexpr int UI_W = 640, UI_H = 480;       // resolucao fisica / interface
-constexpr int VIEW_W = 320, VIEW_H = 240;   // resolucao logica do mundo (ampliado 2x para a interface)
+// Largura da interface/mundo: 640x480 (4:3) no PC e portateis; no Switch (ou com PW_WIDE=1 no PC) a tela e 16:9
+// (854x480, mundo 427x240): o mapa mostra mais dos lados e o HUD vai para as bordas. A altura nao muda.
+// Definidas uma vez em Gfx::configureAspect(), antes de qualquer desenho.
+inline int UI_W = 640;
+constexpr int UI_H = 480;                   // resolucao fisica / interface
+inline int VIEW_W = 320;
+constexpr int VIEW_H = 240;                 // resolucao logica do mundo (ampliado 2x para a interface)
+constexpr int UI_BASE_W = 640;              // largura para a qual os menus foram desenhados
+inline int UI_OX = 0;                       // deslocamento horizontal para centralizar um layout de 640 numa tela mais larga
+inline int DRAW_OX = 0;                     // deslocamento aplicado a todo desenho (= UI_OX dentro de beginCentered)
+// fundos de tela cheia desenhados de dentro de uma tela centralizada (cobrem tambem as laterais)
+inline int fullX() { return -DRAW_OX; }
+inline int fullW() { return UI_W + 2 * DRAW_OX; }
 constexpr int BG_W = 320, BG_H = 240;       // tamanho das imagens de fundo (desenhadas ampliadas para VIEW)
-constexpr float WORLD_TO_UI = float(UI_W) / float(VIEW_W);   // conversao de coordenadas do mundo para a interface
+constexpr float WORLD_TO_UI = 2.f;   // conversao de coordenadas do mundo para a interface (mundo ampliado 2x)
 
 // Layout das folhas geradas por tools/gen_assets.py (manter sincronizado)
 enum HeroFrame { HF_IDLE0, HF_IDLE1, HF_RUN0, HF_RUN1, HF_RUN2, HF_RUN3, HF_JUMP, HF_FALL, HF_ATK0, HF_ATK1, HF_ATK2,
@@ -65,7 +76,20 @@ public:
     SDL_Renderer* r() const { return ren_; }
     SDL_Window* window() const { return win_; }
     void setScaleFill(bool fill);   // Video: Inteira/Preencher
+    // tela larga (16:9): ligada no Switch ou com PW_WIDE=1; chamada no inicio de init()
+    static void configureAspect();
+    static bool wide() { return UI_OX > 0; }   // vale tambem dentro de beginCentered (onde UI_W = 640)
+    // telas desenhadas para 640x480 (menus, pausa, resultados): numa tela larga ficam numa janela
+    // centralizada, com UI_W = 640 la dentro; o fundo deve ser pintado antes, na largura toda
+    void beginCentered();
+    void endCentered();
+    void dimSides(Color c);   // pinta so as faixas laterais da tela larga (fora da janela centralizada)
     bool scaleFill() const { return scaleFill_; }
+#ifdef __SWITCH__
+    bool useTarget() const { return true; }        // Switch: sempre desenha no alvo 640x480 e amplia no present
+#else
+    bool useTarget() const { return scaleFill_; }
+#endif
 
     void beginFrame();             // prepara o alvo do quadro (uiTarget_ no modo Preencher)
     void beginWorld();             // desenha no alvo 320x240
@@ -127,6 +151,7 @@ public:
     SDL_Texture* white = nullptr;
     SDL_Texture* uiFontTex[2] = {};      // corpo e titulo
     SDL_Texture* uiKitTex = nullptr, * logo = nullptr, * glassCard = nullptr;
+    SDL_Texture* skyStrip = nullptr;   // cor de cada linha do ceu do titulo (laterais da tela larga)
     SDL_Texture* titleSky = nullptr, * titleMountains = nullptr, * titleCastle = nullptr,
                * titleForest = nullptr, * titleForeground = nullptr, * titleWindows = nullptr;
 
@@ -142,6 +167,8 @@ private:
     int cw_ = 6, ch_ = 11, adv_ = 6;
     UiFontData uiFonts_[2];
     bool scaleFill_ = false;
+    int centeredDepth_ = 0, savedUiW_ = 0;
+    SDL_Texture* sharp_ = nullptr;   // alvo 2x da ampliacao nitida (modo Preencher)
     SDL_Texture* uiTarget_ = nullptr;   // alvo intermediario para modo Preencher
 };
 

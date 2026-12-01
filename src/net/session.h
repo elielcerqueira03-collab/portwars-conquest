@@ -113,6 +113,7 @@ public:
     bool networked() const override { return net_; }
     bool isOwner() const override { return !dedicated_ || ownerSlot() == localSlot; }
     int maxPlayers() const;
+    int smallerTeam(int except) const;   // time (0/1) com menos herois, sem contar a vaga 'except'
     Sim sim;
     uint16_t port() const { return port_; }
     int snapshotBytes = 0;

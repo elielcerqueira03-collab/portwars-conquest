@@ -195,7 +195,22 @@ void HostSession::configure(GameMode mode, const std::string& mapId, int timeLim
         else if (dedicated_ && s.kind != SlotKind::Human) s.ready = 0;
     }
     if (mode == GameMode::Coop) for (auto& s : lobby.slots) if (s.kind == SlotKind::Human) s.team = 0;
+    if (dedicated_ && (mode == GameMode::CastleWar || mode == GameMode::Training)) {
+        // servidor: vagas vazias nao viram bots, entao os jogadores se alternam entre os times
+        int n = 0;
+        for (int i = 0; i < MAX_HEROES; i++)
+            if (lobby.slots[i].kind == SlotKind::Human || lobby.slots[i].kind == SlotKind::Bot) lobby.slots[i].team = uint8_t(n++ % 2);
+    }
     lobbyTimer_ = 0;
+}
+
+int HostSession::smallerTeam(int except) const {
+    int count[2] = {0, 0};
+    for (int i = 0; i < MAX_HEROES; i++) {
+        const LobbySlot& s = lobby.slots[i];
+        if (i != except && (s.kind == SlotKind::Human || s.kind == SlotKind::Bot) && s.team < 2) count[s.team]++;
+    }
+    return count[1] < count[0] ? 1 : 0;
 }
 
 void HostSession::setSlotKind(int slot, SlotKind k) {
@@ -451,6 +466,9 @@ void HostSession::handle(NetEvent& ev) {
             sl.connected = true;
             if (!reconnect) { sl.ready = 0; sl.token = (tokenGen_ = tokenGen_ * 1103515245u + 12345u + uint32_t(target)) | 1u; }
             if (lobby.mode == GameMode::Coop) sl.team = 0;
+            // quem chega vai para o time com menos herois (no servidor as vagas vazias nao tem bots,
+            // e pela posicao da vaga os dois primeiros caiam no mesmo time)
+            else if (!reconnect && (lobby.mode == GameMode::CastleWar || lobby.mode == GameMode::Training)) sl.team = uint8_t(smallerTeam(target));
             if (dedicated_ && ownerSlot() < 0) lobby.owner = uint8_t(target);
             ByteWriter w;
             w.u8(MSG_WELCOME); w.u8(uint8_t(target)); w.u32(sl.token); w.u8(reconnect ? 1 : 0);

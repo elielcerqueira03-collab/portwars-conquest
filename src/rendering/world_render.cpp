@@ -300,11 +300,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     for (int l = 0; l < 4; l++) {
         if (!parallax && l > 1) break;
         float f = fac[l];
-        int ox = -int(std::fmod(camX * f, float(VIEW_W)));
+        int ox = -int(std::fmod(camX * f, float(BG_W)));   // imagem repetida no tamanho original (tela larga nao estica)
         int oy = int((camMaxY - camY) * f * 0.6f);
         // fundo apagado e frio: personagens e efeitos saltam na leitura do combate
         Color bgTint = l == 0 ? rgba(172, 172, 198) : rgba(142, 144, 178);
-        for (int k = 0; k < 2; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * VIEW_W, oy, false, 255, bgTint, 0, VIEW_W, VIEW_H);
+        for (int k = 0; k * BG_W + ox < VIEW_W; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * BG_W, oy, false, 255, bgTint, 0, BG_W, VIEW_H);
     }
     fx.ensure(g);
     fx.ambient(g, th, time, camX, camY, 0);

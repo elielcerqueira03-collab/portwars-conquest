@@ -66,8 +66,44 @@ SDL_Texture* Gfx::load(const std::string& rel, std::string& err) {
     return t;
 }
 
+void Gfx::configureAspect() {
+    bool wideScreen = false;
+#ifdef __SWITCH__
+    wideScreen = true;
+#endif
+    if (const char* w = std::getenv("PW_WIDE")) wideScreen = std::atoi(w) != 0;
+    if (wideScreen) {
+        UI_W = 854; VIEW_W = 427;                 // 16:9 com a mesma altura (480 / 240)
+        UI_OX = (UI_W - UI_BASE_W) / 2;
+    } else {
+        UI_W = UI_BASE_W; VIEW_W = UI_BASE_W / 2; UI_OX = 0;
+    }
+}
+
+void Gfx::beginCentered() {
+    if (centeredDepth_++ > 0 || !wide()) return;
+    // deslocamento nas primitivas (e nao viewport): brilhos e sombras podem passar da janela sem serem cortados
+    savedUiW_ = UI_W;
+    DRAW_OX = UI_OX;
+    UI_W = UI_BASE_W;
+}
+
+void Gfx::dimSides(Color c) {
+    if (!wide()) return;
+    fill(0, 0, UI_OX, UI_H, c);
+    fill(UI_OX + UI_BASE_W, 0, UI_W - UI_OX - UI_BASE_W, UI_H, c);
+}
+
+void Gfx::endCentered() {
+    if (centeredDepth_ <= 0 || --centeredDepth_ > 0 || savedUiW_ == 0) return;
+    UI_W = savedUiW_;
+    savedUiW_ = 0;
+    DRAW_OX = 0;
+}
+
 bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::string& err, bool fixedSize) {
     base_ = baseDir;
+    configureAspect();
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     Uint32 wf = SDL_WINDOW_SHOWN | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
     // janela 4:3 que cabe na area util do monitor (desconta barra de tarefas e bordas)
@@ -106,9 +142,16 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
     worldTarget = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, VIEW_W, VIEW_H);
     if (!worldTarget) { err = std::string("alvo de renderizacao: ") + SDL_GetError(); return false; }
-    // alvo do modo Preencher: ampliado com filtro linear (dica lida na criacao; nao exige SDL 2.0.12)
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    // alvo do modo Preencher. Ampliacao "sharp bilinear": o quadro vai 2x sem filtro para sharp_ (pixels exatos)
+    // e so sharp_ e reduzido com filtro linear ate a tela; em escalas como 1,5x nada borra e nenhum pixel
+    // fica com largura diferente. Sem sharp_, o proprio alvo e ampliado com filtro linear (como antes).
     uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W, UI_H);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    sharp_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W * 2, UI_H * 2);
+    if (!sharp_ && uiTarget_) {
+        SDL_DestroyTexture(uiTarget_);
+        uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W, UI_H);
+    }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (uiTarget_) SDL_SetTextureBlendMode(uiTarget_, SDL_BLENDMODE_BLEND);
     int imgFlags = IMG_INIT_PNG;
@@ -177,6 +220,40 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     logo = loadOptional("ui/logo.png");
     glassCard = loadOptional("ui/glass_card.png");
     titleSky = loadOptional("ui/title_sky.png");
+    if (wide()) {
+        // faixa 1 pixel de largura com a cor tipica de cada linha do ceu (sem estrelas): laterais da tela larga
+        if (SDL_Surface* raw = IMG_Load(joinPath(base_, "assets/ui/title_sky.png").c_str())) {
+            SDL_Surface* s = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0);
+            SDL_FreeSurface(raw);
+            if (s) {
+                SDL_Surface* strip = SDL_CreateRGBSurfaceWithFormat(0, 1, s->h, 32, SDL_PIXELFORMAT_RGBA32);
+                if (strip) {
+                    SDL_LockSurface(s);
+                    for (int y = 0; y < s->h; y++) {
+                        const Uint8* row = static_cast<const Uint8*>(s->pixels) + y * s->pitch;
+                        // media dos pixels mais escuros da linha (estrelas e lua ficam de fora)
+                        std::vector<int> lum(size_t(s->w));
+                        for (int x = 0; x < s->w; x++) lum[size_t(x)] = row[x * 4] + row[x * 4 + 1] + row[x * 4 + 2];
+                        std::vector<int> sorted = lum;
+                        size_t cut = size_t(s->w) * 9 / 10;   // fora os 10% mais claros (estrelas, lua)
+                        std::nth_element(sorted.begin(), sorted.begin() + long(cut), sorted.end());
+                        int med = sorted[cut];
+                        long r = 0, g = 0, b = 0, n = 0;
+                        for (int x = 0; x < s->w; x++)
+                            if (lum[size_t(x)] <= med) { r += row[x * 4]; g += row[x * 4 + 1]; b += row[x * 4 + 2]; n++; }
+                        Uint8* o = static_cast<Uint8*>(strip->pixels) + y * strip->pitch;
+                        o[0] = Uint8(r / std::max(1L, n)); o[1] = Uint8(g / std::max(1L, n)); o[2] = Uint8(b / std::max(1L, n)); o[3] = 255;
+                    }
+                    SDL_UnlockSurface(s);
+                    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+                    skyStrip = SDL_CreateTextureFromSurface(ren_, strip);
+                    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+                    SDL_FreeSurface(strip);
+                }
+                SDL_FreeSurface(s);
+            }
+        }
+    }
     titleMountains = loadOptional("ui/title_mountains.png");
     titleCastle = loadOptional("ui/title_castle.png");
     titleWindows = loadOptional("ui/title_windows.png");
@@ -222,7 +299,7 @@ const UiGlyph& Gfx::uiGlyph(uint32_t cp, int size) const {
 void Gfx::shutdown() {
     SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons, abilityIcons,
                            uiFontTex[0], uiFontTex[1], uiKitTex, logo, glassCard, titleSky, titleMountains, titleCastle,
-                           titleWindows, titleForest, titleForeground};
+                           titleWindows, titleForest, titleForeground, sharp_, skyStrip};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
@@ -242,12 +319,16 @@ void Gfx::shutdown() {
 
 void Gfx::setScaleFill(bool fill) {
     scaleFill_ = fill;
+#ifdef __SWITCH__
+    // Switch: as duas opcoes passam pelo alvo intermediario (ver present); nunca escala inteira (720/480 = 1,5)
+    fill = true;
+#endif
     if (ren_) SDL_RenderSetIntegerScale(ren_, fill ? SDL_FALSE : SDL_TRUE);
 }
 
 void Gfx::beginFrame() {
     // no modo Preencher a interface inteira e desenhada num alvo 640x480 e depois ampliada para a tela
-    if (scaleFill_ && uiTarget_) {
+    if (useTarget() && uiTarget_) {
         SDL_SetRenderTarget(ren_, uiTarget_);
         SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
         SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
@@ -266,7 +347,7 @@ void Gfx::beginWorld() {
 }
 
 void Gfx::endWorld(int sx, int sy) {
-    SDL_SetRenderTarget(ren_, (scaleFill_ && uiTarget_) ? uiTarget_ : nullptr);
+    SDL_SetRenderTarget(ren_, (useTarget() && uiTarget_) ? uiTarget_ : nullptr);
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
     SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
     SDL_RenderClear(ren_);
@@ -275,7 +356,7 @@ void Gfx::endWorld(int sx, int sy) {
 }
 
 void Gfx::present() {
-    if (scaleFill_ && uiTarget_) {
+    if (useTarget() && uiTarget_) {
         int outW = UI_W, outH = UI_H;
         SDL_GetRendererOutputSize(ren_, &outW, &outH);
         SDL_SetRenderTarget(ren_, nullptr);
@@ -287,7 +368,14 @@ void Gfx::present() {
         if (dstW > outW) { dstW = outW; dstH = outW * UI_H / UI_W; }
         int dstX = (outW - dstW) / 2, dstY = (outH - dstH) / 2;
         SDL_Rect dst{dstX, dstY, dstW, dstH};
-        SDL_RenderCopy(ren_, uiTarget_, nullptr, &dst);
+        if (sharp_) {
+            SDL_SetRenderTarget(ren_, sharp_);
+            SDL_RenderCopy(ren_, uiTarget_, nullptr, nullptr);   // 2x sem filtro
+            SDL_SetRenderTarget(ren_, nullptr);
+            SDL_RenderCopy(ren_, sharp_, nullptr, &dst);          // reducao suave ate a tela
+        } else {
+            SDL_RenderCopy(ren_, uiTarget_, nullptr, &dst);
+        }
         SDL_SetRenderTarget(ren_, nullptr);
     }
     SDL_RenderPresent(ren_);
@@ -295,7 +383,7 @@ void Gfx::present() {
 
 bool Gfx::screenshot(const std::string& path) {
     // no modo Preencher o quadro final esta no alvo intermediario (a janela so recebe a copia no present)
-    if (scaleFill_ && uiTarget_) {
+    if (useTarget() && uiTarget_) {
         SDL_SetRenderTarget(ren_, uiTarget_);
         SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, UI_W, UI_H, 32, SDL_PIXELFORMAT_RGBA32);
         if (!s) return false;
@@ -315,20 +403,20 @@ bool Gfx::screenshot(const std::string& path) {
 
 void Gfx::fill(int x, int y, int w, int h, Color c) {
     SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, c.a);
-    SDL_Rect rc{x, y, w, h};
+    SDL_Rect rc{x + DRAW_OX, y, w, h};
     SDL_RenderFillRect(ren_, &rc);
 }
 
 void Gfx::frame(int x, int y, int w, int h, Color c) {
     SDL_SetRenderDrawColor(ren_, c.r, c.g, c.b, c.a);
-    SDL_Rect rc{x, y, w, h};
+    SDL_Rect rc{x + DRAW_OX, y, w, h};
     SDL_RenderDrawRect(ren_, &rc);
 }
 
 void Gfx::sprite(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 alpha, Color tint,
                  double angle, int dw, int dh) {
     SDL_Rect src{sx, sy, sw, sh};
-    SDL_Rect dst{dx, dy, dw ? dw : sw, dh ? dh : sh};
+    SDL_Rect dst{dx + DRAW_OX, dy, dw ? dw : sw, dh ? dh : sh};
     SDL_SetTextureAlphaMod(t, alpha);
     SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
     if (flip || angle != 0) SDL_RenderCopyEx(ren_, t, &src, &dst, angle, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
@@ -340,7 +428,7 @@ void Gfx::sprite(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy,
 void Gfx::flash(SDL_Texture* t, int sx, int sy, int sw, int sh, int dx, int dy, bool flip, Uint8 amount, double angle, int dw, int dh) {
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_ADD);
     SDL_SetTextureAlphaMod(t, amount);
-    SDL_Rect src{sx, sy, sw, sh}, dst{dx, dy, dw > 0 ? dw : sw, dh > 0 ? dh : sh};
+    SDL_Rect src{sx, sy, sw, sh}, dst{dx + DRAW_OX, dy, dw > 0 ? dw : sw, dh > 0 ? dh : sh};
     SDL_RenderCopyEx(ren_, t, &src, &dst, angle, nullptr, flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     SDL_SetTextureAlphaMod(t, 255);
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
@@ -374,7 +462,7 @@ int Gfx::text(int x, int y, const std::string& s, int scale, Color c, Align a, b
             if (cp != ' ') {
                 int g = glyph(cp);
                 SDL_Rect src{(g % 16) * cw_, (g / 16) * ch_, cw_, ch_};
-                SDL_Rect dst{cx + (pass == 0 ? scale : 0), y - 2 * scale + (pass == 0 ? scale : 0), cw_ * scale, ch_ * scale};
+                SDL_Rect dst{cx + DRAW_OX + (pass == 0 ? scale : 0), y - 2 * scale + (pass == 0 ? scale : 0), cw_ * scale, ch_ * scale};
                 SDL_RenderCopy(ren_, font, &src, &dst);
             }
             cx += adv_ * scale;
@@ -413,10 +501,10 @@ int Gfx::textUi(int x, int y, const std::string& s, int size, Color c, Align a, 
                 SDL_Rect src{g.x, g.y, g.w, g.h};
                 float off = pass ? 0.f : 1.f;
 #if SDL_VERSION_ATLEAST(2, 0, 10)
-                SDL_FRect dst{cx + off, float(y) + float(g.yoff) / sc + off, float(g.w) / sc, float(g.h) / sc};
+                SDL_FRect dst{cx + float(DRAW_OX) + off, float(y) + float(g.yoff) / sc + off, float(g.w) / sc, float(g.h) / sc};
                 SDL_RenderCopyF(ren_, t, &src, &dst);
 #else
-                SDL_Rect dst{int(cx + off), y + int(float(g.yoff) / sc + off), int(float(g.w) / sc + 0.5f), int(float(g.h) / sc + 0.5f)};
+                SDL_Rect dst{int(cx + off) + DRAW_OX, y + int(float(g.yoff) / sc + off), int(float(g.w) / sc + 0.5f), int(float(g.h) / sc + 0.5f)};
                 SDL_RenderCopy(ren_, t, &src, &dst);
 #endif
             }
@@ -466,7 +554,7 @@ constexpr float kPi = 3.14159265358979323846f;
 SDL_Color sc(Color c) { return SDL_Color{c.r, c.g, c.b, c.a}; }
 void srect(SDL_Renderer* ren, int x, int y, int w, int h, SDL_Color c) {
     if (w <= 0 || h <= 0) return;
-    SDL_Rect rc{x, y, w, h};
+    SDL_Rect rc{x + DRAW_OX, y, w, h};
     SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
     SDL_RenderFillRect(ren, &rc);
 }

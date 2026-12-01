@@ -496,11 +496,16 @@ void App::drawGame() {
     if (screen_ == Screen::Results) return;
     drawHud();
     const SnapHero& h = v.heroes[session->localSlot];
-    if (h.active && h.state == uint8_t(HeroState::Dead)) drawRespawn();
+    // telas por cima do jogo com layout de 640x480: escurecem a tela larga toda e ficam centralizadas
+    auto centered = [&](auto&& draw, Uint8 dim) {
+        (void)dim;   // os fundos dessas telas usam fullX()/fullW() e cobrem a tela larga toda
+        gfx.beginCentered(); draw(); gfx.endCentered();
+    };
+    if (h.active && h.state == uint8_t(HeroState::Dead)) centered([&] { drawRespawn(); }, 150);
     if (radialOpen_) drawRadial();
-    if (input.actionHeld(GA_MAP) && !paused_) drawScoreboard(true);
+    if (input.actionHeld(GA_MAP) && !paused_) centered([&] { drawScoreboard(true); }, 0);
     if (tutorial_) drawTutorial();
-    if (paused_) drawPause();
+    if (paused_) centered([&] { drawPause(); }, 155);
 }
 
 static void bar(Gfx& g, int x, int y, int w, int h, float frac, Color c, Color back = rgba(20, 16, 30, 220)) {
@@ -979,12 +984,12 @@ void App::drawRespawn() {
     const Snapshot& v = session->view();
     const SnapHero& h = v.heroes[session->localSlot];
     // tela escurecida (sem caixa), faixa central e cartoes inclinados
-    gfx.fill(0, 0, UI_W, UI_H, rgba(6, 4, 14, 150));
+    gfx.fill(fullX(), 0, fullW(), UI_H, rgba(6, 4, 14, 150));
     for (int i = 0; i < 24; i++) {
         Uint8 a = Uint8(150 - i * 6);
-        gfx.fill(0, 96 + i, UI_W, 1, rgba(6, 4, 14, a)); gfx.fill(0, 354 - i, UI_W, 1, rgba(6, 4, 14, a));
+        gfx.fill(fullX(), 96 + i, fullW(), 1, rgba(6, 4, 14, a)); gfx.fill(fullX(), 354 - i, fullW(), 1, rgba(6, 4, 14, a));
     }
-    gfx.fill(0, 120, UI_W, 210, rgba(6, 4, 14, 140));
+    gfx.fill(fullX(), 120, fullW(), 210, rgba(6, 4, 14, 140));
     hudTextOutline(gfx,UI_W / 2, 106, T("respawn.title"), 2, rgba(255, 110, 110), Align::Center);
     hudTextOutline(gfx,UI_W / 2, 132, std::string(T("respawn.in")) + " " + std::to_string((h.respawn10 + 9) / 10) + " s", 3, Color{}, Align::Center);
     int pending = h.pendingClass < CL_COUNT ? h.pendingClass : h.cls;
@@ -1048,7 +1053,7 @@ void App::drawScoreboard(bool full) {
     SDL_Texture* mini = wr.minimap(gfx);
     const Map& m = *session->map;
     int mw = UI_W - 100, mh = std::max(24, m.h * mw / m.w);
-    SDL_Rect dst{50, 104, mw, mh};
+    SDL_Rect dst{50 + DRAW_OX, 104, mw, mh};
     SDL_RenderCopy(gfx.r(), mini, nullptr, &dst);
     float k = float(mw) / m.pixelW();
     const SnapHero& me = v.heroes[session->localSlot];
@@ -1075,14 +1080,14 @@ void App::drawScoreboard(bool full) {
 void App::drawPause() {
     pauseAnim_ = std::min(1.f, pauseAnim_ + 0.12f);
     float e = easeOut(pauseAnim_);
-    gfx.fill(0, 0, UI_W, UI_H, rgba(10, 8, 24, 155));
-    gfx.gradient(0, 0, UI_W, UI_H, rgba(27, 22, 64, 130), rgba(74, 47, 132, 70));
-    gfx.gradient(0, UI_H / 2, UI_W, UI_H / 2, rgba(74, 47, 132, 0), rgba(210, 69, 127, 55));
+    gfx.fill(fullX(), 0, fullW(), UI_H, rgba(10, 8, 24, 155));
+    gfx.gradient(fullX(), 0, fullW(), UI_H, rgba(27, 22, 64, 130), rgba(74, 47, 132, 70));
+    gfx.gradient(fullX(), UI_H / 2, fullW(), UI_H / 2, rgba(74, 47, 132, 0), rgba(210, 69, 127, 55));
     if (pauseScore_) { drawScoreboard(true); uiFooter(TK("hint.back")); return; }
     int slide = int((1.f - e) * -420.f);
-    uiCard(160 + slide, 60, 320, 362, 244, 0.0);
-    gfx.glow(320 + slide, 92, 82, rgba(255, 121, 168), 40);
-    hudText(gfx, 320 + slide, 76, T("pause.title"), 2, rgba(255, 217, 119), Align::Center);
+    uiCard(UI_W / 2 - 160 + slide, 60, 320, 362, 244, 0.0);
+    gfx.glow(UI_W / 2 + slide, 92, 82, rgba(255, 121, 168), 40);
+    hudText(gfx, UI_W / 2 + slide, 76, T("pause.title"), 2, rgba(255, 217, 119), Align::Center);
     gfx.fill(280 + slide, 104, 80, 2, rgba(255, 179, 71, 205));
     static const char* keysOff[6] = {"pause.resume", "pause.objectives", "pause.settings", "pause.controls", "pause.restart", "pause.leave"};
     static const char* keysNet[5] = {"pause.resume", "pause.objectives", "pause.settings", "pause.controls", "pause.leave"};
@@ -1093,13 +1098,13 @@ void App::drawPause() {
         int shift = int(6.f * (1.f - std::min(1.f, std::abs(dy))));
         uiListItem(190 + slide + shift, y, 260, 30, T(offlinePausable_ ? keysOff[i] : keysNet[i]), i == pauseSel_, -1, false);
     }
-    hudText(gfx, 320 + slide, 372, T(offlinePausable_ ? "pause.offline" : "pause.online"), 0, rgba(191, 244, 255), Align::Center);
+    hudText(gfx, UI_W / 2 + slide, 372, T(offlinePausable_ ? "pause.offline" : "pause.online"), 0, rgba(191, 244, 255), Align::Center);
     uiFooter(TK("hint.menu"));
     if (pauseConfirm_ >= 0) {
-        gfx.fill(0, 0, UI_W, UI_H, rgba(8, 6, 20, 150));
+        gfx.fill(fullX(), 0, fullW(), UI_H, rgba(8, 6, 20, 150));
         uiCard(176, 164, 288, 150, 248, 0.0);
-        hudText(gfx, 320, 182, T("pause.confirm"), 1, rgba(255, 217, 119), Align::Center);
-        hudText(gfx, 320, 208, T("pause.confirm_desc"), 0, rgba(200, 196, 226), Align::Center);
+        hudText(gfx, UI_W / 2, 182, T("pause.confirm"), 1, rgba(255, 217, 119), Align::Center);
+        hudText(gfx, UI_W / 2, 208, T("pause.confirm_desc"), 0, rgba(200, 196, 226), Align::Center);
         uiListItem(200, 236, 240, 26, T("pause.no"), pauseConfirm_ == 0, -1, true);
         uiListItem(200, 270, 240, 26, T("pause.yes"), pauseConfirm_ == 1, -1, true);
     }
@@ -1117,9 +1122,9 @@ void App::drawResults() {
     const Snapshot& s = session->latest();
     const SnapHero& me = s.heroes[session->localSlot];
     float e = easeOut(std::min(1.f, screenTime_ / 0.45f));
-    gfx.fill(0, 0, UI_W, UI_H, rgba(15, 11, 36, 175));
-    gfx.gradient(0, 0, UI_W, UI_H / 2, rgba(27, 22, 64, 170), rgba(74, 47, 132, 55));
-    gfx.gradient(0, UI_H / 2, UI_W, UI_H / 2, rgba(74, 47, 132, 20), rgba(210, 69, 127, 80));
+    gfx.fill(fullX(), 0, fullW(), UI_H, rgba(15, 11, 36, 175));
+    gfx.gradient(fullX(), 0, fullW(), UI_H / 2, rgba(27, 22, 64, 170), rgba(74, 47, 132, 55));
+    gfx.gradient(fullX(), UI_H / 2, fullW(), UI_H / 2, rgba(74, 47, 132, 20), rgba(210, 69, 127, 80));
     std::string title;
     Color tc = rgba(255, 217, 119);
     if (s.winner == NO_TEAM) title = T("results.draw");
@@ -1127,7 +1132,7 @@ void App::drawResults() {
     else { title = T("results.defeat"); tc = rgba(255, 59, 92); }
     int bannerY = int((1.f - e) * -86.f);
     gfx.glow(UI_W / 2, bannerY + 38, 190, tc, 60);
-    uiBand(0, bannerY, UI_W, 76, rgba(tc.r, tc.g, tc.b, 210));
+    uiBand(fullX(), bannerY, fullW(), 76, rgba(tc.r, tc.g, tc.b, 210));
     hudText(gfx,UI_W / 2, bannerY + 22, title, 2, rgba(15, 11, 36), Align::Center, false);
     if (s.winner != NO_TEAM)
         hudText(gfx,UI_W / 2, 86, std::string(T("results.winner")) + ": " + teamName(s.winner), 1, teamColor(s.winner, 1), Align::Center);

@@ -230,12 +230,12 @@ void WorldFx::fog(Gfx& g, int theme, float time, float camX, float camY) {
     static const Color tint[4] = {rgba(160, 125, 220), rgba(120, 190, 175), rgba(220, 140, 150), rgba(125, 175, 225)};
     Color c = tint[theme < 0 || theme > 3 ? 0 : theme];
     for (int band = 0; band < 2; band++) {
-        float scroll = wrap(time * (band ? 2.6f : 1.7f) + camX * (band ? 0.13f : 0.06f), float(VIEW_W));
+        float scroll = wrap(time * (band ? 2.6f : 1.7f) + camX * (band ? 0.13f : 0.06f), float(BG_W));
         int x = -int(scroll);
         int y = 40 + band * 78 + int(std::sin(time * 0.21f + band * 2.3f) * 5.f) - int(camY * 0.04f);
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k * BG_W + x < VIEW_W; k++)
             g.sprite(assets.sheet, fx2::FOG_X, fx2::FOG_Y, fx2::FOG_W, fx2::FOG_H,
-                     x + k * VIEW_W, y, false, band ? 21 : 26, c, 0, VIEW_W, 52);
+                     x + k * BG_W, y, false, band ? 21 : 26, c, 0, BG_W, 52);
     }
 }
 

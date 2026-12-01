@@ -14,7 +14,7 @@ struct Settings {
     int musicVol = 60, sfxVol = 80;
     bool lowQuality = false, particles = true, parallax = true, shake = true;
     bool hudHints = true, rumble = true, bigText = false, reduceFlashes = false;
-#if defined(__aarch64__) || defined(__arm__)
+#if (defined(__aarch64__) || defined(__arm__)) && !defined(__SWITCH__)
     bool scaleFill = false;         // Video: Escala Inteira (portatil 640x480 ja e 1:1; evita uma copia extra por quadro)
 #else
     bool scaleFill = true;          // Video: Preencher no PC (tela cheia sem faixas pretas grossas)

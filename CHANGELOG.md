@@ -1,5 +1,16 @@
 # Changelog
 
+## Não lançado: tela 16:9 nítida no Switch e times equilibrados no online (2026-12-01)
+
+- **Switch em tela cheia de verdade:** o jogo agora desenha em 16:9 (854x480 lógicos, mundo 427x240), em vez de um 640x480 pequeno no meio.
+  - **No jogo:** o mapa mostra mais dos lados e o HUD fica nas bordas da tela larga.
+  - **Menus, pausa, placar, renascimento e resultados:** continuam no layout de 640, centralizados, com o fundo cobrindo a largura toda.
+  - **Céu do título:** as laterais estendem a cor de cada linha (sem lua nem estrelas repetidas) e as emendas são suaves.
+  - **Cenário e névoa:** se repetem no tamanho original, sem esticar.
+- **Ampliação nítida ("sharp bilinear"):** o quadro vai 2x sem filtro e só depois é reduzido suavemente até a tela. Em 1,5x (720p) e 2,25x (1080p na TV) a arte fica nítida, sem borrão e sem pixels de larguras diferentes. Vale também para o modo Preencher do PC.
+- **Para desenvolvimento:** `PW_WIDE=1` simula a tela larga no PC.
+- **Salas online:** quem entra numa Guerra de Castelos ou num Treino vai para o time com menos heróis. No servidor as vagas vazias não viram bots, e pela posição da vaga os dois primeiros jogadores caíam no mesmo time ("Cada equipe precisa de ao menos um herói").
+
 ## 0.15.0: pacotes novos e Nintendo Switch (2026-12-01)
 
 - **Versão 0.15.0:** Windows, Linux x64, R36S (PortMaster) e o servidor dedicado foram recompilados com tudo das notas abaixo (Arena PvP, poderes v2, animação v2, vozes e dash).

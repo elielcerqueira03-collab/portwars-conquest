@@ -63,9 +63,8 @@ Roda só em Switch desbloqueado, com Atmosphère e Homebrew Menu. Não é uma ve
 **Como funciona:**
 - **Dados:** vão dentro do `.nro`.
 - **Saves e `log.txt`:** ficam em `sdmc:/switch/PortWarsConquest/`.
-- **Tela:** ocupa a tela inteira, no portátil e na TV.
+- **Tela:** ocupa a tela inteira em 16:9 (854x480 lógicos), no portátil e na TV. O mapa mostra mais dos lados, e os menus ficam centralizados. A ampliação é nítida: 2x sem filtro e depois redução suave.
 - **Controles:** Joy-Con e Pro Controller funcionam como os controles do PC. O botão de baixo do losango confirma.
-- **Toque:** a tela de toque serve para clicar nos menus.
 - **Rede:** LAN e online usam o Wi-Fi do console.
 
 **Para compilar:**

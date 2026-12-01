@@ -240,7 +240,9 @@ void App::frame(float dt) {
         else updateResults(dt);
         if (!running_) return;
         drawGame();
-        if (screen_ == Screen::Results) drawResults();
+        if (screen_ == Screen::Results) {
+            gfx.beginCentered(); drawResults(); gfx.endCentered();
+        }
     } else {
         // sessao de rede continua rodando nas telas de lobby/conexao
         // (Configuracoes/Controles abertos pela pausa de uma partida local: a simulacao fica congelada)
@@ -268,7 +270,9 @@ void App::frame(float dt) {
         }
         updateMenus(dt);
         if (!running_) return;
+        gfx.beginCentered();   // menus foram desenhados para 640x480 (centralizados na tela larga)
         drawMenus();
+        gfx.endCentered();
     }
     if (toastTime_ > 0 && !toast_.empty()) {
         int w = gfx.textUiWidth(toast_, 0) + 28;

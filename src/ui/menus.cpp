@@ -229,23 +229,28 @@ void App::drawBackdrop(float dt) {
         float cam = time_ * 18.f;
         static const float fac[4] = {0.f, 0.2f, 0.45f, 0.8f};
         for (int l = 0; l < 4; l++) {
-            int ox = -int(std::fmod(cam * fac[l], float(VIEW_W)));
-            for (int k = 0; k < 2; k++) gfx.sprite(gfx.bg[0][l], 0, 0, BG_W, BG_H, ox + k * VIEW_W, 0, false, 255, Color{}, 0, VIEW_W, VIEW_H);
+            int ox = -int(std::fmod(cam * fac[l], float(BG_W)));
+            for (int k = 0; k * BG_W + ox < VIEW_W; k++) gfx.sprite(gfx.bg[0][l], 0, 0, BG_W, BG_H, ox + k * BG_W, 0, false, 255, Color{}, 0, BG_W, VIEW_H);
         }
         gfx.endWorld(0, 0);
         return;
     }
     float p = screen_ == Screen::Title ? std::min(1.f, screenTime_ / 1.15f) : 1.f;
     float drift = settings.parallax ? std::sin(time_ * 0.22f) * 9.f : 0.f;
-    auto layer = [&](SDL_Texture* t, float fac, float start, float dur, float slide, int extraX = 0) -> float {
+    // as artes da abertura tem 640x480: na tela larga ficam centralizadas; as camadas continuas (ceu, montanhas,
+    // floresta) se repetem para cobrir as laterais, as com objeto unico (castelo, herois) nao
+    const int AW = UI_BASE_W;
+    auto layer = [&](SDL_Texture* t, float fac, float start, float dur, float slide, bool tile = true) -> float {
         if (!t) return 0.f;
         float a = std::max(0.f, std::min(1.f, (p - start) / dur));
         if (a <= 0.f) return 0.f;
         float e = easeOut(a);
-        int ox = -int(drift * fac) + extraX;
+        int ox = -int(drift * fac) + UI_OX;
         int oy = int((1.f - e) * slide);
-        for (int k = -1; k <= 1; k++)
-            gfx.sprite(t, 0, 0, UI_W, UI_H, ox + k * UI_W, oy, false, Uint8(e * 255.f));
+        // na tela larga a copia da direita vai espelhada: a emenda continua e a lua/estrelas do canto
+        // esquerdo da arte nao reaparecem na lateral direita
+        for (int k = tile ? -1 : 0; k <= (tile ? 1 : 0); k++)
+            gfx.sprite(t, 0, 0, AW, UI_H, ox + k * AW, oy, Gfx::wide() && k == 1, Uint8(e * 255.f));
         return e;
     };
     auto fog = [&](int y, Uint8 alpha, float speed) {
@@ -259,16 +264,41 @@ void App::drawBackdrop(float dt) {
         }
     };
 
-    layer(gfx.titleSky, 0.08f, 0.f, 0.26f, 12.f);
+    if (Gfx::wide() && gfx.titleSky) {
+        // ceu na tela larga: a arte nao emenda nas bordas; as laterais esticam uma faixa fina da propria borda
+        // (o degrade continua e a lua/estrelas nao se repetem)
+        float a = std::max(0.f, std::min(1.f, p / 0.26f));
+        if (a > 0.f) {
+            float e = easeOut(a);
+            int ox = -int(drift * 0.08f), oy = int((1.f - e) * 12.f);
+            Uint8 al = Uint8(e * 255.f);
+            SDL_Texture* side = gfx.skyStrip ? gfx.skyStrip : gfx.titleSky;
+            int sw = gfx.skyStrip ? 1 : 12;
+            gfx.sprite(side, 0, 0, sw, UI_H, 0, oy, false, al, Color{}, 0, UI_OX + ox + 2, UI_H);
+            gfx.sprite(side, 0, 0, sw, UI_H, UI_OX + AW + ox - 2, oy, false, al, Color{}, 0, UI_W - (UI_OX + AW + ox) + 4, UI_H);
+            gfx.sprite(gfx.titleSky, 0, 0, AW, UI_H, UI_OX + ox, oy, false, al);
+            if (gfx.skyStrip) {
+                // emendas suaves: a cor da faixa avanca sobre as bordas da arte, sumindo aos poucos
+                const int F = 48, step = 4;
+                for (int i = 0; i < F; i += step) {
+                    Uint8 fa = Uint8(al * (1.f - float(i) / F));
+                    gfx.sprite(gfx.skyStrip, 0, 0, 1, UI_H, UI_OX + ox + i, oy, false, fa, Color{}, 0, step, UI_H);
+                    gfx.sprite(gfx.skyStrip, 0, 0, 1, UI_H, UI_OX + AW + ox - i - step, oy, false, fa, Color{}, 0, step, UI_H);
+                }
+            }
+        }
+    } else {
+        layer(gfx.titleSky, 0.08f, 0.f, 0.26f, 12.f);
+    }
     layer(gfx.titleMountains, 0.22f, 0.20f, 0.28f, 16.f);
     fog(268, 55, 6.f);
-    float ce = layer(gfx.titleCastle, 0.42f, 0.40f, 0.28f, 20.f);
+    float ce = layer(gfx.titleCastle, 0.42f, 0.40f, 0.28f, 20.f, !Gfx::wide());
     if (gfx.titleWindows && ce > 0.f) {
         float pulse = 0.68f + 0.20f * std::sin(time_ * 0.85f) + 0.09f * std::sin(time_ * 2.3f);
-        int ox = -int(drift * 0.42f);
+        int ox = -int(drift * 0.42f) + UI_OX;
         int oy = int((1.f - ce) * 20.f);
-        for (int k = -1; k <= 1; k++)
-            gfx.sprite(gfx.titleWindows, 0, 0, UI_W, UI_H, ox + k * UI_W, oy, false, Uint8(ce * pulse * 255.f));
+        for (int k = Gfx::wide() ? 0 : -1; k <= (Gfx::wide() ? 0 : 1); k++)
+            gfx.sprite(gfx.titleWindows, 0, 0, AW, UI_H, ox + k * AW, oy, false, Uint8(ce * pulse * 255.f));
     }
     fog(332, 68, 9.f);
     layer(gfx.titleForest, 0.70f, 0.56f, 0.28f, 24.f);
@@ -278,7 +308,7 @@ void App::drawBackdrop(float dt) {
 
     float cyc = std::fmod(time_, 12.f);
     if (cyc < 1.1f) {
-        int sx = 452 + int(cyc * 62.f), sy = 74 + int(cyc * 38.f);
+        int sx = UI_OX + 452 + int(cyc * 62.f), sy = 74 + int(cyc * 38.f);
         for (int i = 0; i < 18; i++)
             gfx.fill(sx - i, sy - int(i * 0.6f), 2, 1, rgba(191, 244, 255, Uint8(170 * (18 - i) / 18.f)));
         gfx.glow(sx, sy, 7, rgba(191, 244, 255), 80);
@@ -294,9 +324,10 @@ void App::drawBackdrop(float dt) {
     if (screen_ != Screen::Title) {
         // a cena recua inteira (o castelo nao disputa atencao com o texto) e escurece mais atras da lista
         gfx.fill(0, 0, UI_W, UI_H, rgba(8, 6, 20, 140));
+        if (UI_OX > 0) gfx.fill(0, 0, UI_OX, UI_H, rgba(8, 6, 20, 110));   // lateral da tela larga, atras da lista
         for (int x = 0; x < 336; x += 8) {
             int a = 110 - int(x * 0.3f);
-            gfx.fill(x, 0, 8, UI_H, rgba(8, 6, 20, a));
+            gfx.fill(UI_OX + x, 0, 8, UI_H, rgba(8, 6, 20, a));
         }
         gfx.gradient(0, 0, UI_W, 44, rgba(8, 6, 20, 95), rgba(8, 6, 20, 0));
         gfx.gradient(0, UI_H - 46, UI_W, 46, rgba(8, 6, 20, 0), rgba(8, 6, 20, 155));
