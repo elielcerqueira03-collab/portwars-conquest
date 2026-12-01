@@ -1,6 +1,7 @@
 // IA dos herois-bot: utilidade para escolher objetivos + micro de combate por classe.
 // A dificuldade muda frequencia de decisao, tempo de reacao, uso de habilidades e coordenacao.
 #include <cmath>
+#include <cstdlib>
 
 #include "sim.h"
 
@@ -93,6 +94,9 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     auto finish = [&]() { br.lastButtons = out.buttons; };
 
     if (h.state == HeroState::Eliminated) { finish(); return; }
+    // desenvolvimento: PW_OLD_ARENA_BOT=<mascara de slots> usa o cerebro antigo nesses slots (para comparar)
+    static const int oldMask = std::getenv("PW_OLD_ARENA_BOT") ? std::atoi(std::getenv("PW_OLD_ARENA_BOT")) : 0;
+    if (w.settings.mode == GameMode::Arena && !(oldMask & (1 << slot))) { botArena(w, slot, all, out); return; }   // luta pura: cerebro proprio
 
     // recrutamento e construcao (tambem enquanto morto, no caso de recrutar)
     br.recruitCheck -= SIM_DT;

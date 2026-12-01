@@ -50,7 +50,7 @@ endif()
 # ---------------------------------------------------------------- nucleo (sem SDL)
 set(CORE_SRC
   src/core/json.cpp src/core/log.cpp src/core/paths.cpp src/core/loc.cpp
-  src/game/balance.cpp src/game/map.cpp src/game/physics.cpp src/game/combat.cpp src/game/powers.cpp src/game/units.cpp
+  src/game/balance.cpp src/game/map.cpp src/game/physics.cpp src/game/combat.cpp src/game/powers.cpp src/game/bot_arena.cpp src/game/units.cpp
   src/game/structures.cpp src/game/bot.cpp src/game/boss.cpp src/game/jungle.cpp src/game/sim.cpp src/game/snapshot.cpp
   src/net/net.cpp src/net/session.cpp src/net/online.cpp src/server/server.cpp src/save/save.cpp src/headless.cpp)
 add_library(pwcore STATIC ${CORE_SRC})

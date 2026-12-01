@@ -1,5 +1,41 @@
 # Changelog
 
+## Não lançado: IA de luta da Arena (2026-12-01)
+
+Cérebro próprio para os bots da Arena (`src/game/bot_arena.cpp`), no lugar da IA de Guerra de Castelos, que lá não tinha objetivo e ficava parada.
+
+- **Escolha de alvo:** a pontuação leva em conta:
+  - a distância real, incluindo a altura;
+  - a vida do alvo;
+  - se o alvo está atordoado ou congelado (vira prioridade para punir);
+  - se ele está ocupado brigando com outro (o bot entra como terceiro na briga);
+  - quem acabou de bater nele (vingança);
+  - quantos outros bots já caçam o mesmo alvo (anti-bando).
+
+  Há histerese para não ficar trocando de alvo.
+- **Leitura de golpes:** o bot conhece o alcance de cada habilidade (caixa do golpe, raio, projétil e o desenho dos poderes v2) e a fase do golpe inimigo.
+  - **Preparação:** bloqueia (no Elyel, o aparo perfeito sai natural), esquiva, usa a defesa própria, dá dash ou pula. Se o básico dele sai antes, troca golpe.
+  - **Recuperação:** pune.
+  - **Percepção humana:** cada golpe é percebido uma vez, só depois do tempo de reação. Golpes lentos (pesado, ultimate) são defendidos; os básicos rápidos, não.
+- **Ultimate inimiga:** a cena de 0,6 s serve de aviso; o bot foge ou se defende.
+- **Ataque:**
+  - escolhe a habilidade pronta que alcança agora, pelo dano esperado, com bônus para punir golpe errado e alvo travado;
+  - mira os projéteis prevendo a altura do alvo quando o tiro chegar;
+  - cancela o básico na habilidade quando o básico acerta (combo);
+  - guarda a ultimate para o golpe que mata, o alvo travado ou dois ou mais inimigos juntos.
+- **Distância:**
+  - o corpo a corpo cola no alcance da arma e, depois de golpear, recua um passo ou pula para um golpe aéreo;
+  - o atirador fica a 110–150 px, foge de quem encosta e muda de andar atrás do alvo;
+  - só desengaja com pouca vida quando há 2 ou mais inimigos em cima (a arena não tem cura).
+- **Dificuldade:** muda o tempo de reação (0,11 a 0,42 s) e a chance de aproveitar cada oportunidade.
+- **Arena com teto:** antes, dava para escalar a parede e ficar fora de alcance.
+- **Medição:** em duelos bot contra bot com o mesmo herói, o cérebro novo venceu **55 contra 32** do antigo, já trocando os lados para não ter vantagem de spawn. Numa partida de 4 bots, os abates foram de 41 para 98 em tempo parecido.
+- **Testes:** `arena_bots_fight` (66 no total).
+- **Diagnóstico** (`pwtests`):
+  - `PW_AI_DUEL=1` roda o duelo de IA;
+  - `PW_AI_DBG=1` mostra distância, golpes, acertos e bloqueios;
+  - `PW_OLD_ARENA_BOT=<máscara de slots>` usa o cérebro antigo para comparar.
+
 ## Não lançado: modo Arena PvP (2026-12-01)
 
 - **Modo novo, Arena PvP** (`GameMode::Arena`): só jogadores, sem tropas, castelos, torres, bandeiras, chefe, monstros da selva nem bots.

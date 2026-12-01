@@ -18,6 +18,11 @@ struct BotBrain {
     int8_t blockFace = 1;
     uint16_t lastButtons = 0;
     uint32_t seq = 0;
+    // arena (bot_arena.cpp)
+    int aTarget = -1;
+    float aRetarget = 0, aDisengage = 0, aDance = 0;
+    int8_t aStrafe = 1;
+    int aThreatKey = -1;   // golpe inimigo ja percebido (reage uma vez por golpe)
 };
 
 class Sim {
@@ -114,6 +119,7 @@ Vec2 laneGoal(const World& w, const Unit& u, float dir);
 
 // bots
 void botUpdate(World& w, int slot, BotBrain* brains, InputCmd& out, std::vector<ActionCmd>& actions);
+void botArena(World& w, int slot, BotBrain* brains, InputCmd& out);   // IA de luta da Arena PvP
 
 // utilitarios
 bool canCapture(const World& w, int flag, int team);   // bandeira neutra na frente de avanco da equipe

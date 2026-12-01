@@ -1671,6 +1671,89 @@ TEST(arena_pvp_mode) {
     return ok;
 }
 
+
+// arena com 4 bots: mede abates em 3 minutos (bots precisam cacar, nao ficar parados)
+TEST(arena_bots_fight) {
+    bool ok = true;
+    int totalKills = 0, finished = 0;
+    float totalTime = 0;
+    for (uint32_t seed = 1; seed <= 4; seed++) {
+        MatchSettings ms;
+        ms.mode = GameMode::Arena; ms.mapId = "arena"; ms.timeLimitMin = 6;
+        for (int i = 0; i < 4; i++) {
+            SlotConfig& c = ms.slots[i];
+            c.used = true; c.bot = true; c.cls = uint8_t((i * 3 + seed) % CL_COUNT); c.team = uint8_t(i); c.name = "B" + std::to_string(i);
+        }
+        Sim s; std::string err;
+        CHECK(s.init(ms, gContent.find("arena"), &gContent.bal, seed, err));
+        int t = 0;
+        for (; t < 30 * 180 && s.w.state != MatchState::Ended; t++) { s.step(); s.w.feed.clear(); }
+        int k = 0;
+        for (auto& h : s.w.heroes) if (h.active) k += h.stats.kills;
+        totalKills += k; totalTime += float(t) / 30.f;
+        if (s.w.state == MatchState::Ended) finished++;
+    }
+    std::printf("  arena bots: %d abates em %.0f s (4 partidas), %d terminaram\n", totalKills, totalTime, finished);
+    CHECK(totalKills >= 20);   // bots ativos: pelo menos ~5 abates por partida de 3 minutos
+    return ok;
+}
+
+
+// duelo de IA na arena (so com PW_AI_DUEL=1): cerebro novo (slot 0) contra o slot 1 (antigo se PW_OLD_ARENA_BOT=2)
+TEST(arena_ai_duel) {
+    bool ok = true;
+    if (!std::getenv("PW_AI_DUEL")) return ok;
+    int w0 = 0, w1 = 0, draws = 0;
+    for (int c = 0; c < CL_COUNT; c++)
+        for (uint32_t seed = 1; seed <= 6; seed++) {
+            MatchSettings ms;
+            ms.mode = GameMode::Arena; ms.mapId = "arena"; ms.timeLimitMin = 3;
+            for (int i = 0; i < 2; i++) {
+                SlotConfig& sc = ms.slots[i];
+                sc.used = true; sc.bot = true; sc.cls = uint8_t(c); sc.team = uint8_t(i); sc.name = "D" + std::to_string(i);
+            }
+            Sim s; std::string err;
+            if (!s.init(ms, gContent.find("arena"), &gContent.bal, seed * 97 + c, err)) continue;
+            for (int t = 0; t < 30 * 200 && s.w.state != MatchState::Ended; t++) { s.step(); s.w.feed.clear(); }
+            int k0 = s.w.heroes[0].stats.kills, k1 = s.w.heroes[1].stats.kills;
+            if (k0 > k1) w0++; else if (k1 > k0) w1++; else draws++;
+        }
+    std::printf("  duelo de IA (mesmo heroi, 8x6): slot0 venceu %d, slot1 venceu %d, empates %d\n", w0, w1, draws);
+    return ok;
+}
+
+
+// diagnostico do duelo (so com PW_AI_DBG=1)
+TEST(arena_ai_dbg) {
+    bool ok = true;
+    if (!std::getenv("PW_AI_DBG")) return ok;
+    for (int c = 0; c < CL_COUNT; c++) {
+        MatchSettings ms;
+        ms.mode = GameMode::Arena; ms.mapId = "arena"; ms.timeLimitMin = 3;
+        for (int i = 0; i < 2; i++) {
+            SlotConfig& sc = ms.slots[i];
+            sc.used = true; sc.bot = true; sc.cls = uint8_t(c); sc.team = uint8_t(i); sc.name = "D" + std::to_string(i);
+        }
+        Sim s; std::string err;
+        if (!s.init(ms, gContent.find("arena"), &gContent.bal, 11 + c, err)) continue;
+        double sumDx = 0, sumDy = 0; int n = 0, acts = 0, closeN = 0, hits = 0, blocks = 0;
+        for (int t = 0; t < 30 * 200 && s.w.state != MatchState::Ended; t++) {
+            s.step();
+            for (auto& e : s.w.events) { if (e.type == EV_HIT && e.b == 1) hits++; if (e.type == EV_BLOCK) blocks++; if (e.type == EV_SWING || e.type == EV_SLASH) acts++; }
+            s.w.feed.clear();
+            const Hero& a = s.w.heroes[0]; const Hero& b = s.w.heroes[1];
+            if (a.state == HeroState::Alive && b.state == HeroState::Alive) {
+                float dx = absf(a.body.pos.x - b.body.pos.x), dy = absf(a.body.pos.y - b.body.pos.y);
+                sumDx += dx; sumDy += dy; n++;
+                if (dx < 40 && dy < 20) closeN++;
+            }
+        }
+        std::printf("  cls %d: abates %d x %d | dist media %.0f / %.0f | perto %.0f%% | golpes %d acertos %d bloqueios %d\n", c,
+                    s.w.heroes[0].stats.kills, s.w.heroes[1].stats.kills, n ? sumDx / n : 0, n ? sumDy / n : 0, n ? 100.0 * closeN / n : 0, acts, hits, blocks);
+    }
+    return ok;
+}
+
 int main(int argc, char** argv) {
     // uso: pwtests [--data <pasta>] [filtro]
     std::string filter, dataArg;
