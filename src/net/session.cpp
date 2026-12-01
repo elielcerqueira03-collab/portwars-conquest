@@ -241,7 +241,12 @@ bool lobbyCanStart(const LobbyState& lobby, const Content* content, std::string&
         if (s.kind == SlotKind::Human && !s.ready && i != assumeReadySlot) { why = "lobby.err_ready"; return false; }
         if ((s.kind == SlotKind::Human || s.kind == SlotKind::Bot) && s.team < MAX_TEAMS) count[s.team]++;
     }
-    if (lobby.mode == GameMode::FourKingdoms) {
+    if (lobby.mode == GameMode::Arena) {
+        // arena: cada um por si, com pelo menos 2 jogadores
+        int total = 0;
+        for (int t = 0; t < 4; t++) { total += count[t]; if (count[t] > 1) { why = "lobby.err_ffa_teams"; return false; } }
+        if (total < 2) { why = "lobby.err_arena_players"; return false; }
+    } else if (lobby.mode == GameMode::FourKingdoms) {
         for (int t = 0; t < 4; t++) if (count[t] > 1) { why = "lobby.err_ffa_teams"; return false; }
     } else if (lobby.mode != GameMode::Coop) {
         if (count[0] == 0 || count[1] == 0) { why = "lobby.err_teams"; return false; }

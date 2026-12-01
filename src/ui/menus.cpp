@@ -14,6 +14,7 @@ static const int kTimes[] = {5, 10, 15, 20, 0};
 static const char* kDiffKeys[] = {"diff.easy", "diff.normal", "diff.hard"};
 static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel", "class.carolyna"};
 static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop, GameMode::Arena};
+static constexpr int kLanModeCount = int(sizeof(kLanModes) / sizeof(kLanModes[0]));
 
 // linhas de cada aba (ids): 0 idioma 1 musica 2 efeitos 3 qualidade 4 particulas 5 parallax 6 fps 7 tremor 8 visual
 // 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar
@@ -456,8 +457,8 @@ void App::updateMenus(float dt) {
                 int r = sel_ - off;
                 if (setupRoom && sel_ == 0) {
                     int mi = 0;
-                    for (int k = 0; k < 4; k++) if (kLanModes[k] == setupMode_) mi = k;
-                    setupMode_ = kLanModes[(mi + dx + 4) % 4];
+                    for (int k = 0; k < kLanModeCount; k++) if (kLanModes[k] == setupMode_) mi = k;
+                    setupMode_ = kLanModes[(mi + dx + kLanModeCount) % kLanModeCount];
                     setupMap_ = 0;
                 } else if (r == 0) { int n = std::max<int>(1, int(mapsFor(setupMode_).size())); setupMap_ = (setupMap_ + dx + n) % n; }
                 else if (r == 1) setupTime_ = (setupTime_ + dx + 5) % 5;
@@ -628,8 +629,8 @@ void App::updateMenus(float dt) {
                     for (int k = 0; k < 5; k++) if (kTimes[k] == L.timeLimit) ti = k;
                     if (lobbySel_ == 0) {
                         int m = 0;
-                        for (int k = 0; k < 4; k++) if (kLanModes[k] == L.mode) m = k;
-                        GameMode nm = kLanModes[(m + dx + 4) % 4];
+                        for (int k = 0; k < kLanModeCount; k++) if (kLanModes[k] == L.mode) m = k;
+                        GameMode nm = kLanModes[(m + dx + kLanModeCount) % kLanModeCount];
                         auto nmaps = mapsFor(nm);
                         session->configureRoom(nm, nmaps.empty() ? L.mapId : nmaps[0], L.timeLimit, L.difficulty);
                     } else if (lobbySel_ == 1 && !maps.empty()) session->configureRoom(L.mode, maps[size_t((mi + dx + int(maps.size())) % int(maps.size()))], L.timeLimit, L.difficulty);

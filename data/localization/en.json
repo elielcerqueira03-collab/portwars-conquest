@@ -162,6 +162,7 @@
  "lobby.err_teams": "Each team needs at least one hero",
  "lobby.err_owner": "Only the room owner can start",
   "lobby.err_ffa_teams": "In Four Kingdoms each kingdom has one hero",
+  "lobby.err_arena_players": "The Arena needs at least 2 players",
   "lobby.owner": "Owner",
   "net.connect_failed": "Could not connect",
  "net.host_lost": "Connection to host lost",
