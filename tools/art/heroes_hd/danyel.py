@@ -259,7 +259,7 @@ def parts(p, team):
 
 
 # ---------------------------------------------------------------- poses
-def tweak_poses(P):
+def _tweak_base(P):
     for n in P:
         P[n]["sword"] = 0.0
     for n in ("atkA_strike", "atkB_strike", "heavy_strike", "cast_release"):
@@ -298,3 +298,21 @@ def frame_override(name, P, team):
     nb = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
     img[a & ~nb] = (0, 0, 0, 0)
     return Image.fromarray(img, "RGBA")
+
+def _coreo(P):
+    """Disparo do Danyel: mira firme na antecipacao e recuo forte no tiro."""
+    for n, dxx, ln in (("atkA_antic", 0.6, -0.6), ("atkB_antic", 0.6, -0.6), ("heavy_antic", 0.8, -0.8),
+                       ("atkA_smear", -0.8, 0.4), ("atkB_smear", -0.8, 0.4), ("heavy_smear", -1.0, 0.6)):
+        if n in P:
+            P[n]["dx"] = P[n].get("dx", 0) + dxx
+            P[n]["lean"] = ln
+            P[n]["sword"] = 0.0
+            P[n]["arc"] = None
+    for n in ("atkA_smear", "atkB_smear", "heavy_smear"):
+        if n in P:
+            P[n]["flash"] = True
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

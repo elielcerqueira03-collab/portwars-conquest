@@ -337,3 +337,20 @@ def parts(p, team):
     else:
         parts.append((glove, 2.6))
     return parts, rnd(hipy)
+
+def _coreo(P):
+    """Golpes do Leonhart: estocada em avanco longo e corte ascendente."""
+    R = H.restyle
+    R(P, "atkA_antic", lean=-1.6, ffoot=(19.4, 31.0), bfoot=(11.0, 31.0), fhand=(16.4, 20.4), sword=-10.0)
+    R(P, "atkA_wind", lean=-1.0, fhand=(17.4, 20.6), sword=-5.0)
+    R(P, "atkA_smear", lean=2.4, dx=-2.4, ffoot=(23.0, 31.0), fhand=(22.6, 20.0), sword=0.0, arc=(-12.0, 0.0, 0.5))
+    R(P, "atkA_strike", lean=3.6, dx=-3.6, ffoot=(25.6, 31.0), bfoot=(9.0, 31.0), fhand=(26.4, 19.6), sword=0.0, arc=(-15.0, 3.0, 0.8))
+    R(P, "atkA_follow", lean=2.6, ffoot=(24.6, 31.0), fhand=(24.6, 21.4), sword=8.0)
+    R(P, "atkB_antic", lean=-0.6, bob=2, crouch=2, fhand=(20.6, 27.6), sword=75.0)
+    R(P, "atkB_smear", lean=1.4, fhand=(23.0, 21.0), sword=-10.0, arc=(75.0, -10.0, 0.9))
+    R(P, "atkB_strike", lean=2.0, bob=-1, fhand=(23.6, 14.6), sword=-85.0, arc=(70.0, -85.0, 1.0))
+    R(P, "atkB_follow", lean=1.2, bob=-1, fhand=(22.6, 14.0), sword=-100.0)
+
+
+def tweak_poses(P):
+    _coreo(P)

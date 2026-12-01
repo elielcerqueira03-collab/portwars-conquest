@@ -43,7 +43,7 @@ def extra_ramps(team):
     return {"gold": PRAMPS["gold"], "leather": PRAMPS["leather"], "visor": PRAMPS["visor"]}
 
 
-def tweak_poses(P):
+def _tweak_base(P):
     P["idle0"]["sword"] = -72.0
     P["idle1"]["sword"] = -72.0
     P["idle2"]["sword"] = -72.0
@@ -431,3 +431,21 @@ def frame_override(name, P, team):
                                  sword=90.0, blen=6.0, glow=0.0, hurt=True), team)
         return H.recenter(base.transpose(Image.Transpose.ROTATE_90))
     return render_ped(P[name], team)
+
+def _coreo(P):
+    """Golpes do Pedragon: martelada lateral larga e martelada por cima que crava no chao."""
+    R = H.restyle
+    R(P, "atkA_antic", lean=-2.6, fhand=(13.4, 21.4), sword=172.0, crouch=1)
+    R(P, "atkA_wind", lean=-2.0, fhand=(14.4, 20.6), sword=160.0)
+    R(P, "atkA_smear", lean=1.4, fhand=(20.6, 19.0), sword=-20.0, arc=(172.0, -20.0, 1.0))
+    R(P, "atkA_strike", lean=2.8, dx=-3.2, fhand=(24.0, 20.6), sword=12.0, arc=(160.0, 12.0, 1.0))
+    R(P, "atkB_antic", lean=-1.6, bob=-1, crouch=0, fhand=(18.0, 12.4), bhand=(16.0, 13.4), sword=-100.0)
+    R(P, "atkB_wind", lean=-1.0, bob=-1, crouch=0, fhand=(18.6, 13.4), bhand=(16.6, 14.2), sword=-98.0)
+    R(P, "atkB_smear", lean=1.2, bob=1, crouch=1, fhand=(22.0, 17.6), bhand=(19.4, 18.4), sword=-20.0, arc=(-100.0, -20.0, 1.0))
+    R(P, "atkB_strike", lean=2.4, bob=3, crouch=4, fhand=(23.6, 25.0), bhand=(21.0, 25.4), sword=70.0, arc=(-100.0, 70.0, 1.0))
+    R(P, "atkB_follow", lean=1.6, bob=3, crouch=3, fhand=(24.0, 27.0), bhand=(21.6, 27.2), sword=85.0)
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

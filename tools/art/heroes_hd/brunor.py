@@ -230,7 +230,7 @@ def parts(p, team):
 
 
 # ---------------------------------------------------------------- poses
-def tweak_poses(P):
+def _tweak_base(P):
     for n in ("idle0", "idle1", "idle2", "idle3"):
         P[n]["sword"] = -70.0
         P[n]["axe2"] = -110.0
@@ -274,3 +274,27 @@ def frame_override(name, P, team):
     nb = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
     img[a & ~nb] = (0, 0, 0, 0)
     return Image.fromarray(img, "RGBA")
+
+def _coreo(P):
+    """Golpes do Brunor: gancho largo, machadada dupla por cima e salto esmagador."""
+    R = H.restyle
+    R(P, "atkA_antic", lean=-2.6, fhand=(13.6, 20.4), sword=175.0, axe2=-140.0, crouch=1)
+    R(P, "atkA_wind", lean=-1.8, fhand=(14.6, 19.4), sword=160.0, axe2=-130.0)
+    R(P, "atkA_smear", lean=1.6, fhand=(20.4, 18.6), sword=-30.0, axe2=-120.0, arc=(175.0, -30.0, 0.9))
+    R(P, "atkA_strike", lean=3.0, dx=-3.0, fhand=(24.4, 20.6), sword=10.0, axe2=-110.0, arc=(160.0, 10.0, 1.0))
+    R(P, "atkA_follow", lean=2.2, fhand=(22.6, 25.0), sword=60.0, axe2=-100.0)
+    R(P, "atkB_antic", lean=-1.6, bob=-1, crouch=0, fhand=(18.6, 12.6), bhand=(14.4, 13.2), sword=-105.0, axe2=-95.0)
+    R(P, "atkB_wind", lean=-1.0, bob=-1, crouch=0, fhand=(19.4, 13.6), bhand=(15.2, 14.0), sword=-100.0, axe2=-95.0)
+    R(P, "atkB_smear", lean=1.4, bob=1, crouch=1, fhand=(22.6, 18.4), bhand=(19.6, 19.0), sword=-20.0, axe2=-30.0, arc=(-105.0, -20.0, 0.9))
+    R(P, "atkB_strike", lean=2.6, bob=3, crouch=4, fhand=(24.0, 25.4), bhand=(21.0, 25.8), sword=62.0, axe2=70.0, arc=(-100.0, 62.0, 1.0))
+    R(P, "atkB_follow", lean=1.6, bob=3, crouch=3, fhand=(24.6, 27.4), bhand=(21.4, 27.6), sword=80.0, axe2=85.0)
+    R(P, "heavy_antic", bob=-2, lean=-1.4, fhand=(17.4, 11.6), bhand=(14.0, 12.4), sword=-95.0, axe2=-90.0)
+    R(P, "heavy_smear", bob=0, lean=1.6, fhand=(21.6, 16.0), bhand=(18.8, 16.6), sword=-30.0, axe2=-25.0, arc=(-95.0, -30.0, 1.0))
+    R(P, "air_slash", sword=40.0, axe2=-60.0, arc=(-120.0, 40.0, 1.0))
+    R(P, "hurt_air", axe2=-170.0)
+    R(P, "dead_fly", axe2=-175.0)
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

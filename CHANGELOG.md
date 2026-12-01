@@ -1,5 +1,27 @@
 # Changelog
 
+## Não lançado: animação v2 dos heróis (2026-12-01)
+
+- **9 quadros novos por herói** (as folhas HD passam de 48 para 57 colunas, sem mudar a ordem das antigas):
+  - antecipação e borrão de movimento para o golpe A, o golpe B e o golpe pesado;
+  - golpe aéreo;
+  - dor no ar, quando o herói é lançado;
+  - corpo voando na morte.
+- **Golpe em 6 fases** (antes eram 3 ou 4): antecipação exagerada, preparação, borrão, golpe, continuação e volta. No ar, o básico usa o golpe aéreo.
+- **Golpes próprios por herói** (`_coreo` em cada módulo de `tools/art/heroes_hd/`, com o auxiliar `H.restyle`):
+  - **Brunor:** gancho largo e machadada dupla por cima.
+  - **Pedragon:** martelada lateral e martelada que crava no chão.
+  - **Leonhart:** estocada em avanço longo e corte ascendente.
+  - **Carolyna:** estocada com as duas mãos e varrida baixa.
+  - **Vithur:** postura baixa, estocada reta e corte reverso com a segunda adaga.
+  - **Yohann:** cutucada com o cristal e giro do cajado.
+  - **Danyel:** recuo forte no disparo.
+  - **Elyel:** mantém o padrão de espada, com os quadros novos.
+- **Morte:** o corpo é arremessado para trás girando, faz um arco, cai deitado uns 60 px adiante e levanta poeira.
+- **Herói lançado por golpe:** usa a pose de dor no ar.
+- O jogo detecta a folha v2 de cada herói. Folhas antigas continuam funcionando.
+- Captura: `docs/screenshots/poderes_v2/golpe_brunor_sequencia.png`. Prévia dos golpes: `art_review/hero_hd/golpes_v2.png`.
+
 ## Não lançado: pulo fluido, cortes com luz e reação a dano (2026-12-01)
 
 - **Pulo mais solto:**

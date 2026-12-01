@@ -56,6 +56,9 @@ FRAMES = [
     "block", "hurt0", "hurt1", "dead0", "dead1", "dead2",
     "roll0", "roll1", "roll2", "roll3", "wall", "dash",
     "prejump", "skid", "turn", "runstart", "respawn0", "respawn1", "victory",
+    # animacao v2 (colunas 48..56): antecipacao e borrao dos golpes, golpe aereo, dor no ar e corpo voando
+    "atkA_antic", "atkA_smear", "atkB_antic", "atkB_smear", "heavy_antic", "heavy_smear",
+    "air_slash", "hurt_air", "dead_fly",
 ]
 
 
@@ -292,6 +295,15 @@ def pose(**kw):
     return p
 
 
+def restyle(P, name, arc=None, **kw):
+    """Coreografia propria de um heroi: troca campos de uma pose (coordenadas da celula, nao S())."""
+    if name not in P:
+        return
+    P[name].update(kw)
+    if arc is not None:
+        P[name]["arc"] = arc
+
+
 def S(x, y):
     return (x * 0.8, y * 0.8)
 
@@ -336,6 +348,29 @@ def poses():
     P["heavy_recover"] = pose(lean=1.2, bob=2, crouch=2, dx=-1.0, ffoot=S(26, 39), bfoot=S(13, 39), fhand=S(28, 31), bhand=S(16, 30), sword=30.0, glow=0.7, cape=1.5)
     P["heavy_strike"]["arc"] = (-160.0, 27.0, 1.0)
     P["heavy_recover"]["arc"] = (-50.0, 30.0, 0.6)
+    # ---- animacao v2: antecipacao exagerada, borrao entre preparacao e golpe, golpe aereo, dor no ar, corpo voando
+    P["atkA_antic"] = pose(lean=-2.4, bob=1, crouch=1, ffoot=S(23, 39), bfoot=S(13, 39), fhand=(15.6, 15.6), bhand=S(13, 27),
+                           sword=-150.0, glow=0.9, cape=-1.2)
+    P["atkA_smear"] = pose(lean=1.2, dx=-1.6, ffoot=S(27, 39), bfoot=S(12, 39), fhand=(21.0, 14.6), bhand=S(14, 27), sword=-62.0,
+                           glow=1.0, cape=1.2)
+    P["atkA_smear"]["arc"] = (-150.0, -62.0, 0.9)
+    P["atkB_antic"] = pose(lean=-0.8, bob=2, crouch=2, ffoot=S(24, 39), bfoot=S(13, 39), fhand=S(23, 34), bhand=S(13, 29),
+                           sword=70.0, glow=0.9, cape=0.2)
+    P["atkB_smear"] = pose(lean=1.6, bob=1, dx=-1.6, ffoot=S(27, 39), bfoot=S(12, 39), fhand=(23.0, 22.0), bhand=S(15, 28),
+                           sword=18.0, glow=1.0, cape=1.6)
+    P["atkB_smear"]["arc"] = (70.0, 18.0, 0.9)
+    P["heavy_antic"] = pose(lean=-2.8, bob=-1, ffoot=S(23, 39), bfoot=S(14, 39), fhand=(15.0, 13.6), bhand=(17.4, 14.4),
+                            sword=-172.0, glow=1.0, cape=-1.8)
+    P["heavy_smear"] = pose(lean=1.8, bob=1, crouch=1, dx=-2.2, ffoot=S(27, 39), bfoot=S(12, 39), fhand=(21.4, 15.2), bhand=(19.0, 16.4),
+                            sword=-70.0, glow=1.0, cape=1.8)
+    P["heavy_smear"]["arc"] = (-172.0, -70.0, 1.0)
+    P["air_slash"] = pose(bob=-1, lean=1.6, ffoot=(19.8, 26.4), bfoot=(13.4, 27.4), fhand=(23.6, 19.4), bhand=(11.0, 18.0),
+                          sword=24.0, glow=1.0, cape=-1.6)
+    P["air_slash"]["arc"] = (-110.0, 24.0, 1.0)
+    P["hurt_air"] = pose(lean=-3.2, bob=-1, ffoot=(21.4, 28.0), bfoot=(12.6, 26.6), fhand=(20.6, 14.4), bhand=(9.6, 15.4),
+                         sword=-160.0, head=(-1, -1), cape=3.0, hurt=True)
+    P["dead_fly"] = pose(lean=-3.6, ffoot=(22.4, 27.0), bfoot=(14.0, 29.4), fhand=(22.6, 13.8), bhand=(8.8, 17.0),
+                         sword=-175.0, glow=0.1, head=(-1, -1), cape=3.5, hurt=True)
     P["cast_wind"] = pose(lean=-0.8, ffoot=S(24, 39), bfoot=S(14, 39), fhand=S(17, 28), bhand=S(22, 22), sword=-100.0, glow=0.9)
     P["cast_release"] = pose(lean=1.8, ffoot=S(26, 39), bfoot=S(13, 39), fhand=S(16, 28), bhand=S(31, 24), sword=-110.0, glow=1.0, cape=1.5)
     P["cast_hold"] = pose(lean=1.4, ffoot=S(26, 39), bfoot=S(13, 39), fhand=S(16, 28), bhand=S(31, 25), sword=-110.0, glow=1.0, cape=1.2)

@@ -431,7 +431,7 @@ _RUN = ("run0", "run1", "run2", "run3", "run4", "run5")
 _CAST = ("cast_wind", "cast_release", "cast_hold", "cast_recover")
 
 
-def tweak_poses(P):
+def _tweak_base(P):
     """Ajusta o angulo do cajado e marca os quadros de magia / cristal forte."""
     angle = {"runstart": -82.0, "jump": -86.0, "apex": -92.0, "fall": -90.0,
              "prejump": -88.0, "land": -84.0, "skid": -96.0, "turn": -92.0,
@@ -486,3 +486,16 @@ def frame_override(name, P, team):
             if inside(q):
                 img[q[1], q[0]] = col
     return Image.fromarray(img, "RGBA")
+
+def _coreo(P):
+    """Golpes do Yohann: cutucada com o cristal e giro do cajado por cima."""
+    R = H.restyle
+    R(P, "atkA_antic", lean=-1.6, fhand=(16.0, 21.4), sword=-20.0)
+    R(P, "atkA_smear", lean=2.0, dx=-2.0, fhand=(22.6, 20.6), sword=-8.0, arc=(-20.0, -8.0, 0.5))
+    R(P, "atkB_antic", lean=-1.2, bob=-1, fhand=(17.6, 13.6), sword=-130.0)
+    R(P, "atkB_smear", lean=1.4, fhand=(22.0, 17.6), sword=-50.0, arc=(-130.0, -50.0, 0.9))
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

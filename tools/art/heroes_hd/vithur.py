@@ -218,7 +218,7 @@ def parts(p, team):
 
 
 # ---------------------------------------------------------------- poses
-def tweak_poses(P):
+def _tweak_base(P):
     for n in ("idle0", "idle1", "idle2", "idle3"):
         P[n]["lean"] = P[n].get("lean", 0) + 0.8
         P[n]["sword"] = -20.0
@@ -263,3 +263,27 @@ def frame_override(name, P, team):
     nb = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
     img[a & ~nb] = (0, 0, 0, 0)
     return Image.fromarray(img, "RGBA")
+
+def _coreo(P):
+    """Golpes do Vithur: postura baixa, estocada reta e corte reverso com a segunda adaga."""
+    R = H.restyle
+    for n in ("atkA_antic", "atkA_wind", "atkA_smear", "atkA_strike", "atkA_follow", "atkB_antic", "atkB_wind", "atkB_smear",
+              "atkB_strike", "atkB_follow"):
+        if n in P:
+            P[n]["crouch"] = P[n].get("crouch", 0) + 2
+            P[n]["bob"] = P[n].get("bob", 0) + 2
+    R(P, "atkA_antic", lean=-0.8, fhand=(16.6, 23.6), sword=-30.0, dag2=200.0)
+    R(P, "atkA_wind", lean=-0.4, fhand=(17.6, 23.4), sword=-10.0, dag2=200.0)
+    R(P, "atkA_smear", lean=2.4, dx=-2.0, fhand=(23.4, 22.4), sword=0.0, dag2=190.0, arc=(-20.0, 0.0, 0.6))
+    R(P, "atkA_strike", lean=3.4, dx=-3.4, ffoot=(24.2, 31.0), bfoot=(9.6, 31.0), fhand=(26.6, 22.0), sword=0.0, dag2=200.0,
+      arc=(-25.0, 5.0, 0.8))
+    R(P, "atkA_follow", lean=2.4, fhand=(24.6, 23.6), sword=10.0)
+    R(P, "atkB_antic", lean=-1.4, fhand=(17.6, 20.4), bhand=(9.6, 22.4), sword=-120.0, dag2=150.0)
+    R(P, "atkB_smear", lean=1.8, fhand=(19.6, 23.6), bhand=(19.6, 21.0), sword=-60.0, dag2=-20.0, arc=(120.0, -20.0, 0.8))
+    R(P, "atkB_strike", lean=2.8, dx=-2.6, fhand=(19.0, 24.6), bhand=(24.0, 20.0), sword=-70.0, dag2=-30.0, arc=(110.0, -30.0, 1.0))
+    R(P, "atkB_follow", lean=2.0, fhand=(19.6, 25.0), bhand=(23.4, 22.6), sword=-60.0, dag2=10.0)
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

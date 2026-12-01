@@ -295,7 +295,7 @@ def parts(p, team):
 
 
 # ---------------------------------------------------------------- poses
-def tweak_poses(P):
+def _tweak_base(P):
     """Lança: diagonal para cima no repouso, horizontal nas estocadas."""
     angle = {"idle0": -62.0, "idle1": -62.0, "idle2": -62.0, "idle3": -62.0,
              "atkA_wind": -170.0, "atkA_strike": 0.0, "atkA_follow": 0.0, "atkA_recover": -30.0,
@@ -332,3 +332,22 @@ def frame_override(name, P, team):
     nb = pad[:-2, 1:-1] | pad[2:, 1:-1] | pad[1:-1, :-2] | pad[1:-1, 2:]
     img[a & ~nb] = (0, 0, 0, 0)          # pixel solto (ponta do rastro na borda)
     return Image.fromarray(img, "RGBA")
+
+def _coreo(P):
+    """Golpes da Carolyna: estocada longa com as duas maos e varrida baixa."""
+    R = H.restyle
+    R(P, "atkA_antic", lean=-1.6, fhand=(15.4, 22.0), bhand=(11.0, 22.6), sword=-5.0)
+    R(P, "atkA_wind", lean=-1.0, fhand=(16.6, 22.0), bhand=(12.0, 22.6), sword=0.0)
+    R(P, "atkA_smear", lean=2.4, dx=-2.4, fhand=(22.6, 21.4), bhand=(17.6, 21.8), sword=0.0, arc=(-10.0, 0.0, 0.5))
+    R(P, "atkA_strike", lean=3.4, dx=-3.4, ffoot=(25.4, 31.0), bfoot=(9.4, 31.0), fhand=(25.6, 21.0), bhand=(20.6, 21.4), sword=0.0,
+      arc=(-12.0, 3.0, 0.8))
+    R(P, "atkA_follow", lean=2.4, fhand=(24.0, 22.0), bhand=(19.4, 22.4), sword=4.0)
+    R(P, "atkB_antic", lean=-1.0, bob=2, crouch=2, fhand=(14.6, 24.0), sword=150.0)
+    R(P, "atkB_smear", lean=1.6, bob=2, crouch=2, fhand=(20.6, 26.0), sword=60.0, arc=(150.0, 60.0, 0.9))
+    R(P, "atkB_strike", lean=2.2, bob=3, crouch=3, fhand=(23.6, 26.4), sword=25.0, arc=(140.0, 25.0, 1.0))
+    R(P, "atkB_follow", lean=1.6, bob=2, crouch=2, fhand=(23.0, 24.0), sword=-10.0)
+
+
+def tweak_poses(P):
+    _tweak_base(P)
+    _coreo(P)

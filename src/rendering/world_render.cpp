@@ -165,8 +165,9 @@ int heroFrameFor(const SnapHero& h, const Balance& b, float time) {
     return (int(time * 2.5f) % 2) ? HF_IDLE1 : HF_IDLE0;
 }
 
-int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bool landing) {
+int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bool landing, bool v2) {
     if (h.state != uint8_t(HeroState::Alive)) return H2_DEAD + (deadT < 0.18f ? 0 : deadT < 0.4f ? 1 : 2);
+    if (v2 && (h.flags & SH_STUN) && !(h.flags & SH_GROUND)) return H2_HURT_AIR;   // lancado pelo golpe
     if (h.flags & (SH_FROZEN | SH_STUN)) return H2_HURT + (int(time * 8) % 2);
     if (h.act >= 0 && h.act < AB_COUNT) {
         const AbilityDef& a = b.classes[h.cls].ab[h.act];
@@ -195,9 +196,20 @@ int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bo
                     default: return H2_HEAVY + 1;   // Pedragon e Carolyna caindo
                 }
             }
-            case AbKind::Melee: case AbKind::Slam:
-                if (heavy && h.act != AB_BASIC) return phase(H2_HEAVY, false);
-                return phase((h.comboStep % 2) ? H2_ATKB : H2_ATKA, true);
+            case AbKind::Melee: case AbKind::Slam: {
+                int base = (heavy && h.act != AB_BASIC) ? H2_HEAVY : ((h.comboStep % 2) ? H2_ATKB : H2_ATKA);
+                if (v2) {
+                    // mais quadros: antecipacao exagerada -> preparacao -> borrao -> golpe -> continuacao -> volta
+                    int antic = base == H2_HEAVY ? H2_HEAVY_ANTIC : base == H2_ATKB ? H2_ATKB_ANTIC : H2_ATKA_ANTIC;
+                    bool air = !(h.flags & SH_GROUND) && h.act == AB_BASIC;
+                    if (t < s * 0.45f) return antic;
+                    if (t < s) return base;
+                    if (t < s + a.active * 0.4f) return antic + 1;   // borrao
+                    if (t < e) return air ? H2_AIR_SLASH : base + 1;
+                }
+                if (base == H2_HEAVY) return phase(H2_HEAVY, false);
+                return phase(base, true);
+            }
             case AbKind::Projectile: {
                 bool physical = a.proj == PJ_ARROW || a.proj == PJ_CHARGED || a.proj == PJ_ROCK || a.proj == PJ_BALLISTA;
                 if (physical) return phase((h.comboStep % 2) ? H2_ATKB : H2_ATKA, true);
@@ -520,7 +532,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 if (ground || h.act >= 0 || !alive || (h.flags & (SH_STUN | SH_FROZEN))) hf.flipT = 9.f;   // pousou ou atacou: acaba o giro
             }
             if (hf.hurtT < 9.f) hf.hurtT += fdt;
-            if (alive) hf.deadT = 0; else hf.deadT += fdt;
+            if (alive) hf.deadT = 0;
+            else {
+                if (hf.deadT == 0.f) hf.dieDir = hf.hurtDir != 0.f ? hf.hurtDir : -float(h.facing);   // lado para onde o corpo voa
+                hf.deadT += fdt;
+            }
             float leanTarget = alive ? clampf(acc / 1300.f, -1.f, 1.f) * 5.f : 0.f;
             if (!ground) leanTarget *= 0.35f;
             hf.lean += (leanTarget - hf.lean) * (1.f - std::exp(-fdt * 11.f));
@@ -542,10 +558,12 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 }
             }
             if (alive) hf.lastGold = int(h.gold);
-            int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f) : heroFrameFor(h, bal, time);
-            // quadros extras de transicao (so quando a folha tem as 48 colunas)
-            static int sheetCols = -1;
-            if (big && sheetCols < 0) { int tw = 0, th = 0; SDL_QueryTexture(htex, nullptr, nullptr, &tw, &th); sheetCols = tw / cs; }
+            // quadros extras (transicoes: 48 colunas; animacao v2: 57 colunas) - conta a folha de cada heroi
+            int sheetCols = 0;
+            if (big) { int tw = 0, th = 0; SDL_QueryTexture(htex, nullptr, nullptr, &tw, &th); sheetCols = tw / cs; }
+            const bool v2 = big && sheetCols >= H2_COUNT_V2;
+            if (alive) hf.dieOx = 0.f;
+            int f = big ? heroFrame32(h, bal, time, hf.deadT, hf.land > 0.06f, v2) : heroFrameFor(h, bal, time);
             if (alive) hf.aliveT += fdt; else hf.aliveT = 0;
             hf.skidDir = 0;
             if (big && sheetCols >= H2_COUNT_EXT && h.act < 0) {
@@ -571,6 +589,21 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 hf.hurtT = 0.f;
                 hf.hurtDir = std::fabs(h.vx) > 5.f ? (h.vx > 0 ? 1.f : -1.f) : -float(h.facing);
                 hf.flipT = 9.f;
+            }
+            // morte: o corpo e arremessado para tras girando e cai deitado mais adiante
+            int dieOy = 0;
+            if (v2 && !alive && h.state == uint8_t(HeroState::Dead)) {
+                const float flight = 0.55f;
+                float t = std::min(hf.deadT, flight);
+                float u = t / flight, e = u * u * (3.f - 2.f * u);
+                hf.dieOx = hf.dieDir * 62.f * (1.f - (1.f - u) * (1.f - u));
+                dieOy = int(std::min(0.f, -190.f * t + 0.5f * 690.f * t * t));
+                if (hf.deadT < flight) {
+                    f = H2_DEAD_FLY;
+                    spin = hf.dieDir * 360.f * e;
+                    if (hf.deadT + fdt >= flight)
+                        parts.burst(FX_DUST, h.x + hf.dieOx, h.y - 1.f, 8, 60.f, 0.45f, -20.f, dc);
+                }
             }
             if (alive && hf.hurtT < 0.32f) {
                 hurtK = 1.f - hf.hurtT / 0.32f;
@@ -664,7 +697,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             }
             float gk = (h.status & SS_BERSERK) ? 1.3f : 1.f;   // furia: fica maior
             int dw = int(cs * kx * gk * (1.f + 0.12f * hurtK) + 0.5f), dh = int(cs * ky * gk * (1.f - 0.1f * hurtK) + 0.5f);
-            int hx = int(h.x - camX) - dw / 2 + jx + hurtOff, hy = int(h.y - camY) - dh;
+            int hx = int(h.x - camX + hf.dieOx) - dw / 2 + jx + hurtOff, hy = int(h.y - camY) - dh + dieOy;
             if (std::fabs(spin) > 0.5f && hf.flipT < 0.42f) hy -= 4;   // gira em torno do meio do corpo
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
             bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
