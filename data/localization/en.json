@@ -12,6 +12,8 @@
  "menu.name": "Player name",
  "menu.player": "Player",
  "play.quick": "Quick match",
+  "desc.arena_bots": "Small heroes-only arena against 3 bots. First to 10 kills wins.",
+  "play.arena_bots": "PvP Arena (practice vs bots)",
  "mode.castle": "Castle War",
  "mode.duel": "Duel",
  "mode.ffa": "War of the Four Kingdoms",

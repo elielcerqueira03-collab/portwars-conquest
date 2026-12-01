@@ -12,6 +12,8 @@
  "menu.name": "Nome do jogador",
  "menu.player": "Jogador",
  "play.quick": "Partida rápida",
+  "desc.arena_bots": "Arena pequena só de heróis contra 3 bots. Primeiro a 10 abates vence.",
+  "play.arena_bots": "Arena PvP (treino com bots)",
  "mode.castle": "Guerra de Castelos",
  "mode.duel": "Duelo",
  "mode.ffa": "Guerra dos Quatro Reinos",

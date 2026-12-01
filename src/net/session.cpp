@@ -199,7 +199,6 @@ void HostSession::configure(GameMode mode, const std::string& mapId, int timeLim
 }
 
 void HostSession::setSlotKind(int slot, SlotKind k) {
-    if (lobby.mode == GameMode::Arena && k == SlotKind::Bot && !allowArenaBots) k = SlotKind::Empty;   // arena: sem bots
     if ((dedicated_ ? slot < 0 : slot <= 0) || slot >= maxPlayers()) return;
     if (dedicated_ && slot == ownerSlot()) return;
     LobbySlot& s = lobby.slots[slot];

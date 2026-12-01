@@ -426,7 +426,7 @@ void App::updateMenus(float dt) {
         case Screen::Play: {
             int d = (input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0) +
                     (input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0);
-            if (d) { sel_ = (sel_ + d + 60) % 6; audio.play("menu_move", 0.7f); }
+            if (d) { sel_ = (sel_ + d + 70) % 7; audio.play("menu_move", 0.7f); }
             if (input.pressed(P_A)) {
                 audio.play("menu_select", 0.8f);
                 switch (sel_) {
@@ -435,7 +435,8 @@ void App::updateMenus(float dt) {
                     case 2: setupMode_ = GameMode::Duel; break;
                     case 3: setupMode_ = GameMode::FourKingdoms; break;
                     case 4: setupMode_ = GameMode::Coop; break;
-                    case 5: go(Screen::Main); break;
+                    case 5: startLocalMatch(GameMode::Arena, "arena", Difficulty::Normal, 6, settings.prefClass, false, true); break;   // treino na arena com bots
+                    case 6: go(Screen::Main); break;
                 }
                 if (sel_ >= 1 && sel_ <= 4) {
                     setupForLan_ = false; setupForOnline_ = false;
@@ -1055,12 +1056,12 @@ void App::drawMenus() {
             break;
         }
         case Screen::Play: {
-            static const char* keys[] = {"play.quick", "mode.castle", "mode.duel", "mode.ffa", "mode.coop", "menu.back"};
-            static const char* desc[] = {"desc.quick", "desc.castle", "desc.duel", "desc.ffa", "desc.coop", ""};
-            static const int icons[] = {UK_SPARK, UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_COOP, UK_ARROW_L};
+            static const char* keys[] = {"play.quick", "mode.castle", "mode.duel", "mode.ffa", "mode.coop", "play.arena_bots", "menu.back"};
+            static const char* desc[] = {"desc.quick", "desc.castle", "desc.duel", "desc.ffa", "desc.coop", "desc.arena_bots", ""};
+            static const int icons[] = {UK_SPARK, UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_COOP, UK_MODE_DUEL, UK_ARROW_L};
             uiHeader("PORTWARS · CONQUEST", T("ui.play.title"));
-            for (int i = 0; i < 6; i++) {
-                int y = 106 + i * 51;
+            for (int i = 0; i < 7; i++) {
+                int y = 106 + i * 45;
                 bool s = i == sel_;
                 float dy = std::max(-1.f, std::min(1.f, float(i) - uiCardPos_));
                 int shift = int(7.f * (1.f - std::abs(dy)));
@@ -1072,7 +1073,7 @@ void App::drawMenus() {
                 }
                 gfx.textUi(56 + shift, y, T(keys[i]), 1, s ? rgba(255, 244, 230) : rgba(154, 147, 184, 225), Align::Left, !s);
             }
-            int k = std::max(0, std::min(5, sel_));
+            int k = std::max(0, std::min(6, sel_));
             uiCard(354, 92, 256, 314, 238, 0.0);
             gfx.glow(414, 158, 54, k == 4 ? rgba(95, 216, 255) : rgba(255, 121, 168), 58);
             int ic = icons[k];
