@@ -1,4 +1,5 @@
 #include "app.h"
+#include "game/sim.h"
 #include "core/crash.h"
 #include "portwars/version.h"
 #include <SDL.h>
@@ -339,6 +340,20 @@ int App::run(int argc, char** argv) {
                 p = std::strchr(p, ',');
                 if (p) p++;
             }
+        // desenvolvimento: PW_KEYS="quadro:UDLRA12..." toca as teclas, uma a cada 6 quadros
+        if (const char* ks = std::getenv("PW_KEYS")) {
+            int from = std::atoi(ks);
+            const char* seq = std::strchr(ks, ':');
+            int k = (frameCount - from) / 6, ph = (frameCount - from) % 6;
+            if (seq && frameCount >= from && k < int(std::strlen(seq + 1)) && (ph == 0 || ph == 3)) {
+                char c = seq[1 + k];
+                SDL_Event t;
+                SDL_zero(t);
+                t.type = ph == 0 ? SDL_KEYDOWN : SDL_KEYUP;
+                t.key.keysym.sym = c == 'U' ? SDLK_UP : c == 'D' ? SDLK_DOWN : c == 'L' ? SDLK_LEFT : c == 'R' ? SDLK_RIGHT : c == 'A' ? SDLK_RETURN : c == '1' ? SDLK_1 : c == '2' ? SDLK_2 : SDLK_F15;
+                SDL_PushEvent(&t);
+            }
+        }
         while (SDL_PollEvent(&e)) input.event(e);
         input.endFrame(dt);
         // desenvolvimento: PW_CLICKS="quadro:x:y,..." clica em pontos da interface (janela 640x480)
@@ -382,6 +397,9 @@ int App::run(int argc, char** argv) {
             w.debugForceUlt |= 1;
             if (const char* sl = std::getenv("PW_DEMO_SLOT")) w.debugForceSlot = int8_t(clampi(std::atoi(sl), 0, AB_COUNT - 1));
         }
+        // desenvolvimento: PW_KILL=<quadro> derrota o heroi 0 (tela de renascimento)
+        static const int killFrame = std::getenv("PW_KILL") ? std::atoi(std::getenv("PW_KILL")) : 0;
+        if (killFrame > 0 && frameCount == killFrame && host()) simx::killHero(host()->sim.w, 0, -1);
         // desenvolvimento: PW_DEMO_AIR=<quadro> lanca o heroi 0 para o alto e ataca no ar 6 quadros depois
         static const int airFrame = std::getenv("PW_DEMO_AIR") ? std::atoi(std::getenv("PW_DEMO_AIR")) : 0;
         if (airFrame > 0 && host()) {

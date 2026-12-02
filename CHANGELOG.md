@@ -7,6 +7,11 @@
 - **Sem comprar tropas:** as tropas saem sozinhas do castelo, e as ordens foram retiradas.
 - **Rede:** protocolo 10. Versões anteriores não conectam.
 - **Estreia enxuta:** aparecem Arena, Castelos, Treinamento e rede local. Quatro Reinos, Duelo, Cooperativo e Santuário ficam guardados (`data/launch.json`).
+- **Câmera mais perto:** no PC, a imagem ocupa a tela 16:9 inteira e o herói aparece maior.
+- **Poderes em frases simples:** a escolha de herói explica cada poder em uma frase, com o tempo de recarga.
+- **Tela de jogo mais limpa:** faixa escura atrás do topo e segundos grandes nos poderes em recarga.
+- **Arena com mais vida:** novas plataformas, dois saltadores e mais enfeites. Placas de obra só aparecem de perto.
+- **Direcional na escolha de herói:** cada seta vai para o seu lado, sem dar a volta. No renascimento, L1/R1 (ou 1/2) troca o local.
 - **Yohann refeito:** agora é um arquimago do gelo, com coroa, manto estrelado, gola de pele e cajado dourado.
 - **Heróis mais detalhados:** Elyel, Pedragon, Leonhart e Carolyna ganharam detalhes novos.
 - **Duelos equilibrados:** Brunor mais forte; todos os heróis vencem entre 47% e 53%.

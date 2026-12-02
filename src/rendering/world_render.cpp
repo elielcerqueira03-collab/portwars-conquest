@@ -41,7 +41,7 @@ void WorldRenderer::shake(float amount, float dx, float dy) {
 void WorldRenderer::clampCam() {
     if (!map_) return;
     camX = clampf(camX, 0, std::max(0.f, map_->pixelW() - VIEW_W));
-    camY = clampf(camY, 0, std::max(0.f, map_->pixelH() - VIEW_H));
+    camY = clampf(camY, -26.f, std::max(0.f, map_->pixelH() - VIEW_H));   // folga em cima: o heroi nao some sob o HUD
 }
 
 void WorldRenderer::follow(float tx, float ty, int facing, float peek, float dt) {
@@ -52,7 +52,7 @@ void WorldRenderer::follow(float tx, float ty, int facing, float peek, float dt)
         if (std::sscanf(fixedCam, "%d,%d", &cx, &cy) == 2) { lookAt(float(cx * TILE), float(cy * TILE)); return; }
     }
     float wantX = tx - VIEW_W / 2 + facing * 28.f + peek * 90.f;
-    float wantY = ty - VIEW_H / 2 - 20.f;
+    float wantY = ty - float(VIEW_H) * 0.64f;   // mais ceu que chao: os pes ficam acima do HUD de baixo
     float cdt = dt * (camSlowT_ > 0 ? 0.38f : 1.f);
     float k = 1.f - std::exp(-cdt * 6.f);
     camX += (wantX - camX) * k;
@@ -331,7 +331,7 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         int oy = int((camMaxY - camY) * f * 0.6f);
         // fundo apagado e frio: personagens e efeitos saltam na leitura do combate
         Color bgTint = l == 0 ? rgba(172, 172, 198) : rgba(142, 144, 178);
-        for (int k = 0; k * BG_W + ox < VIEW_W; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * BG_W, oy, false, 255, bgTint, 0, BG_W, VIEW_H);
+        for (int k = 0; k * BG_W + ox < VIEW_W; k++) g.sprite(g.bg[th][l], 0, 0, BG_W, BG_H, ox + k * BG_W, oy + VIEW_H - BG_H, false, 255, bgTint);
     }
     fx.ensure(g);
     fx.ambient(g, th, time, camX, camY, 0);
@@ -387,9 +387,12 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
         if (used) continue;
         int x = int(sp.pos.x - camX) - 24, y = int(sp.pos.y - camY) - 48;
         if (x < -48 || x > VIEW_W || y < -48 || y > VIEW_H) continue;
+        float near = 1e9f;
+        for (auto& h : s.heroes) if (h.active && h.slot == localSlot && h.state == uint8_t(HeroState::Alive)) near = absf(h.x - sp.pos.x) + absf(h.y - sp.pos.y);
+        if (near > 72.f) continue;   // placa de construir so aparece quando o heroi chega perto
         int owner = sp.flag >= 0 ? s.flags[sp.flag].owner : sp.team;
         Color c = owner >= 0 && owner < 4 ? teamColor(owner, 1) : rgba(200, 200, 200);
-        g.sprite(g.decor, DC_SIGN * 48, 0, 48, 48, x, y, false, 200, c);
+        g.sprite(g.decor, DC_SIGN * 48, 0, 48, 48, x, y, false, Uint8(200.f * clampf((72.f - near) / 24.f, 0.f, 1.f)), c);
     }
 
     // boss neutro (Colosso de Basalto): marcas no chao antes dos golpes, corpo e barra de vida

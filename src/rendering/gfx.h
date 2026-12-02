@@ -13,7 +13,7 @@
 inline int UI_W = 640;
 constexpr int UI_H = 480;                   // resolucao fisica / interface
 inline int VIEW_W = 320;
-constexpr int VIEW_H = 240;                 // resolucao logica do mundo (ampliado 2x para a interface)
+inline int VIEW_H = 240;                    // resolucao logica do mundo (ampliado WORLD_TO_UI vezes para a interface)
 constexpr int UI_BASE_W = 640;              // largura para a qual os menus foram desenhados
 inline int UI_OX = 0;                       // deslocamento horizontal para centralizar um layout de 640 numa tela mais larga
 inline int DRAW_OX = 0;                     // deslocamento aplicado a todo desenho (= UI_OX dentro de beginCentered)
@@ -21,7 +21,8 @@ inline int DRAW_OX = 0;                     // deslocamento aplicado a todo dese
 inline int fullX() { return -DRAW_OX; }
 inline int fullW() { return UI_W + 2 * DRAW_OX; }
 constexpr int BG_W = 320, BG_H = 240;       // tamanho das imagens de fundo (desenhadas ampliadas para VIEW)
-constexpr float WORLD_TO_UI = 2.f;   // conversao de coordenadas do mundo para a interface (mundo ampliado 2x)
+inline float WORLD_TO_UI = 2.f;     // mundo -> interface: 2x; no PC de tela larga 2,5x (camera mais perto)
+inline int UI_SS = 1;               // superamostragem do alvo do quadro (2 = cada pixel do mundo vira 5 exatos)
 
 // Layout das folhas geradas por tools/gen_assets.py (manter sincronizado)
 enum HeroFrame { HF_IDLE0, HF_IDLE1, HF_RUN0, HF_RUN1, HF_RUN2, HF_RUN3, HF_JUMP, HF_FALL, HF_ATK0, HF_ATK1, HF_ATK2,
@@ -89,7 +90,7 @@ public:
 #ifdef __SWITCH__
     bool useTarget() const { return true; }        // Switch: sempre desenha no alvo 640x480 e amplia no present
 #else
-    bool useTarget() const { return scaleFill_; }
+    bool useTarget() const { return scaleFill_ || UI_SS > 1; }
 #endif
 
     void windowToUi(int wx, int wy, int& ux, int& uy) const;   // ponto da janela (mouse) -> interface

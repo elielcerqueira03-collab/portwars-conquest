@@ -47,24 +47,6 @@ static std::string fmt1(float v) {
 }
 
 // resumo curto do que a habilidade faz, gerado dos campos reais da habilidade (data/classes/*.json)
-static std::string describeAbility(const AbilityDef& a) {
-    std::string s = T(abilityKindKey(a.kind));
-    auto add = [&](const std::string& piece) { s += " · " + piece; };
-    if (a.dmg > 0.f && a.kind != AbKind::Block && a.kind != AbKind::Barrier && a.kind != AbKind::Repair && a.kind != AbKind::Turret && a.kind != AbKind::SiegeBoost)
-        add(fmt1(a.dmg) + "x " + T("ab.dmg"));
-    if (a.cooldown > 0.f) add(fmt1(a.cooldown) + "s " + T("ab.cd"));
-    if (a.startup > 0.04f) add(fmt1(a.startup) + "s " + T("ab.prep"));
-    if (a.stun > 0.f) add(fmt1(a.stun) + "s " + T("ab.stun"));
-    if (a.knock > 0.f) add(T("ab.knock"));
-    if (a.combo > 1) add(std::to_string(a.combo) + " " + T("ab.combo"));
-    if (a.kind == AbKind::Spin && a.radius > 0.f) add(fmt1(a.radius) + "px " + T("ab.area"));
-    if (a.kind == AbKind::Rain || a.kind == AbKind::Explosion) { if (a.radius > 0.f) add(fmt1(a.radius) + "px " + T("ab.area")); }
-    if (a.duration > 0.f) add(fmt1(a.duration) + "s " + T("ab.duration"));
-    if (a.structMult > 1.01f) add(fmt1(a.structMult) + "x " + T("ab.struct"));
-    if (a.pierce) add(T("ab.pierce"));
-    return s;
-}
-
 std::vector<std::string> App::mapsFor(GameMode m) const {
     std::vector<std::string> out;
     for (auto& mp : content.maps)
@@ -242,7 +224,7 @@ int App::drawButtonGlyph(int x, int y, const std::string& label) {
     int w = std::max(14, tw + 8);
     gfx.fillRounded(x, y, w, 15, 4, rgba(34, 27, 64, 240));
     gfx.frameRounded(x, y, w, 15, 4, 1, rgba(191, 244, 255, 170));
-    gfx.textUi(x + w / 2, y + 1, label, 0, rgba(255, 217, 119), Align::Center, false);
+    gfx.textUi(x + w / 2, y + 3, label, 0, rgba(255, 217, 119), Align::Center, false);
     return w;
 }
 
@@ -339,7 +321,7 @@ void App::drawBackdrop(float dt) {
         static const float fac[4] = {0.f, 0.2f, 0.45f, 0.8f};
         for (int l = 0; l < 4; l++) {
             int ox = -int(std::fmod(cam * fac[l], float(BG_W)));
-            for (int k = 0; k * BG_W + ox < VIEW_W; k++) gfx.sprite(gfx.bg[0][l], 0, 0, BG_W, BG_H, ox + k * BG_W, 0, false, 255, Color{}, 0, BG_W, VIEW_H);
+            for (int k = 0; k * BG_W + ox < VIEW_W; k++) gfx.sprite(gfx.bg[0][l], 0, 0, BG_W, BG_H, ox + k * BG_W, VIEW_H - BG_H);
         }
         gfx.endWorld(0, 0);
         return;
@@ -1051,11 +1033,9 @@ void App::updateMenus(float dt) {
         case Screen::HeroSelect: {
             int dx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
             int dy = input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0;
-            if (dx || dy) {
-                int col = heroSel_ % 4, row = heroSel_ / 4;
-                col = (col + dx + 4) % 4; row = (row + dy + 2) % 2;
-                heroSel_ = row * 4 + col;
-                audio.play("menu_move", 0.7f);
+            if (dx || dy) {   // sem dar a volta: cima sempre sobe, direita sempre vai para a direita
+                int n = gridMove(heroSel_, dx, dy);
+                if (n != heroSel_) { heroSel_ = n; audio.play("menu_move", 0.7f); }
             }
             if (input.pressed(P_A)) {
                 setupClass_ = heroSel_;
@@ -1219,9 +1199,11 @@ void App::drawHeroSelect() {
         int gw = drawButtonGlyph(358, y + 1, btn);
         std::string name = dash ? std::string(T("act.dash"))
                                 : std::string(T((std::string("hero.skill.") + std::to_string(c) + "." + std::to_string(a)).c_str()));
-        gfx.textUi(364 + gw, y + 2, fitW(name, 236 - gw), 0, rgba(255, 217, 119), Align::Left, false);
-        std::string desc = dash ? std::string(T("hs.dash_desc")) : describeAbility(cd.ab[a]);
-        gfx.textUi(358, y + 20, fitW(desc, 240), 0, rgba(180, 176, 210), Align::Left, false);
+        gfx.textUi(364 + gw, y + 2, fitW(name, 200 - gw), 0, rgba(255, 217, 119), Align::Left, false);
+        if (!dash && cd.ab[a].cooldown >= 1.f) gfx.textUi(598, y + 2, fmt1(cd.ab[a].cooldown) + " s", 0, rgba(150, 146, 184), Align::Right, false);
+        std::string desc = dash ? std::string(T("hs.dash_desc"))
+                                : std::string(T((std::string("hero.sdesc.") + std::to_string(c) + "." + std::to_string(a)).c_str()));
+        wrapText(gfx, desc, 358, y + 19, 240, 0, rgba(200, 196, 226), 2);
     }
     uiFooter(TK("hint.heroselect"));
 }

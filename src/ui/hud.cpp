@@ -376,24 +376,26 @@ void App::updateGame(float dt) {
         if (input.pressed(P_B)) { radialOpen_ = false; audio.play("menu_back", 0.6f); }
     }
 
-    // tela de renascimento: classe (cima/baixo) e ponto (esquerda/direita)
+    // tela de renascimento: heroi pela grade (direcional) e ponto (L1/R1 ou 1/2)
     if (dead && !paused_ && !radialOpen_) {
         if (respawnClick_ >= 0 && respawnClick_ < CL_COUNT) {   // clique no cartao do heroi
             respawnClass_ = respawnClick_;
             session->sendAction({ActionType::ChangeClass, uint8_t(respawnClass_), 0});
             settings.prefClass = respawnClass_;
         }
-        if (input.repeat(P_UP) || input.repeat(P_DOWN)) {
-            respawnClass_ = (respawnClass_ + (input.repeat(P_DOWN) ? 1 : CL_COUNT - 1)) % CL_COUNT;
+        int gdx = input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0;
+        int gdy = input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0;
+        if ((gdx || gdy) && gridMove(respawnClass_, gdx, gdy) != respawnClass_) {
+            respawnClass_ = gridMove(respawnClass_, gdx, gdy);
             session->sendAction({ActionType::ChangeClass, uint8_t(respawnClass_), 0});
             settings.prefClass = respawnClass_;
             audio.play("menu_move", 0.7f);
         }
-        if (input.repeat(P_LEFT) || input.repeat(P_RIGHT)) {
+        if (input.repeat(P_L1) || input.repeat(P_R1)) {
             Vec2 opts[16];
             int n = snapRespawnOptions(session->view(), *session->map, mh.team, opts, 16);
             if (n > 0) {
-                respawnSpawn_ = (respawnSpawn_ + (input.repeat(P_RIGHT) ? 1 : n - 1)) % n;
+                respawnSpawn_ = (respawnSpawn_ + (input.repeat(P_R1) ? 1 : n - 1)) % n;
                 session->sendAction({ActionType::SpawnPoint, uint8_t(respawnSpawn_), 0});
                 audio.play("menu_move", 0.7f);
             }
@@ -583,6 +585,8 @@ void App::drawHud() {
            HI_ABYSS, HI_BLESS, HI_CASTLE, HI_CORE, HI_CMD0, HI_WIFI = 20, HI_BOSS, HI_LOCK, HI_STAR };
     const Color kInk = rgba(8, 6, 16, 230);
     Color teamC = teamColor(h.team, 1);
+    // faixa escura atras do topo: o cenario nao briga com vida, tempo e placar
+    gfx.gradient(0, 0, UI_W, 78, rgba(8, 6, 20, 225), rgba(8, 6, 20, 0));
     // canto superior esquerdo: retrato inclinado, nome, nivel, vida em segmentos e experiencia
     {
         int px = 10, py = 8;
@@ -893,10 +897,14 @@ void App::drawHud() {
             if (ready) gfx.glow(x + 21, y + 20, 26, acc, 60);
             gfx.skewBar(x - 1, y - 1, 44, 42, 5, ready ? rgba(acc.r, acc.g, acc.b, 230) : rgba(60, 56, 80, 230));
             gfx.skewBar(x + 1, y + 1, 40, 38, 5, rgba(14, 12, 26, 240));
-            gfx.abilityIcon(h.cls, a, x + 5, y + 3, 32, ready ? 255 : 150);
+            gfx.abilityIcon(h.cls, a, x + 5, y + 3, 32, ready ? 255 : 235);
             if (!ready) {
                 int ch = 38 * h.cd[a] / 255;
-                gfx.skewBar(x + 1, y + 1, 40, ch, 5 * ch / 38, rgba(6, 4, 14, 170));
+                gfx.skewBar(x + 1, y + 1, 40, ch, 5 * ch / 38, rgba(6, 4, 14, 70));
+                // segundos que faltam (so nas recargas que da para contar)
+                float left = float(h.cd[a]) / 255.f * content.bal.classes[h.cls].ab[a].cooldown;
+                if (left > 0.35f && content.bal.classes[h.cls].ab[a].cooldown >= 1.f)
+                    hudTextOutline(gfx, x + 21, y + 10, std::to_string(int(std::ceil(left))), 2, rgba(255, 255, 255), Align::Center);
             }
             static const GameAction abAct[AB_COUNT] = {GA_ATTACK, GA_SKILL1, GA_SKILL2, GA_SPECIAL, GA_DEFEND};
             std::string key = input.showKeyboard() ? keyLabel(abAct[a]) : kAbButtons[a];
@@ -1217,10 +1225,10 @@ void App::drawRespawn() {
         sp = idx <= bars ? std::string(T("st.barracks")) + " " + std::to_string(idx) : std::string(T("respawn.flag")) + " " + std::to_string(idx - bars);
     }
     if (session->map->supportsMode("arena") && session->map->modes.size() == 1) return;   // arena: um so ponto de renascimento
-    hotPad(UI_W / 2 - 200, 304, 200, 28, P_LEFT);
-    hotPad(UI_W / 2, 304, 200, 28, P_RIGHT);
+    hotPad(UI_W / 2 - 200, 304, 200, 28, P_L1);
+    hotPad(UI_W / 2, 304, 200, 28, P_R1);
     hudTextOutline(gfx,UI_W / 2, 312, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 230, 190), Align::Center);
-    hudTextOutline(gfx,UI_W / 2, 336, T("respawn.help"), 1, rgba(170, 170, 195), Align::Center);
+    hudTextOutline(gfx,UI_W / 2, 336, TK("respawn.help"), 1, rgba(170, 170, 195), Align::Center);
 }
 
 void App::drawScoreboard(bool full) {

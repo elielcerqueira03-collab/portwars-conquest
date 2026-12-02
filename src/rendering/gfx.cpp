@@ -71,10 +71,18 @@ void Gfx::configureAspect() {
 #ifdef __SWITCH__
     wideScreen = true;
 #endif
+#ifndef __SWITCH__
+    // computador com monitor largo: 16:9. Portateis 4:3 (R36S) continuam em 640x480
+    SDL_DisplayMode dm;
+    if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h >= 700 && dm.w * 2 >= dm.h * 3) wideScreen = true;
+#endif
     if (const char* w = std::getenv("PW_WIDE")) wideScreen = std::atoi(w) != 0;
     if (wideScreen) {
         UI_W = 854; VIEW_W = 427;                 // 16:9 com a mesma altura (480 / 240)
         UI_OX = (UI_W - UI_BASE_W) / 2;
+#ifndef __SWITCH__
+        VIEW_W = 342; VIEW_H = 192; WORLD_TO_UI = 2.5f; UI_SS = 2;   // camera mais perto (5 pixels por pixel no alvo 2x)
+#endif
     } else {
         UI_W = UI_BASE_W; VIEW_W = UI_BASE_W / 2; UI_OX = 0;
     }
@@ -145,10 +153,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     // alvo do modo Preencher. Ampliacao "sharp bilinear": o quadro vai 2x sem filtro para sharp_ (pixels exatos)
     // e so sharp_ e reduzido com filtro linear ate a tela; em escalas como 1,5x nada borra e nenhum pixel
     // fica com largura diferente. Sem sharp_, o proprio alvo e ampliado com filtro linear (como antes).
-    uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W, UI_H);
+    if (UI_SS > 1) SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W * UI_SS, UI_H * UI_SS);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    sharp_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W * 2, UI_H * 2);
-    if (!sharp_ && uiTarget_) {
+    if (UI_SS == 1) sharp_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W * 2, UI_H * 2);
+    if (!sharp_ && uiTarget_ && UI_SS == 1) {
         SDL_DestroyTexture(uiTarget_);
         uiTarget_ = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, UI_W, UI_H);
     }
@@ -368,7 +377,7 @@ void Gfx::endWorld(int sx, int sy) {
     SDL_RenderSetLogicalSize(ren_, UI_W, UI_H);
     SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
     SDL_RenderClear(ren_);
-    SDL_Rect dst{sx * 2, sy * 2, UI_W, UI_H};
+    SDL_Rect dst{int(float(sx) * WORLD_TO_UI), int(float(sy) * WORLD_TO_UI), int(float(VIEW_W) * WORLD_TO_UI + 0.5f), int(float(VIEW_H) * WORLD_TO_UI + 0.5f)};
     SDL_RenderCopy(ren_, worldTarget, nullptr, &dst);
 }
 
@@ -378,7 +387,7 @@ void Gfx::windowToUi(int wx, int wy, int& ux, int& uy) const {
     SDL_GetRendererOutputSize(ren_, &outW, &outH);
     float px = float(wx) * float(outW) / float(ww > 0 ? ww : 1), py = float(wy) * float(outH) / float(wh > 0 ? wh : 1);
     float k = std::min(float(outW) / float(UI_W), float(outH) / float(UI_H));   // mesma conta do present()
-    if (!(useTarget() && uiTarget_) && k >= 1.f) k = std::floor(k);
+    if ((!(useTarget() && uiTarget_) || (UI_SS > 1 && !scaleFill_)) && k >= 1.f) k = std::floor(k);
     if (k <= 0.f) k = 1.f;
     ux = int(std::floor((px - (float(outW) - float(UI_W) * k) * 0.5f) / k));
     uy = int(std::floor((py - (float(outH) - float(UI_H) * k) * 0.5f) / k));
@@ -395,6 +404,7 @@ void Gfx::present() {
         // maior 4:3 que ocupa a altura toda (sem faixas pretas em cima/embaixo)
         int dstH = outH, dstW = outH * UI_W / UI_H;
         if (dstW > outW) { dstW = outW; dstH = outW * UI_H / UI_W; }
+        if (!scaleFill_ && dstH >= UI_H) { dstH = dstH / UI_H * UI_H; dstW = dstH / UI_H * UI_W; }   // Video: Inteira
         int dstX = (outW - dstW) / 2, dstY = (outH - dstH) / 2;
         SDL_Rect dst{dstX, dstY, dstW, dstH};
         if (sharp_) {
@@ -414,7 +424,8 @@ bool Gfx::screenshot(const std::string& path) {
     // no modo Preencher o quadro final esta no alvo intermediario (a janela so recebe a copia no present)
     if (useTarget() && uiTarget_) {
         SDL_SetRenderTarget(ren_, uiTarget_);
-        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, UI_W, UI_H, 32, SDL_PIXELFORMAT_RGBA32);
+        SDL_RenderSetLogicalSize(ren_, 0, 0);
+        SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, UI_W * UI_SS, UI_H * UI_SS, 32, SDL_PIXELFORMAT_RGBA32);
         if (!s) return false;
         bool ok = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_RGBA32, s->pixels, s->pitch) == 0 && IMG_SavePNG(s, path.c_str()) == 0;
         SDL_FreeSurface(s);

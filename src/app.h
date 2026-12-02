@@ -203,6 +203,13 @@ private:
     int pauseSel_ = 0;
     bool radialOpen_ = false;
     int radialPage_ = 0, radialSel_ = -1;
+    // anda na grade de herois 4 x 2 sem dar a volta; um eixo por toque
+    static int gridMove(int i, int dx, int dy) {
+        int col = i % 4, row = i / 4;
+        if (dx) col = std::max(0, std::min(3, col + dx));
+        else row = std::max(0, std::min(1, row + dy));
+        return row * 4 + col;
+    }
     int respawnClass_ = 0, respawnSpawn_ = 0;
     float resultTimer_ = 0;
     bool statsRecorded_ = false;
