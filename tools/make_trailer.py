@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 REC = Path(sys.argv[1])
-CLIPS = ["title", "#Lute", "arena", "#8 heróis. 8 supremas.", "ult2", "ult5", "ult6", "ult7", "hs", "#Conquiste", "castle", "flor", "sant", "#Reúna a equipe. Conquiste."]
+CLIPS = ["title", "#Lute", "arena", "#8 heróis. 8 supremas.", "ult2", "ult5", "ult6", "ult7", "hs", "#Conquiste", "castle", "vale", "flor", "#Reúna a equipe. Conquiste."]
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1280x720", "-r", "30", "-i", "-",
                         "-i", str(ROOT / "assets/music/arena.ogg"), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "24", "-pix_fmt", "yuv420p",
                         "-preset", "slow", "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", str(ROOT / "docs/site/trailer.mp4")], stdin=subprocess.PIPE)
