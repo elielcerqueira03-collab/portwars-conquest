@@ -1,5 +1,17 @@
 # Changelog
 
+## Não lançado: primeiros minutos, música nova, mouse e toque (2026-12-02)
+
+- **Começo mais simples:** a tela Jogar mostra Arena, Castelos e Jogar online agora. Os demais ficam em Outros modos. Salas online novas abrem em Arena.
+- **Tutorial novo:** 9 passos curtos com o herói escolhido e o botão certo na tela. O inimigo fica parado. No fim, o jogador escolhe Arena ou Castelos.
+- **Música:** seis trilhas próprias (título, Arena, castelos, floresta, ruínas e chefe). A do chefe toca perto do Colosso.
+- **Poderes no ar:** poses próprias para magia, tiro e suprema.
+- **Mouse e toque:** menus clicáveis, opção WASD + mouse, botões de toque na partida e digitação pelo teclado físico.
+- **Relatar problema:** item do menu que abre a página de problemas no GitHub e copia só versão, sistema e tela.
+- **Divulgação:** página em `docs/site`, com trailer e capturas.
+- **Correções:** o herói de baixo não era alcançado com "cima" no renascimento, e reiniciar a Arena perdia os bots.
+- **Ainda não testado:** tela de toque real, R36S e Switch de verdade.
+
 ## Não lançado: tela 16:9 nítida no Switch e times equilibrados no online (2026-12-01)
 
 - **Switch em tela cheia de verdade:** o jogo agora desenha em 16:9 (854x480 lógicos, mundo 427x240), em vez de um 640x480 pequeno no meio.

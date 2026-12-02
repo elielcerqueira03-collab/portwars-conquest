@@ -16,6 +16,10 @@ Todos os arquivos abaixo foram gerados originalmente para o PortWars Conquest em
 
 Esses arquivos são publicados sob CC0 1.0 Universal, conforme `licenses/ORIGINAL_ART.txt`. O autor renuncia a todos os direitos autorais e conexos na medida permitida por lei.
 
+## Música e poses no ar
+
+`assets/music/*.ogg` foi sintetizada por `tools/audio/music_gen.py` (NumPy), e `assets/sprites/heroes_air/*.png` foi gerada por `tools/art/hero_air.py`. As duas são originais, sem amostras de terceiros, e seguem `licenses/ORIGINAL_ART.txt`.
+
 ## Fontes
 
 `assets/fonts/font.png` e `assets/fonts/font.json` foram preservados. A licença e a autoria desses arquivos continuam regidas pelo histórico do projeto; esta entrega não os modifica e não reclama autoria sobre eles.

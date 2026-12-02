@@ -62,3 +62,9 @@ Os nomes A/B/X/Y seguem o padrão do SDL GameController (posição do botão), q
 | F | R2 |
 | P / Enter | Start |
 | Tab | Select |
+
+## Mouse e toque
+
+- **Menus:** clique ou toque no item. O botão direito volta e a roda muda a seleção.
+- **WASD + mouse:** ligue em Configurações. A e D andam.
+- **Toque na partida:** arraste o dedo na parte esquerda para andar. Os botões ficam à direita.

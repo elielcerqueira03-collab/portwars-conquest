@@ -51,6 +51,7 @@ void App::enterGame() {
     statsRecorded_ = false;
     resultsSel_ = 0;
     feed_.clear();
+    bossMusicT_ = 0.f;
     tutStep_ = 0; tutTimer_ = 0; tutStartX_ = h.x;
     respawnClass_ = h.active ? h.cls : 0;
     respawnSpawn_ = 0;
@@ -231,18 +232,21 @@ void App::updateTutorial() {
     const SnapHero& h = v.heroes[session->localSlot];
     if (!h.active) return;
     bool done = false;
+    tutTimer_ += 1.f / 60.f;
     switch (tutStep_) {
         case 0: done = absf(h.x - tutStartX_) > 60; break;
         case 1: done = !(h.flags & SH_GROUND) && h.vy < 0; break;
-        case 2: done = h.act == AB_BASIC; break;
-        case 3: done = h.act == AB_SKILL1 || h.act == AB_SKILL2 || h.act == AB_SPECIAL; break;
-        case 4: for (int f = 0; f < v.numFlags; f++) if (v.flags[f].owner == h.team) done = true; break;
-        case 5: for (auto& s : v.structs) if (s.team == h.team && s.spot >= 0) done = true; break;
-        case 6: for (auto& u : v.units) if (u.owner == session->localSlot) done = true; break;
-        case 7: done = v.state == uint8_t(MatchState::Ended); break;
+        case 2: done = input.actionPressed(GA_DASH) || input.dashDoubleTap(); break;
+        case 3: done = h.act == AB_BASIC; break;
+        case 4: done = h.act == AB_SKILL1; break;
+        case 5: done = h.act == AB_SKILL2; break;
+        case 6: done = h.act == AB_SPECIAL || tutTimer_ > 25.f; break;   // recarga longa: nao prende o jogador
+        case 7: for (int f = 0; f < v.numFlags; f++) if (v.flags[f].owner == h.team) done = true; break;
+        case 8: for (auto& u : v.units) if (u.owner == session->localSlot) done = true; break;
+        case 9: if (tutTimer_ > 2.5f) { finishTutorial(); return; } break;
         default: break;
     }
-    if (done && tutStep_ < 8) { tutStep_++; tutTimer_ = 0; audio.play("levelup", 0.8f); }
+    if (done && tutStep_ < 9) { tutStep_++; tutTimer_ = 0; audio.play("levelup", 0.8f); }
 }
 
 void App::updateGame(float dt) {
@@ -300,7 +304,7 @@ void App::updateGame(float dt) {
                         int cls = mh.cls;
                         bool tut = tutorial_;
                         paused_ = false;
-                        startLocalMatch(L.mode, L.mapId, L.difficulty, L.timeLimit, cls, tut);
+                        startLocalMatch(L.mode, L.mapId, L.difficulty, L.timeLimit, cls, tut, L.mode == GameMode::Arena);
                         return;
                     }
                     break;
@@ -348,8 +352,13 @@ void App::updateGame(float dt) {
 
     // tela de renascimento: classe (cima/baixo) e ponto (esquerda/direita)
     if (dead && !paused_) {
+        if (respawnClick_ >= 0 && respawnClick_ < CL_COUNT) {   // clique no cartao do heroi
+            respawnClass_ = respawnClick_;
+            session->sendAction({ActionType::ChangeClass, uint8_t(respawnClass_), 0});
+            settings.prefClass = respawnClass_;
+        }
         if (input.repeat(P_UP) || input.repeat(P_DOWN)) {
-            respawnClass_ = (respawnClass_ + (input.repeat(P_DOWN) ? 1 : 3)) % CL_COUNT;
+            respawnClass_ = (respawnClass_ + (input.repeat(P_DOWN) ? 1 : CL_COUNT - 1)) % CL_COUNT;
             session->sendAction({ActionType::ChangeClass, uint8_t(respawnClass_), 0});
             settings.prefClass = respawnClass_;
             audio.play("menu_move", 0.7f);
@@ -364,10 +373,12 @@ void App::updateGame(float dt) {
             }
         }
     }
+    respawnClick_ = -1;
     if (alive && lastAlive_ == 0) { respawnClass_ = mh.cls; }
     lastAlive_ = alive ? 1 : 0;
 
     // entradas do heroi
+    updateTouch();
     local_.mx = local_.my = 0;
     local_.held = 0;
     if (alive && !paused_ && !radialOpen_) {
@@ -376,6 +387,14 @@ void App::updateGame(float dt) {
         int my = input.held(P_DOWN) - input.held(P_UP);
         if (mx == 0 && absf(ax) > 0.35f) mx = ax > 0 ? 1 : -1;
         if (my == 0 && absf(ay) > 0.5f) my = ay > 0 ? 1 : -1;
+        // WASD + mouse: parado, o golpe sai para o lado do cursor
+        if (settings.wasd && input.mouseClick(0) && !input.usingTouch()) {
+            int ux, uy;
+            gfx.windowToUi(input.mouseX(), input.mouseY(), ux, uy);
+            aimDir_ = float(ux) < (mh.x - wr.camX) * WORLD_TO_UI ? -1 : 1;
+            aimT_ = 0.06f;
+        }
+        if (aimT_ > 0.f) { aimT_ -= dt; if (mx == 0) mx = aimDir_; }
         local_.mx = int8_t(mx); local_.my = int8_t(my);
         struct { GameAction a; uint16_t b; } map[] = {{GA_JUMP, BTN_JUMP}, {GA_ATTACK, BTN_ATTACK}, {GA_SKILL1, BTN_SKILL1}, {GA_SKILL2, BTN_SKILL2},
                                                      {GA_SPECIAL, BTN_SPECIAL}, {GA_DEFEND, BTN_DEFEND}, {GA_INTERACT, BTN_INTERACT}};
@@ -405,6 +424,13 @@ void App::updateGame(float dt) {
     wr.onEvents(session->fx, v, audio, me, settings.shake);
     session->fx.clear();
     handleFeed();
+    if (!tutorial_ && v.state != uint8_t(MatchState::Ended)) {
+        // Colosso vivo e perto do heroi: trilha do chefe (com folga, para nao trocar a toda hora)
+        float d = absf(v.boss.x - v.heroes[me].x);
+        if (v.boss.hp > 0 && d < 420.f) bossMusicT_ = 6.f;
+        else if (bossMusicT_ > 0.f) bossMusicT_ -= dt;
+        audio.music(bossMusicT_ > 0.f ? "boss" : musicFor(session->map ? session->map->id : "", session->lobby.mode));
+    }
     for (auto& m : wr.messages) {
         toast(T(m.c_str()), 2.5f);
         if (m == "hud.core_attack" || m == "hud.gate_attack") defendT_ = 6.f;
@@ -427,6 +453,7 @@ void App::updateGame(float dt) {
         for (auto& o : v.heroes) if (o.active && o.state == uint8_t(HeroState::Alive)) { wr.follow(o.x, o.y, o.facing, 0, dt); break; }
     }
     updateTutorial();
+    if (!session) return;
     if (session->latest().state == uint8_t(MatchState::Ended)) {
         resultTimer_ += dt;
         if (resultTimer_ > 2.5f) {
@@ -504,7 +531,8 @@ void App::drawGame() {
     if (h.active && h.state == uint8_t(HeroState::Dead)) centered([&] { drawRespawn(); }, 150);
     if (radialOpen_) drawRadial();
     if (input.actionHeld(GA_MAP) && !paused_) centered([&] { drawScoreboard(true); }, 0);
-    if (tutorial_) drawTutorial();
+    if (tutorial_ && !radialOpen_) drawTutorial();
+    if (touchPlaying()) drawTouch();
     if (paused_) centered([&] { drawPause(); }, 155);
 }
 
@@ -643,7 +671,7 @@ void App::drawHud() {
     }
 
     // linha de objetivo (abaixo das bandeiras), seta na borda quando o alvo esta fora da tela e pontos por equipe
-    if (settings.hudHints && !tutorial_ && h.state == uint8_t(HeroState::Alive) && !(m.supportsMode("arena") && m.modes.size() == 1)) {
+    if (settings.hudHints && !tutorial_ && !input.usingTouch() && h.state == uint8_t(HeroState::Alive) && !(m.supportsMode("arena") && m.modes.size() == 1)) {
         std::string obj, sub;   // sub: segunda linha (protecao do castelo inimigo)
         float tx = -1.f, ty = -1.f;
         int myCastle = v.teams[h.team].castle;
@@ -925,7 +953,7 @@ void App::drawHud() {
         if (lvT > 1.6f) { wr.levelUps.clear(); lvT = 0; }
     }
     if (h.state == 0 && !radialOpen_ && !input.actionHeld(GA_MAP) && screenTime_ < 12 && !(m.supportsMode("arena") && m.modes.size() == 1))
-        hudTextOutline(gfx,UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
+        if (!input.usingTouch()) hudTextOutline(gfx,UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
 }
 
 void App::drawRadial() {
@@ -937,6 +965,7 @@ void App::drawRadial() {
     for (int p = 0; p < 3; p++) {
         bool s = p == radialPage_;
         int px = cx - 210 + p * 140;
+        hotSelect(px, 36, 130, 34, &radialPage_, p);
         gfx.fill(px, 40, 130, 26, s ? rgba(250, 200, 90) : rgba(40, 36, 64, 220));
         hudText(gfx,px + 65, 46, T(pages[p]), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
     }
@@ -948,6 +977,7 @@ void App::drawRadial() {
         float a = float(i) * 6.2832f / float(n);
         int ix = cx + int(std::sin(a) * R) - 22, iy = cy - int(std::cos(a) * R) - 22;
         bool s = i == radialSel_;
+        hotItem(ix - 4, iy - 4, 52, 52, &radialSel_, i);
         bool afford = true;
         int cost = 0;
         if (radialPage_ == 0) { cost = content.bal.units[i].cost; afford = h.gold >= cost; }
@@ -999,6 +1029,7 @@ void App::drawRespawn() {
         int x = UI_W / 2 - rowCount * 44 + col * 88, y = 164 + row * 64;
         bool s = c == pending;
         Color hc = heroColor(c, 1);
+        hotSelect(x, y, 82, 60, &respawnClick_, c);
         if (s) gfx.glow(x + 40, y + 28, 44, hc, 90);
         gfx.skewBar(x - 1, y - 1, 82, 60, 6, s ? rgba(hc.r, hc.g, hc.b, 240) : rgba(60, 56, 84, 220));
         gfx.skewBar(x + 1, y + 1, 78, 56, 6, s ? rgba(34, 28, 54, 245) : rgba(16, 14, 28, 235));
@@ -1018,6 +1049,8 @@ void App::drawRespawn() {
         sp = idx <= bars ? std::string(T("st.barracks")) + " " + std::to_string(idx) : std::string(T("respawn.flag")) + " " + std::to_string(idx - bars);
     }
     if (session->map->supportsMode("arena") && session->map->modes.size() == 1) return;   // arena: um so ponto de renascimento
+    hotPad(UI_W / 2 - 200, 304, 200, 28, P_LEFT);
+    hotPad(UI_W / 2, 304, 200, 28, P_RIGHT);
     hudTextOutline(gfx,UI_W / 2, 312, std::string("< ") + T("respawn.at") + ": " + sp + " >", 2, rgba(250, 230, 190), Align::Center);
     hudTextOutline(gfx,UI_W / 2, 336, T("respawn.help"), 1, rgba(170, 170, 195), Align::Center);
 }
@@ -1083,6 +1116,7 @@ void App::drawPause() {
     gfx.fill(fullX(), 0, fullW(), UI_H, rgba(10, 8, 24, 155));
     gfx.gradient(fullX(), 0, fullW(), UI_H, rgba(27, 22, 64, 130), rgba(74, 47, 132, 70));
     gfx.gradient(fullX(), UI_H / 2, fullW(), UI_H / 2, rgba(74, 47, 132, 0), rgba(210, 69, 127, 55));
+    hots_.clear();
     if (pauseScore_) { drawScoreboard(true); uiFooter(TK("hint.back")); return; }
     int slide = int((1.f - e) * -420.f);
     uiCard(UI_W / 2 - 160 + slide, 60, 320, 362, 244, 0.0);
@@ -1096,11 +1130,15 @@ void App::drawPause() {
         int y = 122 + i * 40;
         float dy = float(i) - float(pauseSel_);
         int shift = int(6.f * (1.f - std::min(1.f, std::abs(dy))));
+        if (pauseConfirm_ < 0) hotItem(184, y - 4, 272, 38, &pauseSel_, i);
         uiListItem(190 + slide + shift, y, 260, 30, T(offlinePausable_ ? keysOff[i] : keysNet[i]), i == pauseSel_, -1, false);
     }
     hudText(gfx, UI_W / 2 + slide, 372, T(offlinePausable_ ? "pause.offline" : "pause.online"), 0, rgba(191, 244, 255), Align::Center);
     uiFooter(TK("hint.menu"));
     if (pauseConfirm_ >= 0) {
+        hots_.clear();
+        hotItem(194, 232, 252, 32, &pauseConfirm_, 0);
+        hotItem(194, 266, 252, 32, &pauseConfirm_, 1);
         gfx.fill(fullX(), 0, fullW(), UI_H, rgba(8, 6, 20, 150));
         uiCard(176, 164, 288, 150, 248, 0.0);
         hudText(gfx, UI_W / 2, 182, T("pause.confirm"), 1, rgba(255, 217, 119), Align::Center);
@@ -1111,11 +1149,28 @@ void App::drawPause() {
 }
 
 void App::drawTutorial() {
-    static const char* steps[] = {"tut.1", "tut.2", "tut.3", "tut.4", "tut.5", "tut.6", "tut.7", "tut.8", "tut.done"};
-    int s = std::min(tutStep_, 8);
-    uiCard(UI_W / 2 - 220, 70, 440, 52, 232, -2.f);
-    hudText(gfx,UI_W / 2 - 206, 82, std::string(T("tut.step")) + " " + std::to_string(std::min(s + 1, 8)) + "/8", 1, rgba(95, 216, 255));
-    hudText(gfx,UI_W / 2, 96, TK(steps[s]), 1, Color{}, Align::Center);
+    // passos curtos, com o botao certo do jogador e o nome das habilidades do heroi escolhido
+    int s = clampi(tutStep_, 0, 9);
+    static const GameAction act[10] = {GA_COUNT, GA_JUMP, GA_DASH, GA_ATTACK, GA_SKILL1, GA_SKILL2, GA_SPECIAL, GA_COUNT, GA_MENU, GA_COUNT};
+    static const char* pads[GA_COUNT] = {"A", "B", "X", "Y", "R1", "R2", "L1", "L2", "START", "SELECT", ""};
+    std::string key;
+    if (act[s] != GA_COUNT && !input.usingTouch()) {
+        key = input.showKeyboard() ? std::string(keyLabel(act[s])) : std::string(pads[act[s]]);
+        if (act[s] == GA_DASH && !input.showKeyboard()) key = T("ctl.double_tap");
+    }
+    std::string tkey = std::string("tut.n") + std::to_string(s);
+    std::string text = input.usingTouch() ? T(tkey.c_str()) : TK(tkey.c_str());
+    if (s >= 4 && s <= 6) {
+        int cls = session->view().heroes[session->localSlot].cls, ab = s == 4 ? AB_SKILL1 : s == 5 ? AB_SKILL2 : AB_SPECIAL;
+        text = std::string(T((std::string("hero.skill.") + std::to_string(cls) + "." + std::to_string(ab)).c_str())) + " - " + text;
+    }
+    int tw = gfx.textUiWidth(text, 0), kw = key.empty() ? 0 : gfx.textUiWidth(key, 0) + 16;
+    int cw = std::max(260, tw + kw + 32);
+    uiCard(UI_W / 2 - cw / 2, 92, cw, 48, 232, 0.0);
+    hudText(gfx, UI_W / 2 - cw / 2 + 14, 98, std::string(T("tut.step")) + " " + std::to_string(std::min(s + 1, 9)) + "/9", 1, rgba(95, 216, 255));
+    int x = UI_W / 2 - (tw + kw) / 2;
+    if (!key.empty()) drawButtonGlyph(x, 116, key);
+    gfx.textUi(x + kw, 117, text, 0, rgba(255, 244, 230), Align::Left, false);
 }
 
 void App::drawResults() {
@@ -1186,6 +1241,7 @@ void App::drawResults() {
     for (int i = 0; i < 2; i++) {
         bool sl = i == resultsSel_;
         int bx = UI_W / 2 - 230 + i * 240;
+        hotItem(bx, 378, 220, 44, &resultsSel_, i);
         if (sl) uiBand(bx, 382, 220, 36, rgba(255, 179, 71, 235));
         else gfx.textUi(bx + 110, 391, T(i == 0 && !client() ? rematch : buttons[i]), 0, rgba(154, 147, 184, 230), Align::Center, false);
         if (sl) hudText(gfx,bx + 110, 391, T(i == 0 && !client() ? rematch : buttons[i]), 0, rgba(15, 11, 36), Align::Center, false);

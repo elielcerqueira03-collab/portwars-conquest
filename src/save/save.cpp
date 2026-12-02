@@ -66,6 +66,7 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.rumble = j.flag("rumble", st.rumble);
             st.bigText = j.flag("bigText", st.bigText);
             st.reduceFlashes = j.flag("reduceFlashes", st.reduceFlashes);
+            st.wasd = j.flag("wasd", st.wasd);
             st.scaleFill = j.flag("scaleFill", st.scaleFill);
             st.fps = int(j.num("fps", st.fps)) == 30 ? 30 : 60;
             st.lastIp = j.str("lastIp", st.lastIp).substr(0, 40);
@@ -126,6 +127,7 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("rumble", Json::boolean(st.rumble));
     j.set("bigText", Json::boolean(st.bigText));
     j.set("reduceFlashes", Json::boolean(st.reduceFlashes));
+    j.set("wasd", Json::boolean(st.wasd));
     j.set("scaleFill", Json::boolean(st.scaleFill));
     j.set("fps", Json::number(st.fps));
     j.set("lastIp", Json::string(st.lastIp));

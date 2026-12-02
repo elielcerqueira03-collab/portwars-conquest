@@ -47,10 +47,15 @@ bool Audio::init(const std::string& base) {
                 if (Mix_Chunk* c = Mix_LoadWAV(p.c_str())) sf.chunks.push_back(c); else break;
             }
         }
-    for (const char* n : {"title", "battle"}) {
-        std::string p = joinPath(base, std::string("assets/music/") + n + ".wav");
-        Mix_Music* m = Mix_LoadMUS(p.c_str());
-        if (!m) logWarn("musica ausente: %s", p.c_str());
+    // trilhas de tools/audio/music_gen.py (ogg); se o aparelho nao ler ogg, usa as antigas em wav
+    for (const char* n : {"title", "battle", "arena", "forest", "ruins", "boss"}) {
+        std::string p = joinPath(base, std::string("assets/music/") + n + ".ogg");
+        Mix_Music* m = fileExists(p) ? Mix_LoadMUS(p.c_str()) : nullptr;
+        if (!m) {
+            std::string w = joinPath(base, std::string("assets/music/") + (std::string(n) == "title" ? "title" : "battle") + ".wav");
+            m = Mix_LoadMUS(w.c_str());
+            logWarn("musica %s em ogg indisponivel (%s)", n, Mix_GetError());
+        }
         music_[n] = m;
     }
     ok_ = true;

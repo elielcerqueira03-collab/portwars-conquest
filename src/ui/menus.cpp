@@ -17,10 +17,10 @@ static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMo
 static constexpr int kLanModeCount = int(sizeof(kLanModes) / sizeof(kLanModes[0]));
 
 // linhas de cada aba (ids): 0 idioma 1 musica 2 efeitos 3 qualidade 4 particulas 5 parallax 6 fps 7 tremor 8 visual
-// 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar
+// 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar 19 WASD + mouse
 static const int kSetRows[4][8] = {{1, 2, 11, -1, -1, -1, -1, -1}, {12, 13, 6, 3, 4, 5, 7, 11},
-                                   {0, 14, 15, 8, 9, 10, 11, -1}, {16, 17, 18, 11, -1, -1, -1, -1}};
-static const int kSetCount[4] = {3, 8, 7, 4};
+                                   {0, 19, 14, 15, 8, 9, 10, 11}, {16, 17, 18, 11, -1, -1, -1, -1}};
+static const int kSetCount[4] = {3, 8, 8, 4};
 
 static std::string timeLabel(int minutes) {
     return minutes == 0 ? std::string(T("time.unlimited")) : std::to_string(minutes) + " min";
@@ -164,8 +164,15 @@ void App::uiFooter(const std::string& text) {
         if (p.empty()) continue;
         size_t c = p.find(": ");
         if (c != std::string::npos && c <= 18) {
-            int gw = drawButtonGlyph(x, y, p.substr(0, c));
+            std::string key = p.substr(0, c);
+            int gw = drawButtonGlyph(x, y, key);
             std::string label = p.substr(c + 2);
+            int pad = key == "A" || key == "Enter" ? P_A : key == "B" || key == "Esc" ? P_B : key == "X" || key == "C" ? P_X
+                    : key == "Y" || key == "V" ? P_Y : key == "START" || key == "A/START" ? P_START : key == "SELECT" ? P_SELECT
+                    : key == "L1/R1" || key == "1/2" ? P_R1 : -1;
+            if (screen_ == Screen::Lobby && key == "Enter" && session && session->isOwner()) pad = P_START;
+            if (vkScreen()) pad = pad == P_B ? P_SELECT : pad == P_A ? P_START : pad;   // teclado virtual: cancelar e confirmar
+            if (pad >= 0) hotPad(x - 4, y - 6, gw + 14 + gfx.textUiWidth(label, 0), 30, Pad(pad));
             gfx.textUi(x + gw + 5, y + 1, label, 0, rgba(210, 206, 236), Align::Left, false);
             x += gw + 5 + gfx.textUiWidth(label, 0) + 14;
         } else {
@@ -207,6 +214,8 @@ void App::drawList(const std::vector<std::string>& items, int sel, int x, int y,
     for (size_t i = 0; i < items.size(); i++) {
         int ry = y + int(i) * rowH;
         bool s = int(i) == sel;
+        if (values && i < values->size() && !(*values)[i].empty() && (*values)[i].back() != '>') hotValue(x - 10, ry - 3, w + 20, rowH - 1, &sel_, int(i));
+        else hotItem(x - 10, ry - 3, w + 20, rowH - 1, &sel_, int(i));
         uiListItem(x, ry, w, rowH - 6, items[i], s, -1, rowH <= 30);
         if (values && i < values->size() && !(*values)[i].empty()) {
             std::string v = (*values)[i];
@@ -334,6 +343,46 @@ void App::drawBackdrop(float dt) {
     }
 }
 
+static const char* kReportUrl = "https://github.com/elielcerqueira03-collab/portwars-conquest/issues/new?template=bug.yml";
+static const char* kReportShown = "github.com/elielcerqueira03-collab/portwars-conquest/issues";
+
+// dados tecnicos do relato: nada de nome do jogador, IP ou pastas do usuario
+static std::string reportInfo(Gfx& g, const Settings& st) {
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(g.r(), &w, &h);
+    return std::string("PortWars: Conquest ") + PORTWARS_VERSION + "\n" + SDL_GetPlatform() + "  " + std::to_string(w) + "x" + std::to_string(h) +
+           "  " + std::to_string(st.fps) + " fps  " + (st.lowQuality ? "low" : "normal") + "\n";
+}
+
+void App::openTutorialHero(Screen back) {
+    tutHero_ = true;
+    playAfterHero_ = 0;
+    heroSel_ = settings.prefClass;
+    heroReturn_ = back;
+    prevSetupSel_ = 0;
+    go(Screen::HeroSelect);
+}
+
+void App::startTutorial(int cls) {
+    tutClass_ = cls;
+    startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, cls, true);
+}
+
+void App::finishTutorial() {
+    stats.achievements |= 1u << ACH_TUTORIAL;
+    settings.tutorialDone = true;
+    saveAll();
+    leaveSession();
+    go(Screen::TutorialEnd);
+}
+
+const char* App::musicFor(const std::string& mapId, GameMode m) const {
+    if (m == GameMode::Arena) return "arena";
+    if (mapId == "santuario" || mapId == "ruinas") return "ruins";
+    if (mapId == "floresta") return "forest";
+    return "battle";
+}
+
 void App::startLocalMatch(GameMode mode, const std::string& mapId, Difficulty diff, int timeLimit, int cls, bool tutorial, bool arenaBots) {
     leaveSession();
     auto h = std::make_unique<HostSession>();
@@ -353,6 +402,8 @@ void App::startLocalMatch(GameMode mode, const std::string& mapId, Difficulty di
         leaveSession();
         return;
     }
+    // tutorial: o heroi inimigo fica parado, para o novato aprender sem ser atacado nem perder as bandeiras
+    if (tutorial) for (int i = 1; i < MAX_HEROES; i++) host()->sim.setBot(i, false);
     host()->matchStarted = false;
     beginLoading(mode, mapId);
     enterGame();
@@ -433,14 +484,14 @@ void App::updateMenus(float dt) {
 
     switch (screen_) {
         case Screen::Title:
-            if (input.pressed(P_A) || input.pressed(P_START)) {
+            if (input.pressed(P_A) || input.pressed(P_START) || input.mouseClick(0)) {
                 audio.play("menu_select");
                 if (!hadConfig_ && !settings.firstRunDone) { firstRun_ = true; go(Screen::LangSelect); }
                 else go(Screen::Main);
             }
             break;
         case Screen::Main:
-            if (listNav(sel_, 8)) {
+            if (listNav(sel_, 9)) {
                 switch (sel_) {
                     case 0: go(Screen::Play); break;
                     case 1: go(Screen::Lan); break;
@@ -449,7 +500,8 @@ void App::updateMenus(float dt) {
                     case 4: go(Screen::Stats); break;
                     case 5: settingsReturn_ = Screen::Main; go(Screen::Settings); break;
                     case 6: creditsScroll_ = 330.f; go(Screen::Credits); break;
-                    case 7: running_ = false; break;
+                    case 7: go(Screen::Report); break;
+                    case 8: running_ = false; break;
                 }
             }
             if (input.pressed(P_B)) { go(Screen::Title); audio.play("menu_back"); }
@@ -457,23 +509,52 @@ void App::updateMenus(float dt) {
         case Screen::Play: {
             int d = (input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0) +
                     (input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0);
-            if (d) { sel_ = (sel_ + d + 70) % 7; audio.play("menu_move", 0.7f); }
+            if (d) { sel_ = (sel_ + d + 50) % 5; audio.play("menu_move", 0.7f); }
             if (input.pressed(P_A)) {
                 audio.play("menu_select", 0.8f);
                 switch (sel_) {
-                    case 0: startLocalMatch(GameMode::CastleWar, "vale", Difficulty::Normal, 15, settings.prefClass, false); break;
-                    case 1: setupMode_ = GameMode::CastleWar; break;
-                    case 2: setupMode_ = GameMode::Duel; break;
-                    case 3: setupMode_ = GameMode::FourKingdoms; break;
-                    case 4: setupMode_ = GameMode::Coop; break;
-                    case 5: startLocalMatch(GameMode::Arena, "arena", Difficulty::Normal, 6, settings.prefClass, false, true); break;   // treino na arena com bots
-                    case 6: go(Screen::Main); break;
+                    // os dois modos principais primeiro; o resto fica em "Outros modos"
+                    case 0: heroSel_ = settings.prefClass; playAfterHero_ = 1; heroReturn_ = Screen::Play; prevSetupSel_ = 0; go(Screen::HeroSelect); break;
+                    case 1: heroSel_ = settings.prefClass; playAfterHero_ = 2; heroReturn_ = Screen::Play; prevSetupSel_ = 1; go(Screen::HeroSelect); break;
+                    case 2: quickOnline_ = true; go(Screen::Online); break;
+                    case 3: go(Screen::Modes); break;
+                    default: go(Screen::Main); break;
                 }
-                if (sel_ >= 1 && sel_ <= 4) {
+            }
+            if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
+            break;
+        }
+        case Screen::Modes: {
+            if (listNav(sel_, 5)) {
+                static const GameMode gm[4] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
+                if (sel_ == 4) go(Screen::Play);
+                else {
+                    setupMode_ = gm[sel_];
                     setupForLan_ = false; setupForOnline_ = false;
                     setupMap_ = 0; setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
                     go(Screen::Setup);
                 }
+            }
+            if (input.pressed(P_B)) { go(Screen::Play); audio.play("menu_back"); }
+            break;
+        }
+        case Screen::Report: {
+            if (listNav(sel_, 3)) {
+                if (sel_ == 0) {
+                    if (SDL_OpenURL(kReportUrl) != 0) toast(T("report.open_fail"), 4);
+                } else if (sel_ == 1) {
+                    SDL_SetClipboardText(reportInfo(gfx, settings).c_str());
+                    toast(T("report.copied"), 3);
+                } else go(Screen::Main);
+            }
+            if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
+            break;
+        }
+        case Screen::TutorialEnd: {
+            if (listNav(sel_, 3)) {
+                if (sel_ == 0) startLocalMatch(GameMode::Arena, "arena", Difficulty::Easy, 6, tutClass_, false, true);
+                else if (sel_ == 1) startLocalMatch(GameMode::CastleWar, "vale", Difficulty::Easy, 15, tutClass_, false);
+                else go(Screen::Main);
             }
             if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
             break;
@@ -508,9 +589,9 @@ void App::updateMenus(float dt) {
                     if (setupForOnline_) createOnlineRoom();
                     else if (setupForLan_) createLanRoom();
                     else startLocalMatch(setupMode_, mp, Difficulty(setupDiff_), kTimes[setupTime_], setupClass_, false);
-                } else if (r == 5) go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Play);
+                } else if (r == 5) go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Modes);
             }
-            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Play); audio.play("menu_back"); }
+            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Modes); audio.play("menu_back"); }
             break;
         }
         case Screen::Lan:
@@ -548,10 +629,27 @@ void App::updateMenus(float dt) {
                 else if (joinRoom(r.address, r.port)) onlineFlow_ = true;
             }
             if (sel_ >= n) sel_ = 0;
+            if (quickOnline_ && (!configured || onlineOffline_ || screenTime_ > 2.2f)) {
+                quickOnline_ = false;
+                if (configured && !onlineOffline_) {
+                    const RoomInfo* best = nullptr;   // sala aberta com mais gente; de preferencia na Arena
+                    auto rank = [](const RoomInfo& r) { return int(r.players) * 2 + (r.mode == uint8_t(GameMode::Arena) ? 1 : 0); };
+                    for (auto& r : disc_.rooms)
+                        if (!r.inMatch && r.protocol == PW_PROTOCOL && r.players > 0 && r.players < r.maxPlayers && (!best || rank(r) > rank(*best))) best = &r;
+                    if (best) { if (joinRoom(best->address, best->port)) onlineFlow_ = true; break; }
+                    setupMode_ = GameMode::Arena; setupMap_ = 0; setupTime_ = 1; setupDiff_ = 1; setupClass_ = settings.prefClass;
+                    onlineRoomName_ = std::string(T("lobby.room_of")) + " " + playerName();
+                    onlineRoomName_ = sanitizeName(onlineRoomName_, loadBadWords(paths.base));
+                    if (onlineRoomName_.empty()) onlineRoomName_ = "Arena";
+                    createOnlineRoom();
+                    break;
+                }
+            }
+            if (input.pressed(P_A) || input.pressed(P_B) || input.pressed(P_X)) quickOnline_ = false;
             if (input.pressed(P_Y) && configured) { disc_.rooms.clear(); disc_.ping(); }
             if (input.pressed(P_X) && configured) {
                 setupForOnline_ = true; setupForLan_ = false;
-                setupMode_ = GameMode::CastleWar; setupMap_ = 0;
+                setupMode_ = GameMode::Arena;   // modo com menos gente para comecar setupMap_ = 0;
                 setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
                 vk_.open(T("online.room_title"), "", 24, false);
                 go(Screen::OnlineName);
@@ -720,7 +818,7 @@ void App::updateMenus(float dt) {
         }
         case Screen::Training:
             if (listNav(sel_, 3)) {
-                if (sel_ == 0) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, CL_ELYEL, true);
+                if (sel_ == 0) openTutorialHero(Screen::Training);
                 else if (sel_ == 1) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 10, settings.prefClass, false);
                 else go(Screen::Main);
             }
@@ -764,6 +862,7 @@ void App::updateMenus(float dt) {
                         case 15: settings.rumble = !settings.rumble; if (settings.rumble) input.rumble(0.6f, 180); break;
                         case 16: settings.bigText = !settings.bigText; break;
                         case 17: settings.reduceFlashes = !settings.reduceFlashes; break;
+                        case 19: settings.wasd = !settings.wasd; break;
                     }
                     applySettings();
                 }
@@ -778,7 +877,7 @@ void App::updateMenus(float dt) {
                     settings.musicVol = d.musicVol; settings.sfxVol = d.sfxVol; settings.lowQuality = d.lowQuality;
                     settings.particles = d.particles; settings.parallax = d.parallax; settings.shake = d.shake; settings.fps = d.fps;
                     settings.scaleFill = d.scaleFill; settings.hudHints = d.hudHints; settings.rumble = d.rumble;
-                    settings.bigText = d.bigText; settings.reduceFlashes = d.reduceFlashes;
+                    settings.bigText = d.bigText; settings.reduceFlashes = d.reduceFlashes; settings.wasd = d.wasd;
                     applySettings(); toast(T("set.restored"), 2); audio.play("menu_select", 0.8f);
                 } else audio.play("menu_select", 0.8f);
             }
@@ -818,11 +917,15 @@ void App::updateMenus(float dt) {
                 setupClass_ = heroSel_;
                 settings.prefClass = heroSel_;
                 audio.play("menu_select");
-                int back = prevSetupSel_;
+                int back = prevSetupSel_, after = playAfterHero_;
+                playAfterHero_ = 0;
+                if (tutHero_) { tutHero_ = false; startTutorial(heroSel_); break; }
+                if (after == 1) { startLocalMatch(GameMode::Arena, "arena", Difficulty(settings.prefDiff), 6, heroSel_, false, true); break; }
+                if (after == 2) { startLocalMatch(GameMode::CastleWar, "vale", Difficulty(settings.prefDiff), 15, heroSel_, false); break; }
                 go(heroReturn_);
                 sel_ = back;
             }
-            if (input.pressed(P_B)) { int back = prevSetupSel_; go(heroReturn_); sel_ = back; audio.play("menu_back"); }
+            if (input.pressed(P_B)) { int back = prevSetupSel_; tutHero_ = false; playAfterHero_ = 0; go(heroReturn_); sel_ = back; audio.play("menu_back"); }
             break;
         }
         case Screen::LangSelect:
@@ -839,7 +942,7 @@ void App::updateMenus(float dt) {
                 firstRun_ = false;
                 settings.firstRunDone = true;
                 saveAll();
-                if (sel_ == 0) startLocalMatch(GameMode::Training, "vale", Difficulty::Easy, 0, CL_ELYEL, true);
+                if (sel_ == 0) openTutorialHero(Screen::Main);
                 else go(Screen::Main);
             }
             break;
@@ -905,6 +1008,7 @@ void App::drawHeroSelect() {
         int col = i % 4, row = i / 4;
         int x = 28 + col * 70, y = 92 + row * 78;
         bool s = i == heroSel_;
+        hotPick(x - 4, y - 4, 66, 74, &heroSel_, i);
         Color acc = heroColor(i, 1);
         gfx.fillRounded(x - 4, y - 4, 64, 64, 6, rgba(15, 11, 36, 235));
         if (s) {
@@ -1053,16 +1157,17 @@ void App::drawMenus() {
             break;
         case Screen::Main: {
             static const char* keys[] = {"main.desc.play", "main.desc.lan", "main.desc.online", "main.desc.training",
-                                         "main.desc.stats", "main.desc.settings", "main.desc.credits", "main.desc.quit"};
+                                         "main.desc.stats", "main.desc.settings", "main.desc.credits", "main.desc.report", "main.desc.quit"};
             static const char* labels[] = {"menu.play", "menu.lan", "menu.online", "menu.training",
-                                           "menu.stats", "menu.settings", "menu.credits", "menu.quit"};
+                                           "menu.stats", "menu.settings", "menu.credits", "menu.report", "menu.quit"};
             static const int icons[] = {UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_TRAINING,
-                                        UK_SPARK, UK_SLIDER_KNOB, UK_CHECK, UK_LOCK};
+                                        UK_SPARK, UK_SLIDER_KNOB, UK_CHECK, UK_KEY_A, UK_LOCK};
             if (gfx.logo) gfx.sprite(gfx.logo, 0, 0, 520, 190, 48, 24, false, 244, Color{}, 0, 238, 87);
             else { gfx.textUi(60, 44, "PortWars", 1, rgba(255, 217, 119), Align::Left); gfx.textUi(60, 76, "CONQUEST", 0, rgba(95, 216, 255), Align::Left); }
             gfx.fill(58, 128, 46, 2, rgba(255, 179, 71, 215));   // o logotipo ja nomeia o jogo: so o friso
-            for (int i = 0; i < 8; i++) {
-                int y = 148 + i * 35;   // 8 itens cabem acima do rodape
+            for (int i = 0; i < 9; i++) {
+                int y = 146 + i * 32;   // 9 itens cabem acima do rodape
+                hotItem(36, y - 8, 300, 32, &sel_, i);
                 float dy = std::max(-1.f, std::min(1.f, float(i) - uiSelPos_));
                 int shift = int(7.f * (1.f - std::abs(dy)));
                 if (i == sel_) {
@@ -1074,7 +1179,7 @@ void App::drawMenus() {
                 gfx.textUi(58 + shift, y, T(labels[i]), 1,
                            i == sel_ ? rgba(255, 244, 230) : rgba(154, 147, 184, 215), Align::Left, i != sel_);
             }
-            int k = std::max(0, std::min(7, sel_));
+            int k = std::max(0, std::min(8, sel_));
             uiCard(348, 112, 258, 296, 238, 0.0);
             int ic = icons[k];
             gfx.glow(477, 168, 52, k == 3 ? rgba(95, 216, 255) : rgba(255, 121, 168), 55);
@@ -1087,12 +1192,13 @@ void App::drawMenus() {
             break;
         }
         case Screen::Play: {
-            static const char* keys[] = {"play.quick", "mode.castle", "mode.duel", "mode.ffa", "mode.coop", "play.arena_bots", "menu.back"};
-            static const char* desc[] = {"desc.quick", "desc.castle", "desc.duel", "desc.ffa", "desc.coop", "desc.arena_bots", ""};
-            static const int icons[] = {UK_SPARK, UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_COOP, UK_MODE_DUEL, UK_ARROW_L};
+            static const char* keys[] = {"mode.arena", "mode.castle", "play.online", "play.modes", "menu.back"};
+            static const char* desc[] = {"desc.arena_main", "desc.castle_main", "desc.online_quick", "desc.modes", ""};
+            static const int icons[] = {UK_MODE_DUEL, UK_MODE_CASTLE, UK_SPARK, UK_MODE_FFA, UK_ARROW_L};
             uiHeader("PORTWARS · CONQUEST", T("ui.play.title"));
-            for (int i = 0; i < 7; i++) {
-                int y = 106 + i * 45;
+            for (int i = 0; i < 5; i++) {
+                int y = 112 + i * 58;
+                hotItem(30, y - 12, 304, 50, &sel_, i);
                 bool s = i == sel_;
                 float dy = std::max(-1.f, std::min(1.f, float(i) - uiCardPos_));
                 int shift = int(7.f * (1.f - std::abs(dy)));
@@ -1104,17 +1210,60 @@ void App::drawMenus() {
                 }
                 gfx.textUi(56 + shift, y, T(keys[i]), 1, s ? rgba(255, 244, 230) : rgba(154, 147, 184, 225), Align::Left, !s);
             }
-            int k = std::max(0, std::min(6, sel_));
+            int k = std::max(0, std::min(4, sel_));
             uiCard(354, 92, 256, 314, 238, 0.0);
             gfx.glow(414, 158, 54, k == 4 ? rgba(95, 216, 255) : rgba(255, 121, 168), 58);
             int ic = icons[k];
             gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 376, 108, false, 245, Color{}, 0, 80, 80);
-            gfx.textUi(466, 132, T(keys[k]), 1, rgba(255, 217, 119), Align::Left, false);
+            wrapText(gfx, T(keys[k]), 466, 122, 136, 1, rgba(255, 217, 119), 3);
             gfx.fill(376, 192, 208, 1, rgba(191, 244, 255, 85));
             if (desc[k][0]) wrapText(gfx, T(desc[k]), 376, 210, 208, 0, rgba(220, 216, 240), 5);
             gfx.fill(376, 350, 208, 1, rgba(255, 121, 168, 85));
             gfx.textUi(376, 364, std::string(T("menu.player")) + ": " + playerName(), 0, rgba(191, 244, 255), Align::Left, false);
-            for (int i = 0; i < 6; i++) gfx.fill(258 + i * 12, 416, i == sel_ ? 10 : 6, 3, i == sel_ ? rgba(255, 179, 71) : rgba(154, 147, 184, 130));
+            if (k == 0) gfx.textUi(376, 328, T("play.reco"), 0, rgba(95, 216, 255), Align::Left, false);
+            for (int i = 0; i < 5; i++) gfx.fill(258 + i * 12, 416, i == sel_ ? 10 : 6, 3, i == sel_ ? rgba(255, 179, 71) : rgba(154, 147, 184, 130));
+            uiFooter(TK("hint.menu"));
+            break;
+        }
+        case Screen::Modes: {
+            uiHeader("PORTWARS · CONQUEST", T("play.modes"));
+            std::vector<std::string> it = {T("mode.castle"), T("mode.duel"), T("mode.ffa"), T("mode.coop"), T("menu.back")};
+            static const char* ds[5] = {"desc.castle", "desc.duel", "desc.ffa", "desc.coop", "desc.modes"};
+            static const int ic[5] = {UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_COOP, UK_ARROW_L};
+            int k = clampi(sel_, 0, 4);
+            drawList(it, sel_, 50, 118, 330, nullptr, 50);
+            uiCard(414, 104, 196, 272, 236, 0.0);
+            gfx.glow(512, 158, 44, rgba(95, 216, 255), 52);
+            gfx.uiKit(ic[k], 484, 120, 224);
+            wrapText(gfx, T(ds[k]), 432, 206, 160, 0, rgba(220, 216, 240), 7);
+            uiFooter(TK("hint.menu"));
+            break;
+        }
+        case Screen::Report: {
+            uiHeader("PORTWARS · CONQUEST", T("menu.report"));
+            std::vector<std::string> it = {T("report.open"), T("report.copy"), T("menu.back")};
+            drawList(it, sel_, 50, 118, 300, nullptr, 46);
+            uiCard(384, 104, 226, 272, 236, 0.0);
+            wrapText(gfx, T("report.help"), 400, 122, 194, 0, rgba(220, 216, 240), 12);
+            gfx.textUi(UI_W / 2, 400, kReportShown, 0, rgba(95, 216, 255), Align::Center, false);
+            uiFooter(TK("hint.menu"));
+            break;
+        }
+        case Screen::TutorialEnd: {
+            uiHeader(T("tut.done_kicker"), T("tut.done_title"));
+            static const char* nm[3] = {"mode.arena", "mode.castle", "tut.to_menu"};
+            static const char* ds[3] = {"tut.mode_arena", "tut.mode_castle", "tut.mode_menu"};
+            static const int ic[3] = {UK_MODE_DUEL, UK_MODE_CASTLE, UK_ARROW_L};
+            for (int i = 0; i < 3; i++) {
+                int x = 28 + i * 198;
+                bool s = i == sel_;
+                uiCard(x, 96, 188, 300, 240, 0.0);
+                if (s) { gfx.frameRounded(x, 96, 188, 300, 8, 2, rgba(255, 179, 71)); gfx.glow(x + 94, 160, 60, rgba(255, 179, 71), 60); }
+                gfx.sprite(gfx.uiKitTex, (ic[i] % 8) * 48, (ic[i] / 8) * 48, 48, 48, x + 70, 120, false, 250, Color{}, 0, 48, 48);
+                gfx.textUi(x + 94, 184, T(nm[i]), gfx.textUiWidth(T(nm[i]), 1) > 172 ? 0 : 1, s ? rgba(255, 217, 119) : rgba(220, 216, 240), Align::Center, false);
+                wrapText(gfx, T(ds[i]), x + 16, 220, 156, 0, rgba(200, 196, 226), 12);
+                hotItem(x, 96, 188, 300, &sel_, i);
+            }
             uiFooter(TK("hint.menu"));
             break;
         }
@@ -1198,11 +1347,13 @@ void App::drawMenus() {
             auto fit = [](const std::string& s, size_t n) { return s.size() > n ? s.substr(0, n - 1) + "." : s; };
             if (!configured) gfx.textUi(UI_W / 2, 230, T("online.no_server"), 1, rgba(255, 190, 130), Align::Center, false);
             else if (onlineOffline_) gfx.textUi(UI_W / 2, 230, T("online.offline"), 1, rgba(255, 140, 140), Align::Center, false);
+            else if (quickOnline_) gfx.textUi(UI_W / 2, 230, T("online.quick_wait"), 1, rgba(255, 217, 119), Align::Center, false);
             else if (disc_.rooms.empty()) gfx.textUi(UI_W / 2, 230, T("online.empty"), 1, Color{}, Align::Center, false);
             for (size_t i = 0; configured && !onlineOffline_ && i < disc_.rooms.size() && i < 8; i++) {
                 const RoomInfo& r = disc_.rooms[i];
                 int y = 140 + int(i) * 32;
                 bool s = int(i) == sel_;
+                hotItem(28, y - 5, UI_W - 56, 30, &sel_, int(i));
                 if (s) uiBand(28, y - 5, UI_W - 56, 28);
                 Color c = s ? rgba(15, 11, 36) : rgba(220, 216, 240);
                 const Map* mp = content.find(r.mapId);
@@ -1238,6 +1389,7 @@ void App::drawMenus() {
                 const RoomInfo& r = disc_.rooms[i];
                 int y = 110 + int(i) * 40;
                 bool s = int(i) == sel_;
+                hotItem(50, y - 6, UI_W - 100, 38, &sel_, int(i));
                 if (s) uiBand(50, y - 6, UI_W - 100, 36);
                 Color c = s ? rgba(15, 11, 36) : rgba(220, 216, 240);
                 gfx.textUi(62, y, r.roomName, 0, c, Align::Left, !s);
@@ -1274,6 +1426,7 @@ void App::drawMenus() {
             for (int i = 0; i < 4; i++) {
                 int x = 48 + (i % 2) * 290, y = 76 + (i / 2) * 42;
                 bool s = owner && lobbySel_ == i;
+                if (owner) hotValue(x - 6, y - 6, 280, 38, &lobbySel_, i, false);
                 if (s) uiBand(x - 6, y - 6, 280, 36);
                 Color c = s ? rgba(15, 11, 36) : rgba(220, 216, 240);
                 gfx.textUi(x, y, T(rowKeys[i]), 0, c, Align::Left, !s);
@@ -1285,6 +1438,9 @@ void App::drawMenus() {
                 const LobbySlot& sl = L.slots[i];
                 int y = 184 + i * 42;
                 bool s = owner ? lobbySel_ == 4 + i : i == session->localSlot;
+                if (owner && lobbySel_ == 4 + i && h) hotValue(40, y - 5, UI_W - 80, 40, &lobbySel_, 4 + i, false);   // ja escolhida: troca a equipe
+                else if (owner) hotSelect(40, y - 5, UI_W - 80, 40, &lobbySel_, 4 + i);
+                else if (i == session->localSlot) hotPad(40, y - 5, UI_W - 80, 40, sl.team > 0 ? P_LEFT : P_RIGHT);
                 if (s) uiBand(40, y - 5, UI_W - 80, 38, owner ? rgba(255, 179, 71, 210) : rgba(95, 216, 255, 100));
                 Color c = (s && owner) ? rgba(15, 11, 36) : rgba(220, 216, 240);
                 if (sl.kind == SlotKind::Closed) { gfx.textUi(56, y + 6, T("lobby.closed"), 0, rgba(154, 147, 184)); continue; }
@@ -1303,6 +1459,7 @@ void App::drawMenus() {
             }
             if (owner) {
                 bool s = lobbySel_ == 8;
+                hotItem(UI_W / 2 - 110, 376, 220, 34, &lobbySel_, 8, false);
                 uiBand(UI_W / 2 - 110, 378, 220, 30, s ? rgba(255, 179, 71, 240) : rgba(74, 47, 132, 220));
                 gfx.textUi(UI_W / 2, 383, T("lobby.start"), 0, s ? rgba(15, 11, 36) : rgba(255, 244, 230), Align::Center, !s);
                 uiFooter(TK("hint.lobby_host"));
@@ -1352,6 +1509,7 @@ void App::drawMenus() {
             static const int cic[4] = {IC_SHIELD, IC_CROWN, IC_CAPE, IC_PLUME};
             gfx.textUi(366, 398, std::string(T("set.cosmetic")) + ":", 0, rgba(191, 244, 255), Align::Left, false);
             gfx.icon(cic[settings.cosmetic], 500, 392, 1);
+            hotPad(360, 384, 244, 34, P_RIGHT);
             uiFooter(TK("hint.stats"));
             break;
         }
@@ -1362,6 +1520,7 @@ void App::drawMenus() {
             for (int i = 0; i < 4; i++) {
                 int x = 36 + i * 146;
                 bool s = i == settingsTab_;
+                hotSelect(x, 70, 138, 34, &settingsTab_, i);
                 if (s) uiBand(x, 72, 138, 30, rgba(255, 179, 71, 225));
                 else gfx.textUi(x + 69, 79, T(tabKeys[i]), 0, rgba(154, 147, 184, 220), Align::Center, false);
                 if (s) gfx.textUi(x + 69, 79, T(tabKeys[i]), 0, rgba(15, 11, 36), Align::Center, false);
@@ -1379,10 +1538,10 @@ void App::drawMenus() {
                 int row = kSetRows[settingsTab_][r];
                 int y = 132 + r * rowH;
                 bool s = r == settingsRow_;
-                static const char* rowKeys[19] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
+                static const char* rowKeys[20] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
                                                   "set.fps", "set.shake", "set.cosmetic", "set.online_server", "set.controls", "menu.back",
                                                   "set.scale", "set.fullscreen", "set.hudhints", "set.rumble", "set.bigtext",
-                                                  "set.reduceflash", "set.restore"};
+                                                  "set.reduceflash", "set.restore", "set.wasd"};
                 std::string label = T(rowKeys[row]);
                 std::string value;
                 switch (row) {
@@ -1402,9 +1561,13 @@ void App::drawMenus() {
                     case 15: value = onoff(settings.rumble); break;
                     case 16: value = onoff(settings.bigText); break;
                     case 17: value = onoff(settings.reduceFlashes); break;
+                    case 19: value = onoff(settings.wasd); break;
                     default: break;
                 }
-                bool toggle = row == 4 || row == 5 || row == 7 || (row >= 13 && row <= 17);
+                bool toggle = row == 4 || row == 5 || row == 7 || (row >= 13 && row <= 17) || row == 19;
+                if (row == 1 || row == 2) { hotSelect(44, y - 3, 110, rowH - 1, &settingsRow_, r); hotValue(160, y - 3, 196, rowH - 1, &settingsRow_, r); }
+                else if (row == 9 || row == 10 || row == 11 || row == 13 || row == 18) hotItem(44, y - 3, 312, rowH - 1, &settingsRow_, r);
+                else hotValue(44, y - 3, 312, rowH - 1, &settingsRow_, r);
                 uiListItem(50, y, 296, 32, label, s, -1, false);
                 if (!value.empty()) {
                     if (row == 1 || row == 2) {
@@ -1434,10 +1597,10 @@ void App::drawMenus() {
             int ic = tabIcons[settingsTab_];
             gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 471, 132, false, 230, Color{}, 0, 48, 48);
             int curRow = kSetRows[settingsTab_][std::min(settingsRow_, cnt - 1)];
-            static const char* rowKeys2[19] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
+            static const char* rowKeys2[20] = {"set.lang", "set.music", "set.sfx", "set.quality", "set.particles", "set.parallax",
                                                "set.fps", "set.shake", "set.cosmetic", "set.online_server", "set.controls", "menu.back",
                                                "set.scale", "set.fullscreen", "set.hudhints", "set.rumble", "set.bigtext",
-                                               "set.reduceflash", "set.restore"};
+                                               "set.reduceflash", "set.restore", "set.wasd"};
             gfx.textUi(495, 192, T(rowKeys2[curRow]), 1, rgba(255, 217, 119), Align::Center, false);
             gfx.fill(400, 220, 190, 1, rgba(191, 244, 255, 80));
             wrapText(gfx, T(("set.desc." + std::to_string(curRow)).c_str()), 400, 234, 190, 0, rgba(220, 216, 240), 6);
@@ -1452,6 +1615,7 @@ void App::drawMenus() {
             for (int i = 0; i < GA_COUNT + 2; i++) {
                 int y = 90 + i * 26;
                 bool s = i == sel_;
+                hotItem(46, y - 2, 540, 26, &sel_, i);
                 std::string label = i < GA_COUNT ? T(acts[i]) : T(i == GA_COUNT ? "ctl.reset" : "menu.back");
                 std::string value;
                 if (i < GA_COUNT) {

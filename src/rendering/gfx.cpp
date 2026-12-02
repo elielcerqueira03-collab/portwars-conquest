@@ -190,6 +190,9 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
         emblems[c] = loadOptional("heroes/" + key + "/emblem.png");
         std::string v3 = "sprites/heroes_v3/" + key + ".png";
         if (fileExists(joinPath(base_, "assets/" + v3))) heroesV3[c] = loadOptional(v3);
+        std::string air = v3;
+        air.replace(air.find("heroes_v3"), 9, "heroes_air");
+        if (heroesV3[c] && fileExists(joinPath(base_, "assets/" + air))) heroesAir[c] = loadOptional(air);
         if (heroesV3[c]) { int tw = 0, th = 0; SDL_QueryTexture(heroesV3[c], nullptr, nullptr, &tw, &th); heroesV3Cell[c] = th / 4; }
         std::string sp = "heroes/" + key + "/splash.png";
         if (fileExists(joinPath(base_, "assets/" + sp))) splash[c] = loadOptional(sp);
@@ -304,6 +307,8 @@ void Gfx::shutdown() {
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
         if (emblems[c]) SDL_DestroyTexture(emblems[c]);
+        if (heroesAir[c]) SDL_DestroyTexture(heroesAir[c]);
+        heroesAir[c] = nullptr;
         if (heroesV3[c]) SDL_DestroyTexture(heroesV3[c]);
         if (splash[c]) SDL_DestroyTexture(splash[c]);
         heroesV3[c] = splash[c] = nullptr;
@@ -353,6 +358,18 @@ void Gfx::endWorld(int sx, int sy) {
     SDL_RenderClear(ren_);
     SDL_Rect dst{sx * 2, sy * 2, UI_W, UI_H};
     SDL_RenderCopy(ren_, worldTarget, nullptr, &dst);
+}
+
+void Gfx::windowToUi(int wx, int wy, int& ux, int& uy) const {
+    int ww = 1, wh = 1, outW = UI_W, outH = UI_H;
+    SDL_GetWindowSize(win_, &ww, &wh);
+    SDL_GetRendererOutputSize(ren_, &outW, &outH);
+    float px = float(wx) * float(outW) / float(ww > 0 ? ww : 1), py = float(wy) * float(outH) / float(wh > 0 ? wh : 1);
+    float k = std::min(float(outW) / float(UI_W), float(outH) / float(UI_H));   // mesma conta do present()
+    if (!(useTarget() && uiTarget_) && k >= 1.f) k = std::floor(k);
+    if (k <= 0.f) k = 1.f;
+    ux = int(std::floor((px - (float(outW) - float(UI_W) * k) * 0.5f) / k));
+    uy = int(std::floor((py - (float(outH) - float(UI_H) * k) * 0.5f) / k));
 }
 
 void Gfx::present() {

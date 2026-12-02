@@ -1,0 +1,20 @@
+name: Relatar problema
+description: Algo deu errado no jogo? Conte aqui.
+labels: [bug]
+body:
+  - type: textarea
+    id: oque
+    attributes:
+      label: O que aconteceu?
+      description: Diga o que você fazia e o que apareceu. Uma foto da tela ajuda muito. Não inclua dados pessoais.
+    validations: {required: true}
+  - type: textarea
+    id: repetir
+    attributes: {label: Como repetir o problema, placeholder: "1. Entrei na Arena  2. Usei a suprema no ar  3. ..."}
+  - type: dropdown
+    id: onde
+    attributes: {label: Onde você joga, options: [Windows, Linux, R36S ou portátil, Nintendo Switch (homebrew)]}
+    validations: {required: true}
+  - type: textarea
+    id: dados
+    attributes: {label: Dados técnicos, description: "No jogo: Relatar problema > Copiar dados técnicos. Cole aqui."}

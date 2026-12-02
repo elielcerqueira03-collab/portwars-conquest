@@ -35,6 +35,7 @@ enum HeroFrame32 { H2_IDLE = 0, H2_RUN = 4, H2_JUMP = 10, H2_APEX, H2_FALL, H2_L
                    // animacao v2 (folhas com 57 colunas): antecipacao/borrao dos golpes, golpe aereo, dor no ar, corpo voando
                    H2_ATKA_ANTIC = 48, H2_ATKA_SMEAR, H2_ATKB_ANTIC, H2_ATKB_SMEAR, H2_HEAVY_ANTIC, H2_HEAVY_SMEAR,
                    H2_AIR_SLASH, H2_HURT_AIR, H2_DEAD_FLY, H2_AIR_ANTIC, H2_AIR_FOLLOW, H2_COUNT_V2 };
+enum HeroAirFrame { HA_CAST_WIND, HA_CAST_RELEASE, HA_CAST_FOLLOW, HA_SHOOT_WIND, HA_SHOOT, HA_ULT_CHARGE, HA_ULT, HA_COUNT };
 enum UnitFrame { UF_IDLE0, UF_IDLE1, UF_WALK0, UF_WALK1, UF_WALK2, UF_WALK3, UF_ATK0, UF_ATK1, UF_ATK2, UF_HURT, UF_DEAD };
 enum DecorIdx { DC_TREE, DC_PINE, DC_BUSH, DC_ROCK, DC_BANNER, DC_TORCH = 8, DC_MUSHROOM = 12, DC_COLUMN, DC_ARCH, DC_STATUE,
                 DC_GRASS, DC_FENCE, DC_CRATE, DC_SIGN };
@@ -91,6 +92,7 @@ public:
     bool useTarget() const { return scaleFill_; }
 #endif
 
+    void windowToUi(int wx, int wy, int& ux, int& uy) const;   // ponto da janela (mouse) -> interface
     void beginFrame();             // prepara o alvo do quadro (uiTarget_ no modo Preencher)
     void beginWorld();             // desenha no alvo 320x240
     void endWorld(int shakeX, int shakeY);   // copia o mundo ampliado para a tela
@@ -140,6 +142,7 @@ public:
     SDL_Texture* heroes32 = nullptr;
     // herois v3 (tools/art/hero_v3.py): folha propria por heroi, celulas 40x40, 48 quadros, 1 linha por equipe
     SDL_Texture* heroesV3[CL_COUNT] = {};
+    SDL_Texture* heroesAir[CL_COUNT] = {};   // poderes usados no ar (tools/art/hero_air.py), opcional: colunas HeroAirFrame
     int heroesV3Cell[CL_COUNT] = {};      // lado da celula de cada folha v3 (altura da folha / 4 equipes)
     SDL_Texture* splash[CL_COUNT] = {};   // arte de menu (heroes/<id>/splash.png), opcional
     SDL_Texture* abilityIcons = nullptr;   // icones das habilidades v2 (32x32: colunas = habilidade, linhas = heroi), opcional

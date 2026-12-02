@@ -1,5 +1,6 @@
 #include "input.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "../core/log.h"
@@ -26,6 +27,9 @@ void Input::open(int index) {
 }
 
 void Input::releaseAll() {
+    for (int i = 0; i < 3; i++) mHeld_[i] = false;
+    fingers_.clear();
+    clearTouch();
     for (int i = 0; i < 128; i++) rawHeld_[i] = false;
     for (int p = 0; p < P_COUNT; p++) keyHeld_[p] = false;
 }
@@ -33,6 +37,23 @@ void Input::releaseAll() {
 void Input::beginFrame() {
     for (int i = 0; i < 128; i++) rawPressed_[i] = false;
     dashTap_ = false;
+    for (int i = 0; i < 3; i++) mClick_[i] = false;
+    mouseMoved_ = enter_ = escape_ = erase_ = false;
+    wheel_ = 0;
+    typed_.clear();
+    // dedo levantado vive um quadro a mais: um toque muito curto tambem conta
+    fingers_.erase(std::remove_if(fingers_.begin(), fingers_.end(), [](const Finger& f) { return f.up; }), fingers_.end());
+    for (auto& f : fingers_) f.fresh = false;
+}
+
+void Input::clearTouch() {
+    for (int a = 0; a < GA_COUNT; a++) tHeld_[a] = tPressed_[a] = false;
+    tax_ = tay_ = 0;
+}
+
+void Input::touchAction(GameAction a, bool h) {
+    tPressed_[a] = h && !tHeld_[a];
+    tHeld_[a] = h;
 }
 
 void Input::setRaw(int code, bool down) {
@@ -40,6 +61,7 @@ void Input::setRaw(int code, bool down) {
     if (down && !rawHeld_[s]) { rawPressed_[s] = true; lastRaw_ = code; }
     rawHeld_[s] = down;
     keyboardLast_ = false;
+    touchLast_ = false;
 }
 
 void Input::event(const SDL_Event& e) {
@@ -99,8 +121,40 @@ void Input::event(const SDL_Event& e) {
             if (b < 10) setRaw(map[b], e.type == SDL_JOYBUTTONDOWN);
             break;
         }
+        case SDL_MOUSEMOTION:
+            if (e.motion.which == SDL_TOUCH_MOUSEID) break;
+            mouseMoved_ = true; mouseIdle_ = 0;
+            break;
+        case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
+            if (e.button.which == SDL_TOUCH_MOUSEID) break;   // o toque chega pelos eventos de dedo
+            int b = e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_RIGHT ? 1 : e.button.button == SDL_BUTTON_MIDDLE ? 2 : -1;
+            if (b < 0) break;
+            mHeld_[b] = e.type == SDL_MOUSEBUTTONDOWN;
+            if (mHeld_[b]) { mClick_[b] = true; mouseIdle_ = 0; touchLast_ = false; keyboardLast_ = true; }
+            break;
+        }
+        case SDL_MOUSEWHEEL: wheel_ += e.wheel.y; mouseIdle_ = 0; break;
+        case SDL_FINGERDOWN: {
+            Finger f; f.id = e.tfinger.fingerId; f.x = e.tfinger.x; f.y = e.tfinger.y; f.sx = f.x; f.sy = f.y; f.fresh = true;
+            fingers_.push_back(f);
+            touchLast_ = true;
+            break;
+        }
+        case SDL_FINGERMOTION:
+            for (auto& f : fingers_) if (f.id == e.tfinger.fingerId && !f.up) { f.x = e.tfinger.x; f.y = e.tfinger.y; }
+            break;
+        case SDL_FINGERUP:
+            for (auto& f : fingers_) if (f.id == e.tfinger.fingerId) f.up = true;
+            break;
+        case SDL_TEXTINPUT: typed_ += e.text.text; break;
         case SDL_KEYDOWN: case SDL_KEYUP: {
+            if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_BACKSPACE) erase_ = true;   // com repeticao
             if (e.key.repeat) break;
+            if (e.type == SDL_KEYDOWN) {
+                touchLast_ = false;
+                if (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) enter_ = true;
+                if (e.key.keysym.sym == SDLK_ESCAPE) escape_ = true;
+            }
             bool d = e.type == SDL_KEYDOWN;
             // teclas para navegar nos menus; as acoes de jogo usam a tabela kKeyActions
             int pad = -1;
@@ -138,6 +192,8 @@ static int logicalToRaw(Pad p) {
 
 void Input::endFrame(float dt) {
     updateKeys();
+    if (!mouseMoved_) mouseIdle_ += dt;
+    SDL_GetMouseState(&mx_, &my_);
     // toque duplo esquerda/direita para dash (janela de 0.22 s)
     if (dashTapT_ >= 0.f) {
         dashTapT_ -= dt;
@@ -168,6 +224,8 @@ void Input::endFrame(float dt) {
             if (std::fabs(y) > std::fabs(ay_)) ay_ = y;
         }
     }
+    if (std::fabs(tax_) > std::fabs(ax_)) ax_ = tax_;
+    if (std::fabs(tay_) > std::fabs(ay_)) ay_ = tay_;
     const float dz = 0.35f;
     for (int p = 0; p < P_COUNT; p++) {
         int raw = logicalToRaw(Pad(p));
@@ -216,26 +274,45 @@ static const SDL_Scancode kKeyActions[GA_COUNT] = {
     SDL_SCANCODE_LSHIFT,  // GA_DASH
 };
 
-const char* keyLabel(GameAction a) { return SDL_GetScancodeName(kKeyActions[a]); }
+// WASD + mouse: a mao direita fica no mouse (esquerdo ataca, direito habilidade 1, meio ultimate)
+static const SDL_Scancode kKeyWasd[GA_COUNT] = {
+    SDL_SCANCODE_SPACE, SDL_SCANCODE_J, SDL_SCANCODE_Q, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_F,
+    SDL_SCANCODE_G, SDL_SCANCODE_C, SDL_SCANCODE_ESCAPE, SDL_SCANCODE_TAB, SDL_SCANCODE_LSHIFT};
+static bool gWasd = false;
+static const SDL_Scancode* keyTable() { return gWasd ? kKeyWasd : kKeyActions; }
+
+const char* keyLabel(GameAction a) {
+    if (gWasd && a == GA_ATTACK) return "Mouse";
+    return SDL_GetScancodeName(keyTable()[a]);
+}
 
 void Input::updateKeys() {
     const Uint8* ks = SDL_GetKeyboardState(nullptr);
+    bool was = gWasd;
+    gWasd = st_ && st_->wasd;
+    // direcao pelo WASD (as setas continuam valendo nos dois esquemas)
+    static const SDL_Scancode dir[4] = {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D};
+    static const SDL_Scancode arrow[4] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
+    if (gWasd || was) for (int i = 0; i < 4; i++) keyHeld_[P_UP + i] = (gWasd && ks[dir[i]]) || ks[arrow[i]];
     for (int a = 0; a < GA_COUNT; a++) {
-        bool h = ks[kKeyActions[a]] != 0;
+        bool h = ks[keyTable()[a]] != 0;
+        if (a == GA_ATTACK) h = h || mHeld_[0] || mClick_[0];
+        if (a == GA_SKILL1) h = h || mHeld_[1] || mClick_[1];
+        if (a == GA_SPECIAL) h = h || mHeld_[2] || mClick_[2];
         kbPressed_[a] = h && !kbHeld_[a];
         kbHeld_[a] = h;
     }
 }
 
 bool Input::actionHeld(GameAction a) const {
-    if (kbHeld_[a]) return true;
+    if (kbHeld_[a] || tHeld_[a]) return true;
     int raw = st_ ? st_->buttons[a] : -1;
     if (raw < 0) return false;
     return rawHeld_[rawSlot(raw)];
 }
 
 bool Input::actionPressed(GameAction a) const {
-    if (kbPressed_[a]) return true;
+    if (kbPressed_[a] || tPressed_[a]) return true;
     int raw = st_ ? st_->buttons[a] : -1;
     if (raw < 0) return false;
     return rawPressed_[rawSlot(raw)];

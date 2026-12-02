@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PortWars: Conquest</title><meta name="description" content="Batalhas 2D de heróis, castelos e conquista. Sozinho, em rede ou online.">
+<style>
+:root{--bg:#0f0b24;--card:#1b1640;--ink:#fff4e6;--dim:#b9b3d6;--gold:#ffb347;--ice:#5fd8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:0 16px 64px}
+.hero{position:relative;min-height:420px;display:flex;align-items:flex-end;background:url(title.png) center/cover;image-rendering:pixelated}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 20%,var(--bg) 88%)}
+.hero div{position:relative;z-index:1;max-width:1040px;width:100%;margin:0 auto;padding:0 16px 24px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 8px}h2{color:var(--gold);margin:48px 0 12px;font-size:26px}
+p{color:var(--dim);max-width:65ch;margin:0 0 16px}
+.btn{display:inline-block;margin:8px 12px 0 0;padding:12px 22px;border-radius:8px;background:var(--gold);color:#1a1030;font-weight:700;text-decoration:none}
+.btn.alt{background:transparent;color:var(--ice);border:1px solid var(--ice)}a:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+video,.shots img{width:100%;border-radius:8px;display:block;background:#000}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.shots img{image-rendering:pixelated}
+figure{margin:0}figcaption{color:var(--dim);font-size:15px;padding-top:6px}
+table{width:100%;border-collapse:collapse}td{padding:10px 0;border-bottom:1px solid #35306a;color:var(--dim)}td:first-child{color:var(--ink);width:11em}
+</style></head><body>
+<header class="hero"><div><h1>Escolha um herói. Tome o castelo.</h1><p>Batalhas 2D para jogar sozinho, com amigos na mesma rede ou online.</p>
+<a class="btn" href="https://github.com/elielcerqueira03-collab/portwars-conquest/releases">Baixar o jogo</a>
+<a class="btn alt" href="https://github.com/elielcerqueira03-collab/portwars-conquest/issues/new?template=bug.yml">Relatar problema</a></div></header>
+<main>
+<h2>Trailer</h2><video controls preload="metadata" poster="arena.png" src="trailer.mp4"></video>
+<h2>Dois jeitos de começar</h2>
+<div class="shots"><figure><img src="arena.png" alt="Heróis lutando sobre plataformas na Arena"><figcaption><b>Arena.</b> Só heróis. O primeiro a 10 abates vence.</figcaption></figure>
+<figure><img src="castle.png" alt="Heróis e tropas disputando uma ponte"><figcaption><b>Guerra de Castelos.</b> Capture bandeiras e derrube o núcleo inimigo.</figcaption></figure></div>
+<h2>Oito heróis</h2><p>Cada um tem arma, voz e suprema próprias. Todos dão dash, pulam nas paredes e atacam no ar.</p>
+<div class="shots"><figure><img src="hs.png" alt="Tela de escolha com os oito heróis"><figcaption>Compare vida, dano e alcance antes de lutar.</figcaption></figure>
+<figure><img src="ult5.png" alt="Herói usando um poder verde na Arena"><figcaption>As supremas viram o combate.</figcaption></figure></div>
+<h2>Lugares</h2><div class="shots"><figure><img src="sant.png" alt="Ponte de pedra à noite, com lampiões"><figcaption>Santuário dos Titãs</figcaption></figure>
+<figure><img src="flor.png" alt="Floresta escura com cogumelos luminosos"><figcaption>Floresta</figcaption></figure></div>
+<h2>Onde roda</h2><table><tr><td>Windows</td><td>Teclado, mouse, toque ou controle</td></tr><tr><td>Linux</td><td>Em teste</td></tr><tr><td>R36S</td><td>Em teste</td></tr>
+<tr><td>Nintendo Switch</td><td>Versão homebrew, só para consoles desbloqueados. Sem vínculo com a Nintendo. Em teste</td></tr></table>
+</main></body></html>

@@ -74,7 +74,7 @@ if(PW_BUILD_GAME)
 set(GAME_SRC
   src/main.cpp src/app.cpp src/rendering/gfx.cpp src/rendering/world_render.cpp src/rendering/sanctuary_render.cpp src/rendering/particles.cpp
   src/rendering/fx_assets.cpp src/rendering/fx_effects.cpp src/rendering/powers_fx.cpp
-  src/input/input.cpp src/audio/audio.cpp src/ui/menus.cpp src/ui/hud.cpp src/ui/vkeyboard.cpp)
+  src/input/input.cpp src/audio/audio.cpp src/ui/menus.cpp src/ui/hud.cpp src/ui/vkeyboard.cpp src/ui/pointer.cpp)
 add_executable(portwarsconquest ${GAME_SRC})
 target_link_libraries(portwarsconquest PRIVATE pwcore SDL2::SDL2 SDL2_image::SDL2_image SDL2_mixer::SDL2_mixer)
 if(WIN32)

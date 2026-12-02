@@ -1,4 +1,6 @@
 // Teclado virtual: direcional move, A digita, B apaga, X espaco, Start confirma, Select cancela
+#include <algorithm>
+
 #include "../app.h"
 #include "../core/loc.h"
 
@@ -20,7 +22,37 @@ void VKeyboard::open(const std::string& t, const std::string& initial, int maxL,
     title = t; text = initial; maxLen = maxL; ipMode = ip; hostMode = host && ip; done = cancelled = false; row = col = 0;
 }
 
+bool VKeyboard::hit(int x, int y, int& r, int& c) const {
+    int rows = hostMode ? 7 : ipMode ? 4 : 7, cols = hostMode ? 10 : ipMode ? 3 : 10;
+    int cw = 44, chh = 34, w = cols * cw + 40, x0 = UI_BASE_W / 2 - w / 2 + 20, y0 = 104;
+    if (x < x0 || y < y0 || x >= x0 + w - 40) return false;
+    r = (y - y0) / chh;
+    if (r > rows) return false;
+    c = r == rows ? ((x - x0) * 2 < w - 40 ? 0 : cols - 1) : std::min(cols - 1, (x - x0) / cw);
+    return true;
+}
+
 void VKeyboard::update(Input& in, Audio& au) {
+    // teclado fisico: digita direto, Enter confirma, Esc cancela, Backspace apaga
+    if (in.typedEscape()) { cancelled = true; au.play("menu_back", 0.8f); return; }
+    if (in.typedEnter()) { done = true; au.play("menu_select", 0.8f); return; }
+    if (in.typedErase()) {
+        auto parts = splitUtf8(text);
+        if (!parts.empty()) { parts.pop_back(); text.clear(); for (auto& p : parts) text += p; }
+        return;
+    }
+    if (!in.typed().empty()) {
+        for (auto& ch : splitUtf8(in.typed())) {
+            unsigned char a = static_cast<unsigned char>(ch[0]);
+            bool digit = a >= '0' && a <= '9', alpha = (a >= 'A' && a <= 'Z') || (a >= 'a' && a <= 'z');
+            bool ok = hostMode ? digit || alpha || a == '.' || a == ':' || a == '-' || a == '_'
+                    : ipMode ? digit || a == '.' || a == ':'
+                    : digit || alpha || a == ' ' || a == '-' || a == '_' || (a == 0xC3 && ch.size() == 2);   // acentos do portugues
+            if (ok && int(splitUtf8(text).size()) < maxLen) text += ch;
+        }
+        au.play("menu_move", 0.8f);
+        return;
+    }
     int rows = hostMode ? 7 : ipMode ? 4 : 7;
     int cols = hostMode ? 10 : ipMode ? 3 : 10;
     // linha extra de acoes: [apagar] [ok]

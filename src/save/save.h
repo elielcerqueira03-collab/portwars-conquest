@@ -14,6 +14,7 @@ struct Settings {
     int musicVol = 60, sfxVol = 80;
     bool lowQuality = false, particles = true, parallax = true, shake = true;
     bool hudHints = true, rumble = true, bigText = false, reduceFlashes = false;
+    bool wasd = false;              // teclado: WASD + mouse em vez de setas + QWED
 #if (defined(__aarch64__) || defined(__arm__)) && !defined(__SWITCH__)
     bool scaleFill = false;         // Video: Escala Inteira (portatil 640x480 ja e 1:1; evita uma copia extra por quadro)
 #else

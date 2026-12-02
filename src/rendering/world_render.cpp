@@ -166,6 +166,28 @@ int heroFrameFor(const SnapHero& h, const Balance& b, float time) {
     return (int(time * 2.5f) % 2) ? HF_IDLE1 : HF_IDLE0;
 }
 
+// poder usado no ar: coluna da folha heroes_air (ou -1 quando o quadro comum ja serve)
+int heroAirFrame(const SnapHero& h, const Balance& b) {
+    if (h.state != uint8_t(HeroState::Alive) || (h.flags & (SH_GROUND | SH_FROZEN | SH_STUN)) || (h.fxFlags & 4)) return -1;
+    if (h.act < 0 || h.act >= AB_COUNT) return -1;
+    const AbilityDef& a = b.classes[h.cls].ab[h.act];
+    float t = h.actTime, s = a.startup, e = a.startup + a.active;
+    switch (a.kind) {
+        case AbKind::Melee: case AbKind::Slam: case AbKind::Dodge: case AbKind::Spin: case AbKind::Dash: case AbKind::Block: return -1;
+        case AbKind::Projectile: {
+            bool physical = a.proj == PJ_ARROW || a.proj == PJ_CHARGED || a.proj == PJ_ROCK || a.proj == PJ_BALLISTA;
+            if (physical) return t < s ? HA_SHOOT_WIND : t < e + a.recovery * 0.5f ? HA_SHOOT : HA_CAST_FOLLOW;
+            return t < s ? HA_CAST_WIND : t < e ? HA_CAST_RELEASE : HA_CAST_FOLLOW;
+        }
+        case AbKind::Ultimate:
+            if (t < s) return HA_ULT_CHARGE;
+            if (t >= e) return HA_CAST_FOLLOW;
+            if (h.cls == CL_LEONHART || h.cls == CL_ELYEL || h.cls == CL_VITHUR) return -1;   // investida e rajada ja sao proprias do ar
+            return h.cls == CL_YOHANN || h.cls == CL_DANYEL ? HA_CAST_RELEASE : h.cls == CL_BRUNOR ? HA_ULT_CHARGE : HA_ULT;
+        default: return t < s ? HA_CAST_WIND : t < e ? HA_CAST_RELEASE : HA_CAST_FOLLOW;
+    }
+}
+
 int heroFrame32(const SnapHero& h, const Balance& b, float time, float deadT, bool landing, bool v2) {
     if (h.state != uint8_t(HeroState::Alive)) return H2_DEAD + (deadT < 0.18f ? 0 : deadT < 0.4f ? 1 : 2);
     if (v2 && (h.flags & SH_STUN) && !(h.flags & SH_GROUND)) return H2_HURT_AIR;   // lancado pelo golpe
@@ -708,12 +730,19 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (std::fabs(spin) > 0.5f && hf.flipT < 0.42f) hy -= 4;   // gira em torno do meio do corpo
             // quadro de parede: o desenho tem a parede a direita; espelha quando a parede esta a esquerda
             bool flip = (big && f == H2_WALL) ? !(h.fxFlags & 8) : (big && f == H2_SKID) ? hf.skidDir < 0 : h.facing < 0;
+            // poder no ar: troca so o desenho (rastro e efeitos continuam com o quadro comum)
+            SDL_Texture* dtex = htex;
+            int df = f;
+            if (v2 && alive && v3 && g.heroesAir[h.cls] && cs == 32 && std::fabs(spin) < 0.5f) {
+                int af = heroAirFrame(h, bal);
+                if (af >= 0) { dtex = g.heroesAir[h.cls]; df = af; }
+            }
             Color outline = teamColor(h.team, 1);
             if (h.slot == localSlot) outline = lighter(outline, 45);
             Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
-            if (!stealth) teamOutline(g, htex, f * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean + spin, dw, dh);
-            g.sprite(htex, f * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean + spin, dw, dh);
-            if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(htex, f * cs, sy, cs, cs, hx, hy, flip, 255, hf.lean + spin, dw, dh);
+            if (!stealth) teamOutline(g, dtex, df * cs, sy, cs, cs, hx, hy, flip, outlineA, outline, hf.lean + spin, dw, dh);
+            g.sprite(dtex, df * cs, sy, cs, cs, hx, hy, flip, a, tint, hf.lean + spin, dw, dh);
+            if ((h.fxFlags & 1) || whiteHero_[h.slot]) g.flash(dtex, df * cs, sy, cs, cs, hx, hy, flip, 255, hf.lean + spin, dw, dh);
             pfx.drawHeroStatus(g, h, camX, camY, time, dh, h.slot == localSlot);
             hf.lastFrame = f; hf.lastW = dw; hf.lastH = dh;
             hf.lastDX = float(hx); hf.lastDY = float(hy); hf.lastFlip = flip; hf.lastDrawn = true;

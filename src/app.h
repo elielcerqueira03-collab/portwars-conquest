@@ -12,7 +12,7 @@
 #include "rendering/world_render.h"
 #include "save/save.h"
 
-enum class Screen { Title, Main, Play, Setup, HeroSelect, Lan, Online, Browse, IpEntry, NameEntry, OnlineName, ServerEntry,
+enum class Screen { Title, Main, Play, Modes, TutorialEnd, Report, Setup, HeroSelect, Lan, Online, Browse, IpEntry, NameEntry, OnlineName, ServerEntry,
                     Lobby, Connecting, Game, Results, Training, Stats, Settings, Controls, Credits,
                     LangSelect, TutorialAsk };
 
@@ -25,6 +25,7 @@ struct VKeyboard {
     void open(const std::string& title, const std::string& initial, int maxLen, bool ip, bool host = false);
     void update(Input& in, Audio& au);
     void draw(Gfx& g) const;
+    bool hit(int x, int y, int& r, int& c) const;   // tecla sob o ponto (coordenadas da janela de 640)
 };
 
 struct FeedLine { std::string text; Color color; float time; };
@@ -62,6 +63,24 @@ private:
     const char* TK(const char* key) const;
     std::string playerName() const { return settings.name.empty() ? std::string("Jogador") : settings.name; }
 
+    // ---- mouse e toque (pointer.cpp): cada tela registra suas areas clicaveis ao desenhar
+    enum HotKind { HK_ITEM, HK_VALUE, HK_PAD, HK_PICK, HK_SELECT };
+    struct Hot { int x, y, w, h; HotKind kind; int* sel; int val; Pad pad; bool hover; };
+    std::vector<Hot> hots_;
+    void hotItem(int x, int y, int w, int h, int* sel, int val, bool hover = true) { hots_.push_back({x + DRAW_OX, y, w, h, HK_ITEM, sel, val, P_A, hover}); }
+    void hotValue(int x, int y, int w, int h, int* sel, int val, bool hover = true) { hots_.push_back({x + DRAW_OX, y, w, h, HK_VALUE, sel, val, P_A, hover}); }
+    void hotPick(int x, int y, int w, int h, int* sel, int val) { hots_.push_back({x + DRAW_OX, y, w, h, HK_PICK, sel, val, P_A, false}); }     // 1o clique escolhe, 2o confirma
+    void hotSelect(int x, int y, int w, int h, int* sel, int val) { hots_.push_back({x + DRAW_OX, y, w, h, HK_SELECT, sel, val, P_A, false}); } // so escolhe
+    void hotPad(int x, int y, int w, int h, Pad p) { hots_.push_back({x + DRAW_OX, y, w, h, HK_PAD, nullptr, 0, p, false}); }
+    void updatePointer();
+    void updateTouch();
+    void drawTouch();
+    bool touchPlaying() const;
+    bool vkScreen() const { return screen_ == Screen::IpEntry || screen_ == Screen::NameEntry || screen_ == Screen::OnlineName || screen_ == Screen::ServerEntry; }
+    int respawnClick_ = -1;
+    float aimT_ = 0.f, bossMusicT_ = 0.f;
+    int aimDir_ = 0;
+    bool cursorOn_ = true;
     // ---- menus (menus.cpp)
     void updateMenus(float dt);
     void drawMenus();
@@ -170,6 +189,14 @@ private:
     int resultsSel_ = 0;
     std::vector<FeedLine> feed_;
     bool tutorial_ = false;
+    bool tutHero_ = false;       // a escolha de heroi aberta agora e a do tutorial
+    int playAfterHero_ = 0;      // 1 Arena, 2 Castelos: comeca a partida depois de escolher o heroi
+    int tutClass_ = 0;
+    bool quickOnline_ = false;   // Jogar online agora: entra na primeira sala aberta ou cria uma
+    void startTutorial(int cls);
+    void openTutorialHero(Screen back);
+    void finishTutorial();
+    const char* musicFor(const std::string& mapId, GameMode m) const;
     int tutStep_ = 0;
     float tutTimer_ = 0;
     float tutStartX_ = 0;

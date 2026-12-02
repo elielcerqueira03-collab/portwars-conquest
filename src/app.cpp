@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
@@ -70,6 +71,10 @@ bool App::init(int argc, char** argv) {
         if (initialScreen_ == "title") go(Screen::Title);
         else if (initialScreen_ == "main") go(Screen::Main);
         else if (initialScreen_ == "play") go(Screen::Play);
+        else if (initialScreen_ == "modes") go(Screen::Modes);
+        else if (initialScreen_ == "report") go(Screen::Report);
+        else if (initialScreen_ == "tutorialend") go(Screen::TutorialEnd);
+        else if (initialScreen_ == "tutorial") startTutorial(forcedHero_ >= 0 ? forcedHero_ : 0);
         else if (initialScreen_ == "setup") {
             go(Screen::Setup);
             if (forcedHero_ >= 0) setupClass_ = forcedHero_;
@@ -177,7 +182,7 @@ void App::go(Screen s) {
         else { disc_.stop(); onlineOffline_ = false; toast(T("online.no_server"), 4); }
     }
     else disc_.stop();
-    if (s == Screen::Game) { if (prevScreen_ != Screen::Settings && prevScreen_ != Screen::Controls) audio.music("battle"); }
+    if (s == Screen::Game) { if (prevScreen_ != Screen::Settings && prevScreen_ != Screen::Controls) audio.music(session ? musicFor(session->lobby.mapId, session->lobby.mode) : "battle"); }
     else if (s != Screen::Results && !inPauseMenu_) audio.music("title");
 }
 
@@ -218,6 +223,7 @@ void App::leaveSession() {
     }
     radialOpen_ = paused_ = false;
     onlineFlow_ = false;
+    tutorial_ = false;
     wr.ghost.on = false;
 }
 
@@ -230,11 +236,13 @@ void App::frame(float dt) {
         if (transT_ >= 1.f) { transT_ = 1.f; transActive_ = false; }
     }
     if (loading_ > 0.f) {
+        hots_.clear();
         loading_ -= dt;
         drawLoading();
         if (transActive_) drawTransition();
         return;
     }
+    updatePointer();
     if (screen_ == Screen::Game || screen_ == Screen::Results) {
         if (screen_ == Screen::Game) updateGame(dt);
         else updateResults(dt);
@@ -303,13 +311,37 @@ int App::run(int argc, char** argv) {
         float dt = float(double(now - last) / double(freq));
         last = now;
         if (dt > 0.1f) dt = 0.1f;
+        if (std::getenv("PW_REC")) dt = 1.f / 60.f;
         input.beginFrame();
         SDL_Event e;
+        // desenvolvimento: PW_TOUCH="quadro:x:y:duracao,..." encosta um dedo (janela 640x480)
+        if (const char* tp = std::getenv("PW_TOUCH"))
+            for (const char* p = tp; p && *p;) {
+                int fr = 0, tx = 0, ty = 0, du = 1;
+                if (std::sscanf(p, "%d:%d:%d:%d", &fr, &tx, &ty, &du) == 4 && (frameCount == fr || frameCount == fr + 1 || frameCount == fr + du)) {
+                    SDL_Event t;
+                    SDL_zero(t);
+                    t.type = frameCount == fr ? SDL_FINGERDOWN : frameCount == fr + du ? SDL_FINGERUP : SDL_FINGERMOTION;
+                    t.tfinger.fingerId = fr; t.tfinger.x = float(tx + (tx < 256 && frameCount > fr ? 60 : 0)) / 640.f;   // na metade esquerda, arrasta para a direita
+                    t.tfinger.y = float(ty) / 480.f;
+                    SDL_PushEvent(&t);
+                }
+                p = std::strchr(p, ',');
+                if (p) p++;
+            }
         while (SDL_PollEvent(&e)) input.event(e);
         input.endFrame(dt);
+        // desenvolvimento: PW_CLICKS="quadro:x:y,..." clica em pontos da interface (janela 640x480)
+        if (const char* cl = std::getenv("PW_CLICKS"))
+            for (const char* p = cl; p && *p;) {
+                int fr = 0, cx = 0, cy = 0;
+                if (std::sscanf(p, "%d:%d:%d", &fr, &cx, &cy) == 3 && fr == frameCount) { input.debugClick(cx, cy); }
+                p = std::strchr(p, ',');
+                if (p) p++;
+            }
         gfx.beginFrame();   // modo Preencher: o quadro vai para o alvo intermediario
         // controle desconectado ou janela sem foco: abre a pausa (fora do modo demonstracao)
-        if (input.takeFocusLost() && screen_ == Screen::Game && !paused_ && autoMode_.empty()) {
+        if (input.takeFocusLost() && screen_ == Screen::Game && !paused_ && autoMode_.empty() && screenshotPath_.empty()) {
             paused_ = true; pauseSel_ = 0; pauseAnim_ = 0.f; radialOpen_ = false;
         }
         if (input.quitRequested()) running_ = false;
@@ -345,12 +377,20 @@ int App::run(int argc, char** argv) {
         if (airFrame > 0 && host()) {
             World& w = host()->sim.w;
             if (frameCount == airFrame) { w.heroes[0].body.vel = Vec2(float(w.heroes[0].facing) * 120.f, -380.f); w.heroes[0].body.onGround = false; }
-            if (frameCount == airFrame + 6) { w.debugForceSlot = AB_BASIC; w.debugForceUlt |= 1; }
+            if (frameCount == airFrame + 6) { w.debugForceSlot = int8_t(std::getenv("PW_DEMO_SLOT") ? std::atoi(std::getenv("PW_DEMO_SLOT")) : AB_BASIC); w.debugForceUlt |= 1; }
         }
         static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
         if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {
             if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());
             running_ = false;
+        }
+        // desenvolvimento: PW_REC=<pasta> grava 1 a cada 2 quadros com passo fixo (trailer)
+        static const char* rec = std::getenv("PW_REC");
+        static const int recFrom = std::getenv("PW_REC_FROM") ? std::atoi(std::getenv("PW_REC_FROM")) : 0;
+        if (rec && frameCount >= recFrom && frameCount % 2 == 0) {
+            char nm[32];
+            std::snprintf(nm, sizeof nm, "/f%05d.png", (frameCount - recFrom) / 2);
+            gfx.screenshot(std::string(rec) + nm);
         }
         gfx.present();
         if (settings.fps == 30) {
