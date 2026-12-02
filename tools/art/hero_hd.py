@@ -478,6 +478,34 @@ def sword_px(fh, deg, blen, ctx):
 
 
 # ------------------------------------------------------------------ Elyel: cavaleiro das sombras
+def deco(name, part, dots):
+    """Detalhe pixel a pixel preso a uma peca: dots = [(x, y, cor)]; fora da peca nao pinta."""
+    def fn(ctx):
+        occ = ctx["occ"].get(part)
+        px = {}
+        for x, y, c in dots:
+            x, y = rnd(x), rnd(y)
+            if occ is not None and 0 <= x < CELL and 0 <= y < CELL and occ[y, x]:
+                px[(y, x)] = c
+        return px
+    return (PixelPart(name, fn), 0)
+
+
+def band(name, part, a, b, t, w, cols):
+    """Faixa atravessada numa perna/braco que vai de a ate b, na altura t (0..1)."""
+    x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+    ln = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    nx, ny = -(b[1] - a[1]) / ln, (b[0] - a[0]) / ln
+    if nx < 0 or (abs(nx) < 0.01 and ny < 0):
+        nx, ny = -nx, -ny
+    dots = []
+    n = int(w * 4)
+    for i in range(-n, n + 1):
+        k = i / n
+        dots.append((x + nx * w * k, y + ny * w * k, cols[min(len(cols) - 1, int((k + 1) / 2 * len(cols)))]))
+    return deco(name, part, dots)
+
+
 def elyel_parts(p, team):
     """Lista de pecas de tras para frente (Part com largura tipica em px, ou PixelPart)."""
     dx = p["dx"]
@@ -593,6 +621,12 @@ def elyel_parts(p, team):
     fgr.poly([(ff[0] - 1.6, ff[1] - 2.2), (ff[0] + 1.9, ff[1] - 1.6), (ff[0] + 3.2, ff[1] + 0.4), (ff[0] - 1.7, ff[1] + 0.4)])
     fgr.poly(ellipse_pts(fkn[0] + 0.5, fkn[1] - 0.2, 1.3, 1.1))     # joelheira
     parts.append((fgr, 2.6))
+    ank = (ff[0], ff[1] - 1.2)
+    parts.append(deco("knee", "fgr", [(fkn[0] + 0.4, fkn[1] - 0.2, RAMPS["gold"][3]), (fkn[0] - 0.6, fkn[1] - 0.2, RAMPS["gold"][2])]))
+    parts.append(band("greave", "fgr", fkn, ank, 0.78, 1.5, [RAMPS["steel"][1], RAMPS["visor"][1], RAMPS["visor"][2]]))
+    # saiote: duas placas com rebite
+    parts.append(deco("tasset", "torso", [(hipx - 0.4, hipy + 1.0, RAMPS["steel"][1]), (hipx - 0.4, hipy + 2.0, RAMPS["steel"][1]),
+                                          (hipx + 1.6, hipy + 1.0, RAMPS["steel"][4])]))
     # elmo de topo reto (great helm), cantos chanfrados
     helm = Part("steel", big=True, sep=True, spec=2, name="helm")
     helm.poly([(hx - 3.2, hy + 3.2), (hx - 3.4, hy - 2.7), (hx - 2.4, hy - 3.8), (hx + 2.6, hy - 3.8), (hx + 3.7, hy - 2.7),
@@ -632,6 +666,10 @@ def elyel_parts(p, team):
     paul = Part("steel", big=True, sep=True, spec=1, name="paul")
     paul.poly(ellipse_pts(fsh[0] + 0.2, fsh[1] - 0.5, 2.7, 2.0, cut=1.0))
     parts.append((paul, 5.0))
+    # friso dourado da ombreira e joia violeta
+    parts.append(deco("paultrim", "paul", [(fsh[0] + k, fsh[1] + 0.9, RAMPS["gold"][3 if k > 0 else 2]) for k in (-2, -1, 0, 1, 2)]
+                      + [(fsh[0] + 0.2, fsh[1] - 0.6, RAMPS["visor"][3])]))
+    parts.append(band("cuff", "farm", felb, fh, 0.45, 1.3, [RAMPS["gold"][2], RAMPS["gold"][3]]))
     # luva e espada grande (na grade, por cima da mao: guarda em cruz sempre visivel)
     glove = Part("steel", name="glove", maxlv=3)
     glove.poly(ellipse_pts(fh[0], fh[1], 1.45, 1.35))

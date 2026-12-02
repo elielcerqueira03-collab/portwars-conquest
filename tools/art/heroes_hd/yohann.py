@@ -23,7 +23,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # pasta tools/art
 import hero_hd as H
 from hero_hd import (Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL, SS,
-                     TEAM, RAMPS, snap_dir, line_pt, light_offset, inside, rnd)
+                     TEAM, RAMPS, deco, band, snap_dir, line_pt, light_offset, inside, rnd)
 
 # cores que o render usa no lugar do violeta do Elyel
 RIM_STEEL = C("#2E6FA8")          # azul-gelo nas costas/topo do casaco
@@ -36,16 +36,20 @@ SLASH_MID = (79, 195, 247)
 
 # ---------------------------------------------------------------- paleta
 _SKIN = ["#2A1712", "#4A2A1E", "#6B3F2B", "#8A5638", "#A8704A"]
-_HAIR = ["#0E0A0C", "#1C1418", "#2C2026", "#3D2E36"]
-_COAT = ["#0C1630", "#16264D", "#22396E", "#335296", "#4F74BE"]
+_HAIR = ["#120C10", "#241A20", "#3A2A32", "#5A434C"]
+_COAT = ["#0A0E2A", "#141C48", "#202E6C", "#304A9C", "#5478D0"]
+_FUR = ["#6E86B0", "#A8C0DC", "#DCEAF6", "#FFFFFF"]
+_MANTLE = ["#0A0820", "#18123C", "#2A1F5C", "#40307E"]
+_GOLD = ["#7A5322", "#B98830", "#E5BC57", "#FFE7A1"]
 _ICE = ["#3FA7D6", "#7FD4F0", "#C8F2FF"]
 _WOOD = ["#3A2414", "#5C3A20", "#7E5430", "#A0703F"]
 _CRYS = ["#4FC3F7", "#9BE8FF", "#E6FBFF", "#FFFFFF"]
-_BOOT = ["#141220", "#141220", "#34304F", "#34304F"]
+_BOOT = ["#1E1A30", "#3A2A24", "#5E4230", "#86603E"]
 
 R = {k: [C(h) for h in v] for k, v in (
     ("skin", _SKIN), ("hair", _HAIR), ("coat", _COAT), ("ice", _ICE),
-    ("wood", _WOOD), ("crystal", _CRYS), ("boots", _BOOT))}
+    ("wood", _WOOD), ("crystal", _CRYS), ("boots", _BOOT), ("fur", _FUR), ("mantle", _MANTLE), ("goldy", _GOLD))}
+FUR, GOLD = R["fur"], R["goldy"]
 
 SKIN, HAIR, COAT, ICE, WOOD, CRYS, BOOT = (R["skin"], R["hair"], R["coat"], R["ice"],
                                            R["wood"], R["crystal"], R["boots"])
@@ -71,6 +75,8 @@ _CRYSTAL = {
     (0, 3): CRYS[0],
 }
 
+for _x, _y, _c in ((-3, -2, 3), (-3, -1, 2), (-3, 0, 1), (-3, 1, 1), (-2, 2, 1), (3, -2, 3), (3, -1, 3), (3, 0, 2), (3, 1, 2), (2, 2, 2), (-1, 3, 1), (1, 3, 2)):
+    _CRYSTAL[(_x, _y)] = GOLD[_c]
 _CRYSTAL_RING = set()
 for _dx, _dy in _CRYSTAL:
     for _ox, _oy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
@@ -127,7 +133,7 @@ def staff_px(fh, deg, blen, ctx, boost=False):
         q = line_pt(h, d, i)
         for qq in (q, (q[0] + o[0], q[1] + o[1])):
             if inside(qq):
-                px[(qq[1], qq[0])] = ICE[2]
+                px[(qq[1], qq[0])] = GOLD[2] if i == n - 3 else ICE[1]
     for (dx, dy), col in _CRYSTAL.items():
         q = (c[0] + dx, c[1] + dy)
         if inside(q):
@@ -257,6 +263,20 @@ def parts(p, team):
     hem = min(29.2, hipy + 6.6)
     parts = []
 
+    # ---------- manto de arquimago (capa longa, forro da equipe na barra) ----------
+    sw = p["cape"] * 0.8
+    bot = min(30.0, hipy + 7.0)
+    cape = Part("mantle", big=True, deep=True, name="cape")
+    cape.poly([(bsh[0] - 0.4, shy - 0.4), (fsh[0] - 0.6, shy - 0.2), (hipx + 0.6, bot - 1.0),
+               (hipx - 2.4 - sw * 0.9, bot + 0.2), (hipx - 4.0 - sw * 1.2, bot - 1.0), (hipx - 5.2 - sw * 1.5, bot + 0.4),
+               (hipx - 6.6 - sw * 1.9, bot - 1.8), (bsh[0] - 3.4 - sw * 0.9, shy + 4.0), (bsh[0] - 2.2, shy + 0.8)])
+    cape.paint([(hipx - 2.4 - sw * 0.9, bot + 0.2), (hipx - 4.0 - sw * 1.2, bot - 1.0), (hipx - 5.2 - sw * 1.5, bot + 0.4),
+                (hipx - 6.6 - sw * 1.9, bot - 1.8), (hipx - 6.4 - sw * 1.85, bot - 3.2), (hipx - 5.2 - sw * 1.5, bot - 1.0),
+                (hipx - 4.0 - sw * 1.2, bot - 2.4), (hipx - 2.2 - sw * 0.9, bot - 1.2)], 9)
+    parts.append((cape, 6.0))
+    parts.append(deco("stars", "cape", [(hipx - 3.2 - sw, hipy - 1.0, ICE[1]), (hipx - 4.6 - sw * 1.3, hipy + 2.0, ICE[2]),
+                                        (hipx - 2.8 - sw, hipy + 3.6, ICE[0]), (bsh[0] - 2.4, shy + 4.6, ICE[0])]))
+
     # ---------- braco de tras (manga do casaco + mao de pele) ----------
     bh = (p["bhand"][0] + p["lean"] * 0.4 + dx, p["bhand"][1] + p["bob"] * 0.8)
     belb = ik(bsh, bh, 3.8, 3.4, 1)
@@ -276,7 +296,7 @@ def parts(p, team):
     bf = (p["bfoot"][0] + dx, p["bfoot"][1] - 0.5)
     bhip = (hipx - 1.2, hipy + 0.4)
     bkn = ik(bhip, (bf[0], bf[1] - 1.2), 5.0, 4.6, -1)
-    bleg = Part("boots", back=True, name="bleg")
+    bleg = Part("coat", back=True, name="bleg")
     bleg.poly(capsule_pts(bhip, bkn, 1.7, 1.5))
     parts.append((bleg, 2.8))
     bfoot = Part("boots", back=True, name="bfoot")
@@ -288,7 +308,7 @@ def parts(p, team):
     ff = (p["ffoot"][0] + dx, p["ffoot"][1])
     fhip = (hipx + 1.2, hipy + 0.4)
     fkn = ik(fhip, (ff[0], ff[1] - 1.2), 5.0, 4.6, -1)
-    fleg = Part("boots", sep=True, name="fleg")
+    fleg = Part("coat", sep=True, name="fleg")
     fleg.poly(capsule_pts(fhip, fkn, 1.8, 1.55))
     parts.append((fleg, 3.0))
     fboot = Part("boots", sep=True, name="fboot")
@@ -296,6 +316,8 @@ def parts(p, team):
     fboot.poly([(ff[0] - 1.7, ff[1] - 2.1), (ff[0] + 1.9, ff[1] - 1.5),
                 (ff[0] + 3.2, ff[1] + 0.4), (ff[0] - 1.8, ff[1] + 0.4)])
     parts.append((fboot, 2.6))
+    parts.append(band("bootcuff", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.3, 1.7, [SKIN[1], ICE[0], ICE[1]]))
+    parts.append(band("bootstrap", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.85, 1.6, [SKIN[0], SKIN[1]]))
 
     # ---------- casaco longo (tronco + saia ate a canela) ----------
     coat = Part("coat", big=True, deep=True, maxlv=3, name="coat")
@@ -313,6 +335,25 @@ def parts(p, team):
     coat.paint([(hipx - 0.35, hipy - 0.4), (hipx + 0.35, hipy - 0.4),
                 (hipx + 0.7, hem), (hipx - 0.7, hem)], 1)
     parts.append((coat, 6.6))
+
+    # barra de gelo na saia, botoes de prata e runa na frente
+    hemdots = []
+    for k in range(-4, 5):
+        hemdots.append((hipx + k, hem - 0.2, ICE[0] if k < 1 else ICE[1]))
+        if k % 2 == 0:
+            hemdots.append((hipx + k, hem - 1.2, COAT[4]))
+    parts.append(deco("hemtrim", "coat", hemdots))
+    parts.append(deco("buttons", "coat", [(shx + 0.8, shy + y, ICE[2]) for y in (2.2, 4.2)]
+                      + [(shx - 0.2, shy + y, COAT[1]) for y in (1.2, 2.2, 3.2, 4.2)]
+                      + [(shx - 1.2 + k, hipy - 4.0, GOLD[1 if k < 2 else 2]) for k in range(0, 4)]))
+    stole = []
+    for k in range(0, 9):
+        y = hipy - 1.6 + k
+        if y > hem - 0.8:
+            break
+        stole += [(hipx + 0.6, y, GOLD[1]), (hipx + 1.6, y, TEAM[team][3]), (hipx + 2.6, y, TEAM[team][2]), (hipx + 3.6, y, GOLD[2])]
+    parts.append(deco("stole", "coat", stole))
+    parts.append(deco("rune", "coat", [(hipx + 1.6, hipy + 2.2, ICE[2]), (hipx + 2.6, hipy + 3.2, ICE[2]), (hipx + 1.6, hipy + 4.2, ICE[2])]))
 
     # gola alta
     collar = Part("coat", name="collar")
@@ -337,10 +378,26 @@ def parts(p, team):
     # cachos da frente
     parts.append((PixelPart("hairfront", _curls_fn(hx, hy)), 0))
 
+    def crown_fn(ctx):
+        px = {}
+        cx, cy = rnd(hx), rnd(hy - 2.6)
+        for k in range(-4, 5):                           # tiara dourada
+            px[(cy, cx + k)] = GOLD[1 if k < -2 else 2 if k < 2 else 3]
+        for k, tall in ((-4, 2), (-1, 3), (2, 4)):       # pontas de gelo
+            for j in range(1, tall + 1):
+                px[(cy - j, cx + k)] = CRYS[3] if j == tall else CRYS[2] if j > 1 else CRYS[1]
+            px[(cy - 1, cx + k - 1)] = CRYS[0]
+            px[(cy - 1, cx + k + 1)] = CRYS[1]
+        px[(cy, cx + 2)] = CRYS[3]
+        return {q: c for q, c in px.items() if inside((q[1], q[0]))}
+    parts.append((PixelPart("crown", crown_fn), 0))
+
     def face_fn(ctx):
         px = {}
         ey, ex = rnd(hy - 0.2), rnd(hx + 2.15)
-        px[(ey, ex)] = EYE_DARK
+        px[(ey, ex)] = CRYS[2]
+        if inside((ex - 1, ey)):
+            px[(ey, ex - 1)] = EYE_DARK
         if inside((ex, ey - 1)):
             px[(ey - 1, ex)] = SKIN[1]
         bx, by = rnd(hx + 2.45), rnd(hy + 1.85)
@@ -372,6 +429,17 @@ def parts(p, team):
     sash.paint([(hipx - 2.6, hipy - 3.2), (hipx + 2.6, hipy - 3.2),
                 (hipx + 2.6, hipy - 2.75), (hipx - 2.6, hipy - 2.75)], 3)
     parts.append((sash, 2.6))
+    parts.append(deco("buckle", "sash", [(hipx + k, hipy - 2.0, GOLD[1 if k < 0 else 2]) for k in range(-3, 4)]
+                      + [(hipx + 1.0, hipy - 2.8, CRYS[2]), (hipx + 1.0, hipy - 2.0, GOLD[3])]))
+
+    # ---------- gola de pele branca sobre os ombros, broche de gelo ----------
+    fur = Part("fur", name="fur")
+    fur.poly([(bsh[0] - 2.2, shy + 0.4), (bsh[0] - 1.2, shy - 1.2), (hx - 2.0, shy - 1.4), (hx + 2.4, shy - 1.2),
+              (fsh[0] + 1.2, shy - 0.9), (fsh[0] + 2.0, shy + 0.8), (fsh[0] + 1.2, shy + 1.8), (shx + 1.0, shy + 1.4),
+              (shx - 0.6, shy + 2.0), (bsh[0] - 0.4, shy + 1.6), (bsh[0] - 1.8, shy + 2.2)])
+    parts.append((fur, 3.0))
+    parts.append(deco("furtex", "fur", [(shx - 2.4, shy + 0.8, FUR[0]), (shx - 0.4, shy + 0.8, FUR[0]), (shx + 2.2, shy + 0.8, FUR[1]),
+                                        (shx + 0.8, shy + 0.6, TEAM[team][2]), (shx + 0.8, shy + 1.4, TEAM[team][3]), (shx + 1.6, shy + 0.8, GOLD[2])]))
 
     # ---------- braco da frente ----------
     fh = (p["fhand"][0] + p["lean"] * 0.4 + dx, p["fhand"][1] + p["bob"] * 0.8)
@@ -380,10 +448,25 @@ def parts(p, team):
     farm.poly(capsule_pts(fsh, felb, 1.5, 1.25))
     farm.poly(capsule_pts(felb, fh, 1.25, 1.35))
     parts.append((farm, 2.6))
+    # ombreira dourada com cristais de gelo apontando para cima
+    spaul = Part("goldy", sep=True, name="spaul")
+    spaul.poly(ellipse_pts(fsh[0] + 0.2, fsh[1] + 0.1, 2.2, 1.3, cut=0.9))
+    parts.append((spaul, 3.0))
+
+    def spikes_fn(ctx):
+        px = {}
+        bx, by = rnd(fsh[0] + 0.2), rnd(fsh[1] + 0.4)
+        for ox, oy, c in ((-2, 0, CRYS[0]), (-1, 0, CRYS[1]), (0, 0, CRYS[2]), (1, 0, CRYS[1]), (2, 0, CRYS[0]),
+                          (3, 0, CRYS[2]), (4, -1, CRYS[3]), (3, 1, CRYS[0])):
+            if inside((bx + ox, by + oy)):
+                px[(by + oy, bx + ox)] = c
+        return px
+    parts.append((PixelPart("spikes", spikes_fn), 0))
     fcuff = Part("ice", flat=1, name="fcuff")
     fc = (felb[0] + (fh[0] - felb[0]) * 0.82, felb[1] + (fh[1] - felb[1]) * 0.82)
-    fcuff.poly(ellipse_pts(fc[0], fc[1], 1.55, 1.4))
+    fcuff.poly(ellipse_pts(fc[0], fc[1], 1.9, 1.7))
     parts.append((fcuff, 1.6))
+    parts.append(deco("cufftrim", "fcuff", [(fc[0] - 1.0, fc[1], GOLD[2]), (fc[0] - 1.0, fc[1] - 1.0, GOLD[2]), (fc[0] - 1.0, fc[1] + 1.0, GOLD[1])]))
     fhand = Part("skin", name="fhand")
     fhand.poly(ellipse_pts(fh[0], fh[1], 1.5, 1.4))
     parts.append((fhand, 2.4))

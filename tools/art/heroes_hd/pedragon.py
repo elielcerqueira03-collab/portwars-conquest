@@ -7,11 +7,11 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hero_hd as H
-from hero_hd import Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL, SS, TEAM, RAMPS, snap_dir, line_pt, light_offset, inside, rnd
+from hero_hd import Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL, SS, TEAM, RAMPS, deco, band, snap_dir, line_pt, light_offset, inside, rnd
 
 PRAMPS = {
     "steel": [C("#4A4F5E"), C("#737A8C"), C("#A3AABA"), C("#D2D7E2"), C("#F4F6FA")],
-    "mail": [C("#17181F"), C("#17181F"), C("#262833"), C("#383B4A"), C("#383B4A")],
+    "mail": [C("#17181F"), C("#262833"), C("#383B4A"), C("#4E5468"), C("#4E5468")],
     "leather": [C("#2A1A10"), C("#4A2E1A"), C("#6B4528"), C("#6B4528"), C("#6B4528")],
     "gold": [C("#7A5322"), C("#B98830"), C("#B98830"), C("#E5BC57"), C("#FFE7A1")],
     "visor": [C("#0B0912"), C("#17181F"), C("#262833"), C("#9BD7FF"), C("#C8F2FF")],
@@ -213,19 +213,31 @@ def parts(p, team):
         occ = ctx["occ"]["torso"]
         px = {}
         by = rnd(hipy + 0.8)
+        # tabardo da equipe no peito, com debrum dourado
+        for y in range(rnd(shy + 2.6), by):
+            t = (y - shy) / max(1.0, hipy - shy)
+            cx = rnd(shx + 0.8 + (hipx + 0.8 - shx - 0.8) * t)
+            for x in range(cx - 1, cx + 3):
+                if 0 <= y < CELL and 0 <= x < CELL and occ[y, x]:
+                    px[(y, x)] = PRAMPS["gold"][3] if x == cx + 2 else PRAMPS["gold"][1] if x == cx - 1 else TEAM[team][2 if x == cx else 3]
         if 0 <= by < CELL:
             xs = [x for x in range(CELL) if occ[by, x]]
             if xs:
                 for x in range(xs[0] + 1, xs[-1]):
                     px[(by, x)] = TEAM[team][2]
                 px[(by, xs[-1] - 1)] = TEAM[team][3]
+                # saiote de placas sob a faixa
+                for yy in (by + 1, by + 2):
+                    for x in range(xs[0], xs[-1] + 1):
+                        if yy < CELL and occ[yy, x]:
+                            px[(yy, x)] = STEEL_SHADOW if (x - xs[0]) % 3 == 0 else STEEL_BASE if yy > by + 1 else STEEL_MID
         return px
     parts.append((PixelPart("sash", sash_fn), 0))
 
     ff = (p["ffoot"][0] + dx, p["ffoot"][1])
     fhip = (hipx + 1.5, hipy + 0.4)
     fkn = ik(fhip, (ff[0], ff[1] - 1.2), 5.0, 4.6, -1)
-    fleg = Part("steel", sep=True, name="fleg")
+    fleg = Part("mail", sep=True, name="fleg")
     fleg.poly(capsule_pts(fhip, fkn, 2.1, 1.85))
     parts.append((fleg, 3.6))
     fgr = Part("steel", sep=True, spec=1, name="fgr")
@@ -234,6 +246,14 @@ def parts(p, team):
               (ff[0] - 2.0, ff[1] + 0.4)])
     fgr.poly(ellipse_pts(fkn[0] + 0.5, fkn[1] - 0.2, 1.65, 1.4))
     parts.append((fgr, 3.2))
+    GD = PRAMPS["gold"]
+    ank = (ff[0], ff[1] - 1.2)
+    parts.append(band("kneetrim", "fgr", fkn, ank, 0.28, 2.0, [GD[0], GD[1], GD[3]]))
+    parts.append(deco("kneegem", "fgr", [(fkn[0] + 0.5, fkn[1] - 0.4, GD[4])]))
+    parts.append(band("bootband", "fgr", fkn, ank, 0.95, 2.0, [STEEL_SHADOW, STEEL_SHADOW, STEEL_BASE]))
+    # malha: pontinhos na coxa
+    parts.append(deco("mailtex", "fleg", [(fhip[0] + (fkn[0] - fhip[0]) * t + o, fhip[1] + (fkn[1] - fhip[1]) * t, STEEL_SHADOW)
+                                          for t, o in ((0.2, 0.0), (0.45, 1.0), (0.45, -1.0), (0.7, 0.0))]))
 
     helm = Part("steel", big=True, sep=True, spec=2, name="helm")
     helm.poly([(hx - 4.0, hy + 3.2), (hx - 4.2, hy - 2.6), (hx - 3.0, hy - 4.1), (hx + 3.1, hy - 4.1),
@@ -289,6 +309,14 @@ def parts(p, team):
     paul = Part("steel", big=True, sep=True, spec=1, name="paul")
     paul.poly(ellipse_pts(fsh[0] + 0.4, fsh[1] - 0.6, 3.6, 2.5, cut=1.1))
     parts.append((paul, 5.8))
+    parts.append(deco("paultrim", "paul", [(fsh[0] + 0.4 + k, fsh[1] + 1.2, PRAMPS["gold"][1 if k < -1 else 3 if k < 2 else 4]) for k in range(-3, 4)]
+                      + [(fsh[0] + 0.4 + k, fsh[1] + 0.2, STEEL_SHADOW) for k in range(-2, 3)]
+                      + [(fsh[0] - 1.0, fsh[1] - 1.2, STEEL_LIGHT), (fsh[0], fsh[1] - 1.2, STEEL_LIGHT)]))
+    parts.append(band("elbow", "farm", felb, fh, 0.3, 1.7, [PRAMPS["gold"][1], PRAMPS["gold"][3]]))
+    # ventarolas e friso do elmo
+    parts.append(deco("helmtrim", "helm", [(hx + k, hy + 2.6, PRAMPS["gold"][1 if k < 0 else 3]) for k in range(-4, 5)]
+                      + [(hx + 2.0, hy + 1.0, STEEL_SHADOW), (hx + 3.0, hy + 1.0, STEEL_SHADOW),
+                         (hx - 2.6, hy + 0.2, STEEL_SHADOW), (hx - 2.6, hy + 1.2, STEEL_SHADOW)]))
 
     glove = Part("steel", name="glove", maxlv=3)
     glove.poly(ellipse_pts(fh[0], fh[1], 1.7, 1.6))

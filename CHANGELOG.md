@@ -7,6 +7,9 @@
 - **Sem comprar tropas:** as tropas saem sozinhas do castelo, e as ordens foram retiradas.
 - **Rede:** protocolo 10. Versões anteriores não conectam.
 - **Estreia enxuta:** aparecem Arena, Castelos, Treinamento e rede local. Quatro Reinos, Duelo, Cooperativo e Santuário ficam guardados (`data/launch.json`).
+- **Yohann refeito:** agora é um arquimago do gelo, com coroa, manto estrelado, gola de pele e cajado dourado.
+- **Heróis mais detalhados:** Elyel, Pedragon, Leonhart e Carolyna ganharam detalhes novos.
+- **Duelos equilibrados:** Brunor mais forte; todos os heróis vencem entre 47% e 53%.
 - **Lados iguais:** nos mapas de Castelos, o lado esquerdo vence perto de metade das partidas.
 - **Nunca sozinho:** em sala online, bots entram após 20 s. Sem servidor, o botão Online some.
 - **Relatório de falha:** se o jogo fechar sozinho, grava `crash.txt` e avisa na volta.

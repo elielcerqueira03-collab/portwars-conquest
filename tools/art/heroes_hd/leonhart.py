@@ -5,11 +5,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import hero_hd as H
-from hero_hd import Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL, SS, TEAM, RAMPS, snap_dir, line_pt, light_offset, inside, rnd
+from hero_hd import Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL, SS, TEAM, RAMPS, deco, band, snap_dir, line_pt, light_offset, inside, rnd
 
 GOLD = [C("#3B2511"), C("#7A5322"), C("#B98830"), C("#E5BC57"), C("#FFE7A1"), C("#FFF8DC")]
 BRONZE = [C("#3B2511"), C("#7A5322"), C("#B98830")]
-LEATHER = [C("#2A1A10"), C("#4A2E1A"), C("#6B4528")]
+LEATHER = [C("#2A1216"), C("#4A1C22"), C("#6E2A2E")]
+IRON = [C("#1E2030"), C("#363A50"), C("#5A6078"), C("#8C94AC"), C("#C2C8D8")]
 RED = [C("#3A0D12"), C("#6E1620"), C("#A3242E"), C("#D2443F"), C("#F07A5A")]
 MANE = [C("#5A2A0E"), C("#9A4F17"), C("#D08A2A"), C("#F2B648")]
 BLADE = [C("#4A4F5E"), C("#A3AABA"), C("#E6EAF2"), C("#FFFFFF")]
@@ -36,6 +37,7 @@ def extra_ramps(team):
         "goldarm": GOLD,
         "redcape": RED,
         "steel": GOLD,
+        "iron": IRON,
         "cape": RED,
         "bronze": BRONZE,
         "leather": LEATHER,
@@ -188,7 +190,7 @@ def parts(p, team):
 
     bh = (p["bhand"][0] + p["lean"] * 0.4 + dx, p["bhand"][1] + p["bob"] * 0.8)
     belb = ik(bsh, bh, 3.8, 3.4, 1)
-    barm = Part("bronze", back=True, name="barm")
+    barm = Part("iron", back=True, name="barm")
     barm.poly(capsule_pts(bsh, belb, 1.35, 1.15))
     barm.poly(capsule_pts(belb, bh, 1.15, 1.25))
     barm.poly(ellipse_pts(bh[0], bh[1], 1.4, 1.3))
@@ -200,7 +202,7 @@ def parts(p, team):
     bleg = Part("leather", back=True, name="bleg")
     bleg.poly(capsule_pts(bhip, bkn, 1.6, 1.4))
     parts.append((bleg, 2.8))
-    bgr = Part("bronze", back=True, name="bgr")
+    bgr = Part("iron", back=True, name="bgr")
     bgr.poly(capsule_pts(bkn, (bf[0], bf[1] - 1.2), 1.35, 1.2))
     bgr.poly([(bf[0] - 1.5, bf[1] - 2.1), (bf[0] + 1.7, bf[1] - 1.5), (bf[0] + 2.8, bf[1] + 0.4), (bf[0] - 1.6, bf[1] + 0.4)])
     parts.append((bgr, 2.4))
@@ -220,6 +222,10 @@ def parts(p, team):
         occ = ctx["occ"]["torso"]
         px = {}
         ex, ey = rnd(shx + 0.2), rnd(shy + 1.6)
+        for y in range(rnd(shy + 3.2), rnd(hipy - 1.8)):
+            for x in range(rnd(shx - 1.6), rnd(shx + 1.4)):
+                if 0 <= x < CELL and 0 <= y < CELL and occ[y, x]:
+                    px[(y, x)] = RED[3] if x > shx else RED[2]
         for ox, oy, lv in ((0, 0, 5), (-1, 0, 4), (1, 0, 4), (0, 1, 4), (-1, 1, 3), (1, 1, 3)):
             x, y = ex + ox, ey + oy
             if 0 <= x < CELL and 0 <= y < CELL and occ[y, x]:
@@ -253,11 +259,15 @@ def parts(p, team):
     fleg = Part("leather", sep=True, name="fleg")
     fleg.poly(capsule_pts(fhip, fkn, 1.7, 1.5))
     parts.append((fleg, 3.0))
-    fgr = Part("bronze", sep=True, name="fgr")
+    fgr = Part("iron", sep=True, name="fgr")
     fgr.poly(capsule_pts(fkn, (ff[0], ff[1] - 1.2), 1.45, 1.3))
     fgr.poly([(ff[0] - 1.6, ff[1] - 2.2), (ff[0] + 1.9, ff[1] - 1.6), (ff[0] + 3.2, ff[1] + 0.4), (ff[0] - 1.7, ff[1] + 0.4)])
     fgr.poly(ellipse_pts(fkn[0] + 0.5, fkn[1] - 0.2, 1.3, 1.1))
     parts.append((fgr, 2.6))
+    ank = (ff[0], ff[1] - 1.2)
+    parts.append(band("shin", "fgr", fkn, ank, 0.95, 1.7, [GOLD[1], GOLD[2], GOLD[3]]))
+    parts.append(deco("kneecap", "fgr", [(fkn[0] + 0.5, fkn[1] - 0.2, GOLD[4]), (fkn[0] - 0.5, fkn[1] - 0.2, GOLD[2]),
+                                         (fkn[0] + 1.5, fkn[1] - 0.2, GOLD[3]), (fkn[0] + 0.5, fkn[1] + 0.8, GOLD[2])]))
     parts.append((PixelPart("tabard", lambda ctx: tabard_fn(ctx, team, hipy, fhip, fkn)), 0))
 
     helm = Part("goldarm", big=True, sep=True, spec=2, name="helm")
@@ -315,15 +325,18 @@ def parts(p, team):
 
     fh = (p["fhand"][0] + p["lean"] * 0.4 + dx, p["fhand"][1] + p["bob"] * 0.8)
     felb = ik(fsh, fh, 3.8, 3.4, 1)
-    farm = Part("bronze", sep=True, name="farm")
+    farm = Part("iron", sep=True, name="farm")
     farm.poly(capsule_pts(fsh, felb, 1.4, 1.2))
     farm.poly(capsule_pts(felb, fh, 1.2, 1.3))
     parts.append((farm, 2.6))
     paul = Part("goldarm", big=True, sep=True, spec=1, name="paul")
     paul.poly(ellipse_pts(fsh[0] + 0.2, fsh[1] - 0.5, 2.9, 2.1, cut=1.0))
     parts.append((paul, 5.0))
+    parts.append(deco("paultrim", "paul", [(fsh[0] + 0.2 + k, fsh[1] + 0.9, RED[2 if k < 0 else 3]) for k in range(-3, 4)]
+                      + [(fsh[0] + 0.6, fsh[1] - 0.7, RED[3])]))
+    parts.append(band("cuff", "farm", felb, fh, 0.55, 1.4, [GOLD[2], GOLD[3]]))
 
-    glove = Part("bronze", name="glove")
+    glove = Part("iron", name="glove")
     glove.poly(ellipse_pts(fh[0], fh[1], 1.45, 1.35))
     sword = (PixelPart("sword", lambda ctx: sword_px(fh, p["sword"], p["blen"], ctx)), 0)
     d = snap_dir(p["sword"])

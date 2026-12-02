@@ -12,7 +12,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hero_hd as H  # noqa: E402
-from hero_hd import (Part, PixelPart, capsule_pts, ellipse_pts, ik, C, S, CELL,  # noqa: E402
+from hero_hd import (Part, PixelPart, deco, band, capsule_pts, ellipse_pts, ik, C, S, CELL,  # noqa: E402
                      snap_dir, line_pt, light_offset, inside, rnd)
 
 RIM_STEEL = C("#8A91A3")
@@ -25,11 +25,11 @@ SLASH_MID = (240, 106, 166)
 
 # ---------------------------------------------------------------- paleta
 _SKIN = ["#5A3428", "#A0684E", "#D29A78", "#F2C4A0", "#F2C4A0"]
-_HAIR = ["#0B0809", "#17121C", "#261E2E", "#3A2E44"]
+_HAIR = ["#0F0A12", "#211A2A", "#352A42", "#544468"]
 _PINK = ["#7A1E48", "#C23A78", "#F06AA6", "#FFB3D4"]
-_CLOTH = ["#1A0E22", "#2E1A3C", "#48295C", "#66407E", "#66407E"]
+_CLOTH = ["#1E1030", "#3A2050", "#5A3478", "#8052A4", "#A276C6"]
 _SILVER = ["#4A4F5E", "#8A91A3", "#C4CAD6", "#F0F3F8", "#F0F3F8"]
-_BOOT = ["#140C18", "#140C18", "#2A1E30", "#3E2E46", "#3E2E46"]
+_BOOT = ["#24141A", "#46262E", "#6E3E42", "#96605A", "#96605A"]
 _WOOD = ["#3A2414", "#6B4528", "#8E5E36"]
 _TIP = ["#8A91A3", "#C4CAD6", "#F0F3F8", "#FFFFFF"]
 
@@ -223,6 +223,10 @@ def parts(p, team):
     fboot.poly([(ff[0] - 1.5, ff[1] - 2.0), (ff[0] + 1.8, ff[1] - 1.4),
                 (ff[0] + 3.0, ff[1] + 0.4), (ff[0] - 1.6, ff[1] + 0.4)])
     parts.append((fboot, 2.4))
+    ank = (ff[0], ff[1] - 1.2)
+    parts.append(band("bootcuff", "fboot", fkn, ank, 0.12, 1.6, [SILVER[1], SILVER[2], SILVER[3]]))
+    parts.append(band("bootlace", "fboot", fkn, ank, 0.75, 1.5, [PINK[1], PINK[2]]))
+    parts.append(band("garter", "fleg", fhip, fkn, 0.7, 1.6, [PINK[0], PINK[1]]))
 
     # tronco justo + saia curta
     torso = Part("cloth", big=True, name="torso")
@@ -235,6 +239,14 @@ def parts(p, team):
                  (fsh[0] + 1.3, shy + 2.4), (hipx + 1.4, hipy - 1.8),
                  (shx - 0.4, hipy - 2.6)], 3)
     parts.append((torso, 5.6))
+
+    # debrum rosa na saia, costura e fecho do colete
+    hem = [(hipx + k, hipy + 2.2, PINK[1] if k < 1 else PINK[2]) for k in range(-3, 4)] + \
+          [(hipx + k, hipy + 1.4, CLOTH[1]) for k in (-1, 1)]
+    parts.append(deco("skirthem", "torso", hem))
+    parts.append(deco("vest", "torso", [(shx + 0.6, shy + y, SILVER[2]) for y in (2.0, 4.0)]
+                      + [(shx - 0.4, shy + y, CLOTH[1]) for y in (1.4, 2.4, 3.4, 4.4)]
+                      + [(shx + 1.6, shy + 1.2, PINK[2]), (shx + 0.6, shy + 1.0, PINK[2])]))
 
     # faixa da cintura na cor da equipe, com ponta solta atrás
     sash = Part("team", flat=2, name="sash")
@@ -265,6 +277,8 @@ def parts(p, team):
     paul = Part("silver", sep=True, maxlv=2, name="paul")
     paul.poly(ellipse_pts(fsh[0] - 0.4, fsh[1] + 0.3, 2.1, 1.5, cut=1.0))
     parts.append((paul, 4.0))
+    parts.append(deco("paultrim", "paul", [(fsh[0] - 0.4 + k, fsh[1] + 1.1, SILVER[0] if k < 0 else PINK[1]) for k in (-2, -1, 0, 1, 2)]
+                      + [(fsh[0] - 0.2, fsh[1] - 0.2, PINK[2])]))
     bracer = Part("silver", flat=2, name="bracer")
     bc = (felb[0] + (fh[0] - felb[0]) * 0.6, felb[1] + (fh[1] - felb[1]) * 0.6)
     bracer.poly(ellipse_pts(bc[0], bc[1], 1.35, 1.3))
