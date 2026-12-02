@@ -12,7 +12,7 @@
 | **R1** | Especial |
 | **R2** | Defesa própria do herói: escudo, esquiva, barreira ou giro, conforme a tabela abaixo |
 | **L1** | Interagir: segure perto de estruturas aliadas para reparar ou acelerar obras |
-| **L2** | Menu radial: Recrutar, Construir e Ordens (L1/R1 trocam a página) |
+| **L2** | Menu da partida: Loja e Construir (L1/R1 trocam a página) |
 | **Start** | Pausa. Offline o jogo congela; em rede, os outros continuam jogando |
 | **Select** (segurar) | Mapa tático e placar |
 | **Start + Select** | Sair do jogo |

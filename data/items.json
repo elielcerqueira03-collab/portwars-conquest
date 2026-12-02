@@ -1,0 +1,26 @@
+{
+  "_comentario": "Loja da partida. Sete linhas, cada uma com tres niveis (basico, medio, topo). Subir de nivel paga so a diferenca. Valores de cada nivel sao o total do item, nao somam com o nivel anterior. O heroi carrega 4 linhas.",
+  "slots": 4,
+  "cost": [150, 400, 900],
+  "sell": 0.6,
+  "fightDelay": 3.0,
+  "lines": [
+    { "id": "sword",  "attack": [0.06, 0.13, 0.24], "lifesteal": [0, 0.03, 0.08] },
+    { "id": "shield", "hp": [12, 28, 48], "defense": [3, 8, 15], "thorns": [0, 0, 0.12] },
+    { "id": "orb",    "power": [0.07, 0.16, 0.28], "haste": [0, 0.04, 0.08], "slow": [0, 0, 0.2] },
+    { "id": "dagger", "attack": [0.03, 0.06, 0.11], "crit": [0.04, 0.09, 0.17] },
+    { "id": "chalice", "regen": [0.5, 1.1, 2.0], "haste": [0.03, 0.07, 0.12], "hp": [0, 8, 20] },
+    { "id": "hammer", "siege": [0.15, 0.35, 0.65], "troops": [0.1, 0.2, 0.4] },
+    { "id": "boots",  "speed": [0.04, 0.07, 0.11], "defense": [0, 3, 6] }
+  ],
+  "builds": {
+    "elyel":    ["sword", "dagger", "boots", "shield"],
+    "yohann":   ["orb", "chalice", "boots", "shield"],
+    "pedragon": ["shield", "chalice", "hammer", "boots"],
+    "leonhart": ["shield", "sword", "chalice", "boots"],
+    "brunor":   ["sword", "shield", "hammer", "boots"],
+    "vithur":   ["dagger", "sword", "boots", "orb"],
+    "danyel":   ["dagger", "orb", "hammer", "boots"],
+    "carolyna": ["sword", "orb", "boots", "dagger"]
+  }
+}

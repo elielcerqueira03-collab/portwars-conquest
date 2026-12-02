@@ -14,7 +14,7 @@ Esses testes cobrem:
 - portão que bloqueia só o inimigo;
 - dano, empurrão e bloqueio; atordoamento sem travamento infinito; projéteis e limite do pool;
 - morte, renascimento e troca de herói; nível;
-- captura em 6 s e disputa; renda de ouro e suprimentos; recrutamento e limite de 12;
+- captura em 6 s e disputa; renda de ouro e suprimentos; regras da loja;
 - tropas avançando e chegando aos portões nos 3 mapas;
 - regras de construção (território, suprimentos, só no castelo, ocupado) e diferenças de `buildSpeed` entre heróis;
 - reparo e destruição; vitória por núcleo; Quatro Reinos (último núcleo); pontuação e morte súbita;

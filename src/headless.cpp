@@ -70,7 +70,7 @@ Json roomJson(const RoomInfo& r) {
 // Piloto automatico simples baseado apenas no que o cliente enxerga (retrato)
 struct AutoPilot {
     Rng rng{77};
-    float jumpT = 0, skillT = 0, recruitT = 3;
+    float jumpT = 0, skillT = 0, shopT = 3;
     void drive(Session& s, LocalInput& in, double dt) {
         in.mx = 0; in.my = 0; in.held = 0;
         if (s.phase != Session::Phase::Match || !s.map) return;
@@ -102,8 +102,8 @@ struct AutoPilot {
             static const uint16_t sk[] = {BTN_SKILL1, BTN_SKILL2, BTN_SPECIAL, BTN_DEFEND};
             in.latched |= sk[rng.irange(0, 3)];
         }
-        recruitT -= float(dt);
-        if (recruitT <= 0) { recruitT = rng.range(4.f, 8.f); s.sendAction({ActionType::Recruit, uint8_t(rng.irange(0, UT_COUNT - 1)), 0}); }
+        shopT -= float(dt);
+        if (shopT <= 0) { shopT = rng.range(4.f, 8.f); s.sendAction({ActionType::Buy, uint8_t(rng.irange(0, ITEM_COUNT - 1)), 0}); }
     }
 };
 
@@ -122,6 +122,7 @@ Json heroesJson(const Snapshot& s) {
         o.set("slot", Json::number(h.slot)); o.set("team", Json::number(h.team)); o.set("cls", Json::number(h.cls));
         o.set("name", Json::string(h.name)); o.set("kills", Json::number(h.stats.kills)); o.set("deaths", Json::number(h.stats.deaths));
         o.set("captures", Json::number(h.stats.captures)); o.set("level", Json::number(h.level)); o.set("bot", Json::boolean((h.flags & SH_BOT) != 0));
+        { Json ia = Json::array(); for (uint8_t it : h.items) if (it != NO_ITEM) ia.push(Json::number(it)); o.set("items", ia); o.set("gold", Json::number(h.gold)); }
         o.set("x", Json::number(h.x)); o.set("y", Json::number(h.y));
         arr.push(o);
     }

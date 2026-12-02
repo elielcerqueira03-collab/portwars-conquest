@@ -45,7 +45,7 @@ O cliente calcula o ping a partir do nonce e repete a pergunta a cada 1 s. Uma s
 | LOBBY_SET (5) | C→S | 0 | `u8 equipe`, `u8 classe`, `u8 pronto` |
 | START (6) | S→C | 0 | `u32 semente` + configuração completa (modo, dificuldade, mapa, tempo, vagas) |
 | INPUT (7) | C→S | 1 | `u8 n` (até 8) × (`u32 seq`, `i8 mx`, `i8 my`, `u16 botões`). As últimas 4 entradas vão repetidas em cada pacote para cobrir perdas |
-| ACTION (8) | C→S | 0 | `u8 tipo` (recrutar, construir, ordem, classe, renascimento), `u8 arg`, `u8 arg2` |
+| ACTION (8) | C→S | 0 | `u8 tipo` (construir, classe, renascimento, comprar, vender), `u8 arg`, `u8 arg2` |
 | SNAPSHOT (9) | S→C | 1 | estado completo (abaixo) + eventos visuais desde o snapshot anterior |
 | FEED (10) | S→C | 0 | eventos importantes: abates, capturas, castelos, saída e volta de jogadores, fim |
 | END (11) | — | — | reservado; não usado nesta versão |

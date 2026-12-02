@@ -2,7 +2,7 @@
 
 Jogo **original** de ação e estratégia medieval em 2D, com câmera lateral e pixel art, feito para portáteis Linux como o **R36S** (pelo PortMaster), além de Windows e Linux.
 
-Até **4 jogadores**, cada um no seu aparelho e na mesma rede local, disputam bandeiras, recrutam tropas, constroem defesas e invadem castelos. Vence quem destruir o núcleo inimigo.
+Até **4 jogadores**, cada um no seu aparelho e na mesma rede local, disputam bandeiras, compram itens, constroem defesas e invadem castelos. Vence quem destruir o núcleo inimigo.
 
 ![Partida no Vale dos Reinos](docs/screenshots/gameplay.png)
 

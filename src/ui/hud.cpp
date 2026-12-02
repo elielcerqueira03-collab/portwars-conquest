@@ -9,10 +9,8 @@
 #include "../core/log.h"
 
 static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel", "class.carolyna"};
-static const char* kUnitKeys[] = {"unit.soldier", "unit.archer", "unit.spearman", "unit.knight", "unit.healer", "unit.siege"};
 static const char* kStructKeys[] = {"st.gate", "st.core", "st.tower", "st.turret", "st.barricade", "st.archer_tower", "st.magic_tower",
                                     "st.catapult", "st.ballista", "st.heal_post", "st.barracks", "st.reinforced_gate"};
-static const char* kCmdKeys[] = {"cmd.attack", "cmd.defend", "cmd.follow", "cmd.regroup"};
 static const char* kAbButtons[AB_COUNT] = {"B", "X", "Y", "R1", "R2"};
 
 static int hudSize(int scale) { return scale >= 2 ? 1 : 0; }
@@ -264,7 +262,7 @@ void App::updateTutorial() {
         case 5: done = h.act == AB_SKILL2; break;
         case 6: done = h.act == AB_SPECIAL || tutTimer_ > 25.f; break;   // recarga longa: nao prende o jogador
         case 7: for (int f = 0; f < v.numFlags; f++) if (v.flags[f].owner == h.team) done = true; break;
-        case 8: for (auto& u : v.units) if (u.owner == session->localSlot) done = true; break;
+        case 8: for (uint8_t it : h.items) if (it != NO_ITEM) done = true; break;
         case 9: if (tutTimer_ > 2.5f) { finishTutorial(); return; } break;
         default: break;
     }
@@ -337,19 +335,26 @@ void App::updateGame(float dt) {
     }
 
     // menu radial (L2)
-    if (!paused_ && alive && input.actionPressed(GA_MENU)) {
+    const bool arenaOnly = session->map->supportsMode("arena") && session->map->modes.size() == 1;
+    static int devFrames = 0;
+    static const int devShop = std::getenv("PW_SHOP") ? std::atoi(std::getenv("PW_SHOP")) : 0;   // desenvolvimento: abre a loja nesse quadro
+    if (!paused_ && (alive || dead) && (input.actionPressed(GA_MENU) || (devShop && ++devFrames == devShop))) {
         radialOpen_ = !radialOpen_;
         radialSel_ = -1;
+        radialPage_ = arenaOnly || mh.shop ? 0 : 1;   // longe da loja, abre em construir
+        int rec = simx::nextItem(content.bal, arenaOnly ? GameMode::Arena : GameMode::CastleWar, mh.cls, mh.items);
+        shopSel_ = rec >= 0 ? rec : 0;
         audio.play(radialOpen_ ? "menu_select" : "menu_back", 0.7f);
     }
-    if (!alive) radialOpen_ = false;
+    if (!alive && !dead) radialOpen_ = false;
+    if (!alive && radialPage_ == 1) radialPage_ = 0;
     wr.ghost.on = false;
     if (radialOpen_) {
-        if (input.pressed(P_L1)) { radialPage_ = (radialPage_ + 2) % 3; radialSel_ = -1; audio.play("menu_move", 0.6f); }
-        if (input.pressed(P_R1)) { radialPage_ = (radialPage_ + 1) % 3; radialSel_ = -1; audio.play("menu_move", 0.6f); }
-        int n = radialPage_ == 0 ? UT_COUNT : radialPage_ == 1 ? BUILDABLE_COUNT : 4;
+        if ((input.pressed(P_L1) || input.pressed(P_R1)) && alive && !arenaOnly) { radialPage_ = 1 - radialPage_; radialSel_ = -1; audio.play("menu_move", 0.6f); }
+        if (radialPage_ == 0) updateShop(mh, arenaOnly);
+        int n = BUILDABLE_COUNT;
         float dx = float(input.held(P_RIGHT) - input.held(P_LEFT)), dy = float(input.held(P_DOWN) - input.held(P_UP));
-        if (dx != 0 || dy != 0) {
+        if (radialPage_ == 1 && (dx != 0 || dy != 0)) {
             float ang = std::atan2(dx, -dy);
             if (ang < 0) ang += 6.2832f;
             int idx = int(std::lround(ang / (6.2832f / float(n)))) % n;
@@ -363,17 +368,16 @@ void App::updateGame(float dt) {
             wr.ghost.on = fk != BF_NO_SPOT && fk != BF_DEAD;
             wr.ghost.type = ST_FIRST_BUILDABLE + radialSel_; wr.ghost.x = gx; wr.ghost.y = gy; wr.ghost.valid = ok;
         }
-        if (input.pressed(P_A) && radialSel_ >= 0) {
-            if (radialPage_ == 0) session->sendAction({ActionType::Recruit, uint8_t(radialSel_), 0});
-            else if (radialPage_ == 1) { session->sendAction({ActionType::Build, uint8_t(ST_FIRST_BUILDABLE + radialSel_), 0}); radialOpen_ = false; }
-            else { session->sendAction({ActionType::Command, uint8_t(radialSel_), 0}); radialOpen_ = false; toast(T(kCmdKeys[radialSel_]), 1.5f); }
+        if (radialPage_ == 1 && input.pressed(P_A) && radialSel_ >= 0) {
+            session->sendAction({ActionType::Build, uint8_t(ST_FIRST_BUILDABLE + radialSel_), 0});
+            radialOpen_ = false;
             audio.play("menu_select", 0.7f);
         }
         if (input.pressed(P_B)) { radialOpen_ = false; audio.play("menu_back", 0.6f); }
     }
 
     // tela de renascimento: classe (cima/baixo) e ponto (esquerda/direita)
-    if (dead && !paused_) {
+    if (dead && !paused_ && !radialOpen_) {
         if (respawnClick_ >= 0 && respawnClick_ < CL_COUNT) {   // clique no cartao do heroi
             respawnClass_ = respawnClick_;
             session->sendAction({ActionType::ChangeClass, uint8_t(respawnClass_), 0});
@@ -553,8 +557,9 @@ void App::drawGame() {
         (void)dim;   // os fundos dessas telas usam fullX()/fullW() e cobrem a tela larga toda
         gfx.beginCentered(); draw(); gfx.endCentered();
     };
-    if (h.active && h.state == uint8_t(HeroState::Dead)) centered([&] { drawRespawn(); }, 150);
-    if (radialOpen_) drawRadial();
+    if (h.active && h.state == uint8_t(HeroState::Dead) && !radialOpen_) centered([&] { drawRespawn(); }, 150);
+    if (radialOpen_ && radialPage_ == 0) centered([&] { drawShop(); }, 150);
+    else if (radialOpen_) drawRadial();
     if (input.actionHeld(GA_MAP) && !paused_) centered([&] { drawScoreboard(true); }, 0);
     if (tutorial_ && !radialOpen_) drawTutorial();
     if (touchPlaying()) drawTouch();
@@ -810,11 +815,11 @@ void App::drawHud() {
             gfx.hudIcon(icon, rx - w - 26, y, 24);
             return w + 32;
         };
-        const bool arenaHud = m.supportsMode("arena") && m.modes.size() == 1;   // arena: sem ouro, suprimentos nem tropas
+        const bool arenaHud = m.supportsMode("arena") && m.modes.size() == 1;   // arena: sem suprimentos nem tropas
         int used = 0;
+        used = stat(HI_COIN, std::to_string(h.gold), rgba(255, 214, 90), 6, 2);
+        rx -= used;
         if (!arenaHud) {
-            used = stat(HI_COIN, std::to_string(h.gold), rgba(255, 214, 90), 6, 2);
-            rx -= used;
             stat(HI_SUPPLIES, std::to_string(v.teams[h.team].supplies), rgba(230, 196, 150), 6, 2);
         }
         rx = UI_W - 12;
@@ -823,8 +828,6 @@ void App::drawHud() {
             for (auto& u : v.units) if (u.team == h.team) myUnits++;
             used = stat(HI_TROOPS, std::to_string(myUnits) + "/" + std::to_string(v.unitCap), rgba(220, 225, 240), 32, 1);
             rx -= used;
-            gfx.hudIcon(HI_CMD0 + h.order, rx - 22, 32, 22);
-            rx -= 30;
         }
         if (session->networked() && !session->isHost()) {
             Color pc = session->pingMs > 150 ? rgba(255, 120, 100) : rgba(150, 255, 170);
@@ -900,6 +903,21 @@ void App::drawHud() {
             int kw = std::max(14, hudTextWidth(gfx,key, 1) + 8);
             gfx.skewBar(x + 21 - kw / 2, y + 36, kw, 12, 3, rgba(20, 18, 34, 240));
             hudTextOutline(gfx,x + 22, y + 38, key, 1, ready ? rgba(255, 240, 210) : rgba(160, 160, 180), Align::Center);
+        }
+    }
+    // itens da loja ao lado das habilidades, e aviso quando da para comprar o recomendado
+    if (h.state == uint8_t(HeroState::Alive)) {
+        const bool ar = m.supportsMode("arena") && m.modes.size() == 1;
+        int x0 = 12 + AB_COUNT * 46 + 2, y0 = UI_H - 54;
+        for (int i = 0; i < ITEM_SLOTS; i++) {
+            int x = x0 + (i % 2) * 24, y = y0 + (i / 2) * 22;
+            gfx.fill(x, y, 22, 20, rgba(14, 12, 26, 210));
+            if (h.items[i] != NO_ITEM) gfx.itemIcon(h.items[i], x + 1, y, 20);
+        }
+        int rec = simx::nextItem(content.bal, ar ? GameMode::Arena : GameMode::CastleWar, h.cls, h.items);
+        if (h.shop && rec >= 0 && h.gold >= simx::itemPrice(content.bal, h.items, rec) && !radialOpen_ && !tutorial_) {
+            std::string key = input.usingTouch() ? std::string() : (input.showKeyboard() ? keyLabel(GA_MENU) : std::string("L2")) + ": ";
+            hudTextOutline(gfx, x0 + 54, y0 + 8, key + T("shop.can"), 1, rgba(255, 224, 120));
         }
     }
     // minimapa
@@ -991,56 +1009,171 @@ void App::drawHud() {
         if (!input.usingTouch()) hudTextOutline(gfx,UI_W / 2, UI_H - 128, TK("hud.hint"), 1, rgba(230, 230, 240), Align::Center);
 }
 
+// abas do menu de partida (loja e construir); na arena e durante o renascimento so ha a loja
+static void menuTabs(Gfx& gfx, int cx, int page) {
+    for (int p = 0; p < 2; p++) {
+        bool s = p == page;
+        int px = cx - 140 + p * 145;
+        gfx.fill(px, 40, 135, 26, s ? rgba(250, 200, 90) : rgba(40, 36, 64, 220));
+        hudText(gfx, px + 67, 46, T(p == 0 ? "radial.shop" : "radial.build"), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
+    }
+    hudText(gfx, cx - 150, 46, "L1", 1, rgba(200, 200, 220), Align::Right);
+    hudText(gfx, cx + 150, 46, "R1", 1, rgba(200, 200, 220));
+}
+
+static std::string itemStatsText(const ItemLine& l, int tier) {
+    std::string out;
+    for (int s = 0; s < IS_COUNT; s++) {
+        float x = l.stat[s][tier];
+        if (x <= 0) continue;
+        char b[24];
+        if (s == IS_HP || s == IS_DEFENSE) std::snprintf(b, sizeof b, "+%d ", int(x + 0.5f));
+        else if (s == IS_REGEN) std::snprintf(b, sizeof b, "+%.1f ", x);
+        else std::snprintf(b, sizeof b, "%s%d%% ", s == IS_HASTE ? "-" : "+", int(x * 100.f + 0.5f));
+        if (!out.empty()) out += ", ";
+        out += b;
+        out += T((std::string("istat.") + itemStatKey(s)).c_str());
+    }
+    return out;
+}
+
+void App::updateShop(const SnapHero& h, bool arena) {
+    const int lines = IL_COUNT;
+    const GameMode gm = arena ? GameMode::Arena : GameMode::CastleWar;
+    int mx = (input.repeat(P_RIGHT) ? 1 : 0) - (input.repeat(P_LEFT) ? 1 : 0), my = (input.repeat(P_DOWN) ? 1 : 0) - (input.repeat(P_UP) ? 1 : 0);
+    if (mx || my) {
+        if (shopSel_ >= 100) {
+            int i = shopSel_ - 100;
+            if (mx) shopSel_ = 100 + (i + mx + ITEM_SLOTS) % ITEM_SLOTS;
+            else shopSel_ = std::min(lines - 1, i) * ITEM_TIERS + (my > 0 ? 0 : ITEM_TIERS - 1);
+        } else {
+            int l = shopSel_ / ITEM_TIERS, t = shopSel_ % ITEM_TIERS;
+            if (mx) do { l = (l + mx + lines) % lines; } while (!simx::itemUseful(gm, l * ITEM_TIERS));
+            t += my;
+            shopSel_ = t < 0 || t >= ITEM_TIERS ? 100 + std::min(ITEM_SLOTS - 1, l / 2) : l * ITEM_TIERS + t;
+            if (shopSel_ < 100 && !simx::itemUseful(gm, shopSel_)) shopSel_ = 0;
+        }
+        audio.play("menu_move", 0.5f);
+    }
+    if (!input.pressed(P_A)) return;
+    if (shopSel_ >= 100) {
+        bool can = h.shop && h.items[shopSel_ - 100] != NO_ITEM;
+        if (can) session->sendAction({ActionType::Sell, uint8_t(shopSel_ - 100), 0});
+        audio.play(can ? "menu_select" : "menu_back", 0.7f);
+        return;
+    }
+    bool can = simx::itemCheck(content.bal, gm, h.items, float(h.gold), h.shop != 0, shopSel_) == 0;
+    if (can) session->sendAction({ActionType::Buy, uint8_t(shopSel_), 0});
+    audio.play(can ? "levelup" : "menu_back", 0.6f);
+}
+
+void App::drawShop() {
+    const Snapshot& v = session->view();
+    const SnapHero& h = v.heroes[session->localSlot];
+    const Map& m = *session->map;
+    const bool arena = m.supportsMode("arena") && m.modes.size() == 1, alive = h.state == uint8_t(HeroState::Alive);
+    const GameMode gm = arena ? GameMode::Arena : GameMode::CastleWar;
+    const Balance& b = content.bal;
+    const int cx = UI_W / 2;
+    gfx.fill(fullX(), 0, fullW(), UI_H, rgba(8, 6, 20, 205));
+    if (alive && !arena) {
+        hotSelect(cx + 5, 36, 135, 34, &radialPage_, 1);
+        menuTabs(gfx, cx, 0);
+    } else hudText(gfx, cx, 44, T("radial.shop"), 2, rgba(255, 217, 119), Align::Center);
+    gfx.hudIcon(0, cx - 250, 40, 24);
+    hudTextOutline(gfx, cx - 222, 46, std::to_string(h.gold), 2, rgba(255, 214, 90));
+    if (!alive) hudText(gfx, cx + 250, 46, std::to_string((h.respawn10 + 9) / 10) + " s", 1, rgba(255, 130, 130), Align::Right);
+    const int rec = simx::nextItem(b, gm, h.cls, h.items);
+    int cols = 0;
+    for (int l = 0; l < IL_COUNT; l++) cols += simx::itemUseful(gm, l * ITEM_TIERS);
+    const int cw = 84, x0 = cx - cols * cw / 2;
+    static const Color tierCol[3] = {rgba(150, 160, 185), rgba(95, 180, 255), rgba(255, 190, 70)};
+    int col = 0;
+    for (int l = 0; l < IL_COUNT; l++) {
+        if (!simx::itemUseful(gm, l * ITEM_TIERS)) continue;
+        int x = x0 + col++ * cw;
+        hudText(gfx, x + cw / 2, 80, T((std::string("item.role.") + itemLineKey(l)).c_str()), 1, rgba(220, 215, 240), Align::Center);
+        int owned = simx::itemSlotOfLine(h.items, l);
+        for (int t = 0; t < ITEM_TIERS; t++) {
+            int it = l * ITEM_TIERS + t, y = 98 + t * 66;
+            bool s = shopSel_ == it, has = owned >= 0 && h.items[owned] % ITEM_TIERS >= t;
+            bool can = simx::itemCheck(b, gm, h.items, float(h.gold), h.shop != 0, it) == 0;
+            hotItem(x + 4, y, cw - 8, 62, &shopSel_, it);
+            if (s) gfx.glow(x + cw / 2, y + 24, 44, tierCol[t], 120);
+            gfx.fill(x + 10, y, cw - 20, 60, s ? rgba(58, 48, 92, 245) : rgba(24, 20, 42, 235));
+            gfx.frame(x + 10, y, cw - 20, 60, s ? rgba(255, 240, 200) : has ? rgba(120, 230, 140) : can ? tierCol[t] : rgba(70, 64, 92));
+            gfx.itemIcon(it, x + cw / 2 - 18, y + 3, 36, has || can || s ? 255 : 150);
+            if (has) hudText(gfx, x + cw / 2, y + 44, "OK", 1, rgba(120, 230, 140), Align::Center);
+            else hudText(gfx, x + cw / 2, y + 44, std::to_string(simx::itemPrice(b, h.items, it)), 1, can ? rgba(255, 230, 140) : rgba(190, 120, 120), Align::Center);
+            if (it == rec) gfx.hudIcon(23, x + cw - 24, y - 4, 16, 255, rgba(255, 224, 120));
+        }
+    }
+    // detalhe do escolhido
+    uiCard(cx - 250, 300, 500, 66, 240, -1.f);
+    std::string name, stats, action;
+    Color ac = rgba(140, 255, 140);
+    if (shopSel_ >= 100) {
+        uint8_t it = h.items[shopSel_ - 100];
+        if (it == NO_ITEM) name = T("shop.empty");
+        else {
+            name = T((std::string("item.") + itemLineKey(it / 3) + "." + std::to_string(it % 3)).c_str());
+            stats = itemStatsText(b.items.lines[it / 3], it % 3);
+            action = h.shop ? std::string(T("shop.sell")) + " " + std::to_string(int(float(b.items.cost[it % 3]) * b.items.sell)) : T(arena ? "shop.1a" : "shop.1");
+            ac = h.shop ? rgba(255, 224, 120) : rgba(255, 130, 130);
+        }
+    } else {
+        name = T((std::string("item.") + itemLineKey(shopSel_ / 3) + "." + std::to_string(shopSel_ % 3)).c_str());
+        if (shopSel_ == rec) name += std::string(" (") + T("shop.rec") + ")";
+        stats = itemStatsText(b.items.lines[shopSel_ / 3], shopSel_ % 3);
+        int c = simx::itemCheck(b, gm, h.items, float(h.gold), h.shop != 0, shopSel_);
+        action = T(c == 1 && arena ? "shop.1a" : ("shop." + std::to_string(c)).c_str());
+        if (c) ac = rgba(255, 130, 130);
+    }
+    hudText(gfx, cx, 306, name, 2, rgba(250, 220, 150), Align::Center);
+    hudText(gfx, cx, 328, stats, 1, Color{}, Align::Center);
+    hudText(gfx, cx, 346, action, 1, ac, Align::Center);
+    // mochila
+    hudText(gfx, cx - 110, 386, T("shop.bag"), 1, rgba(220, 215, 240), Align::Right);
+    for (int i = 0; i < ITEM_SLOTS; i++) {
+        int x = cx - 98 + i * 52, y = 372;
+        bool s = shopSel_ == 100 + i;
+        hotItem(x, y, 46, 44, &shopSel_, 100 + i);
+        gfx.fill(x, y, 46, 44, s ? rgba(58, 48, 92, 245) : rgba(24, 20, 42, 235));
+        gfx.frame(x, y, 46, 44, s ? rgba(255, 240, 200) : h.items[i] != NO_ITEM ? tierCol[h.items[i] % 3] : rgba(70, 64, 92));
+        if (h.items[i] != NO_ITEM) gfx.itemIcon(h.items[i], x + 5, y + 4, 36);
+    }
+    hint(TK(arena || !alive ? "shop.helpa" : "shop.help"));
+}
+
 void App::drawRadial() {
     const Snapshot& v = session->view();
     const SnapHero& h = v.heroes[session->localSlot];
     int cx = UI_W / 2, cy = UI_H / 2 + 10;
     gfx.fill(0, 0, UI_W, UI_H, rgba(10, 8, 24, 110));
-    static const char* pages[3] = {"radial.recruit", "radial.build", "radial.orders"};
-    for (int p = 0; p < 3; p++) {
-        bool s = p == radialPage_;
-        int px = cx - 210 + p * 140;
-        hotSelect(px, 36, 130, 34, &radialPage_, p);
-        gfx.fill(px, 40, 130, 26, s ? rgba(250, 200, 90) : rgba(40, 36, 64, 220));
-        hudText(gfx,px + 65, 46, T(pages[p]), 1, s ? rgba(30, 20, 30) : Color{}, Align::Center, !s);
-    }
-    hudText(gfx,cx - 220, 72, "L1", 1, rgba(200, 200, 220));
-    hudText(gfx,cx + 220, 72, "R1", 1, rgba(200, 200, 220), Align::Right);
-    int n = radialPage_ == 0 ? UT_COUNT : radialPage_ == 1 ? BUILDABLE_COUNT : 4;
+    hotSelect(cx - 140, 36, 135, 34, &radialPage_, 0);
+    menuTabs(gfx, cx, 1);
     float R = 120;
-    for (int i = 0; i < n; i++) {
-        float a = float(i) * 6.2832f / float(n);
+    for (int i = 0; i < BUILDABLE_COUNT; i++) {
+        float a = float(i) * 6.2832f / float(BUILDABLE_COUNT);
         int ix = cx + int(std::sin(a) * R) - 22, iy = cy - int(std::cos(a) * R) - 22;
         bool s = i == radialSel_;
         hotItem(ix - 4, iy - 4, 52, 52, &radialSel_, i);
-        bool afford = true;
-        int cost = 0;
-        if (radialPage_ == 0) { cost = content.bal.units[i].cost; afford = h.gold >= cost; }
-        else if (radialPage_ == 1) { cost = int(float(content.bal.structs[ST_FIRST_BUILDABLE + i].cost) * content.bal.classes[h.cls].buildCost); afford = v.teams[h.team].supplies >= cost; }
+        int cost = int(float(content.bal.structs[ST_FIRST_BUILDABLE + i].cost) * content.bal.classes[h.cls].buildCost);
+        bool afford = v.teams[h.team].supplies >= cost;
         gfx.fill(ix, iy, 44, 44, s ? rgba(250, 200, 90, 240) : rgba(30, 26, 50, 230));
         gfx.frame(ix, iy, 44, 44, afford ? rgba(250, 220, 150) : rgba(120, 80, 80));
-        int icon = radialPage_ == 0 ? IC_UNIT0 + i : radialPage_ == 1 ? IC_ST0 + i : IC_CMD0 + i;
-        gfx.icon(icon, ix + 6, iy + 4, 2, afford ? 255 : 120);
-        if (radialPage_ < 2) hudText(gfx,ix + 22, iy + 46, std::to_string(cost), 1, afford ? rgba(255, 230, 140) : rgba(255, 120, 120), Align::Center);
+        gfx.icon(IC_ST0 + i, ix + 6, iy + 4, 2, afford ? 255 : 120);
+        hudText(gfx,ix + 22, iy + 46, std::to_string(cost), 1, afford ? rgba(255, 230, 140) : rgba(255, 120, 120), Align::Center);
     }
     uiCard(cx - 150, cy - 34, 300, 68, 235, -2.f);
     if (radialSel_ >= 0) {
-        std::string name, desc;
-        if (radialPage_ == 0) { name = T(kUnitKeys[radialSel_]); desc = T((std::string(kUnitKeys[radialSel_]) + "_d").c_str()); }
-        else if (radialPage_ == 1) { name = T(kStructKeys[ST_FIRST_BUILDABLE + radialSel_]); desc = T((std::string(kStructKeys[ST_FIRST_BUILDABLE + radialSel_]) + "_d").c_str()); }
-        else { name = T(kCmdKeys[radialSel_]); desc = T((std::string(kCmdKeys[radialSel_]) + "_d").c_str()); }
-        hudText(gfx,cx, cy - 26, name, 2, rgba(250, 220, 150), Align::Center);
-        hudText(gfx,cx, cy - 4, desc, 1, Color{}, Align::Center);
-        if (radialPage_ == 1) {
-            int fk; float gx, gy;
-            bool ok = buildPreview(ST_FIRST_BUILDABLE + radialSel_, gx, gy, fk);
-            static const char* fails[] = {"build.ok", "build.no_spot", "build.occupied", "build.territory", "build.supplies", "build.castle_only", "build.dead"};
-            hudText(gfx,cx, cy + 14, T(fails[fk]), 1, ok ? rgba(140, 255, 140) : rgba(255, 130, 130), Align::Center);
-        } else if (radialPage_ == 0) {
-            int mine = 0;
-            for (auto& u : v.units) if (u.team == h.team) mine++;
-            hudText(gfx,cx, cy + 14, std::to_string(mine) + "/" + std::to_string(v.unitCap) + " " + T("hud.units"), 1, mine >= v.unitCap ? rgba(255, 130, 130) : rgba(200, 200, 220), Align::Center);
-        }
+        std::string key = kStructKeys[ST_FIRST_BUILDABLE + radialSel_];
+        hudText(gfx,cx, cy - 26, T(key.c_str()), 2, rgba(250, 220, 150), Align::Center);
+        hudText(gfx,cx, cy - 4, T((key + "_d").c_str()), 1, Color{}, Align::Center);
+        int fk; float gx, gy;
+        bool ok = buildPreview(ST_FIRST_BUILDABLE + radialSel_, gx, gy, fk);
+        static const char* fails[] = {"build.ok", "build.no_spot", "build.occupied", "build.territory", "build.supplies", "build.castle_only", "build.dead"};
+        hudText(gfx,cx, cy + 14, T(fails[fk]), 1, ok ? rgba(140, 255, 140) : rgba(255, 130, 130), Align::Center);
     } else hudText(gfx,cx, cy - 8, T("radial.pick"), 1, Color{}, Align::Center);
     hint(TK("hint.radial"));
 }

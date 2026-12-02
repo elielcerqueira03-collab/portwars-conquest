@@ -10,21 +10,24 @@ static constexpr uint16_t HERO_HIT_BASE = 65000;
 static constexpr float kLightStun = 0.25f;   // ate aqui e hitstun leve (sem imunidade); acima, controle pesado
 
 float heroMaxHp(const World& w, const Hero& h) {
-    return w.bal->classes[h.cls].hp * (1.f + w.bal->lvlHp * float(h.level - 1));
+    return w.bal->classes[h.cls].hp * (1.f + w.bal->lvlHp * float(h.level - 1)) + itemMods(*w.bal, h.items).v[IS_HP];
 }
 float heroAttack(const World& w, const Hero& h) {
     float a = w.bal->classes[h.cls].attack * (1.f + w.bal->lvlDmg * float(h.level - 1));
     a *= powersAttackMult(h);
+    ItemMods im = itemMods(*w.bal, h.items);
+    a *= 1.f + im.v[h.act >= AB_SKILL1 && h.act <= AB_SPECIAL ? IS_POWER : IS_ATTACK];
     if (h.bot) a *= w.bal->botDamage[clampi(int(w.settings.difficulty), 0, 2)];
     if (h.buffEmber > 0) a *= w.bal->emberDamage;   // Brasa Rubra
     return a;
 }
 float heroDefense(const World& w, const Hero& h) {
-    return w.bal->classes[h.cls].defense + w.bal->lvlDef * float(h.level - 1);
+    return w.bal->classes[h.cls].defense + w.bal->lvlDef * float(h.level - 1) + itemMods(*w.bal, h.items).v[IS_DEFENSE];
 }
 float heroCooldownMult(const World& w, const Hero& h) {
     float m = std::max(0.5f, 1.f - w.bal->lvlCd * float(h.level - 1));
     if (h.buffSap > 0) m *= w.bal->sapCooldown;     // Seiva Viva
+    m *= 1.f - itemMods(*w.bal, h.items).v[IS_HASTE];
     return m;
 }
 
@@ -42,7 +45,8 @@ void grantXp(World& w, Hero& h, float xp) {
     }
 }
 
-static void addGold(World& w, Hero& h, float g) {
+void addGold(World& w, Hero& h, float g) {
+    h.goldEarned += g;
     h.gold = std::min(float(w.bal->goldMax), h.gold + g);
 }
 
@@ -110,9 +114,12 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     float amt = d.amount;
     bool fromFront = (d.srcX - h.body.pos.x) * float(h.facing) >= 0;
     bool crit = false;
+    Hero* src = d.srcHero >= 0 && d.srcHero < MAX_HEROES && w.heroes[d.srcHero].active ? &w.heroes[d.srcHero] : nullptr;
+    ItemMods sm;
+    if (src) sm = itemMods(b, src->items);
     if (d.canCrit) {
         if (!fromFront) { amt *= b.backstabMult; crit = true; }
-        else if (w.rng.chance(b.critChance)) { amt *= b.critMult; crit = true; }
+        else if (w.rng.chance(b.critChance + (src ? sm.v[IS_CRIT] : 0.f))) { amt *= b.critMult; crit = true; }
     }
     if (forceCrit && !crit) { amt *= b.critMult; crit = true; }
     bool blocked = h.blocking && fromFront && !guardBreak;
@@ -133,6 +140,15 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     h.hp -= amt;
     h.regenDelay = 3.f;
     powersAfterDamage(w, h, d, amt);
+    if (src) {
+        src->fightT = h.fightT = b.items.fightDelay;
+        if (src->state == HeroState::Alive) {
+            if (sm.v[IS_LIFESTEAL] > 0) src->hp = std::min(src->maxHp, src->hp + amt * sm.v[IS_LIFESTEAL]);
+            float th = d.projectile ? 0.f : itemMods(b, h.items).v[IS_THORNS];   // espinhos: devolve parte do golpe, sem derrubar
+            if (th > 0) src->hp = std::max(std::min(src->hp, 1.f), src->hp - amt * th);
+        }
+        if (sm.v[IS_SLOW] > 0 && src->act >= AB_SKILL1) { h.slow = std::max(h.slow, 1.f); h.slowAmt = std::max(h.slowAmt, sm.v[IS_SLOW]); }
+    }
     if (d.srcHero >= 0 && d.srcHero < MAX_HEROES) {
         w.heroes[d.srcHero].stats.damage += uint32_t(amt);
         h.dmgFrom[d.srcHero] = b.assistWindow;
@@ -195,6 +211,7 @@ bool damageUnit(World& w, int idx, DmgInfo d) {
     if (!u.active || d.team == u.team) return false;
     const UnitDef& ud = w.bal->units[u.type];
     float amt = d.amount * d.unitMult;
+    if (d.srcHero >= 0 && d.srcHero < MAX_HEROES) amt *= 1.f + itemMods(*w.bal, w.heroes[d.srcHero].items).v[IS_TROOPS];
     if (ud.role == UnitRole::Heavy) amt *= 0.8f;
     if (u.team < MAX_TEAMS && w.teams[u.team].bossBuff > 0) amt *= w.bal->boss.buffUnitArmor;
     if (amt < 1) amt = 1;
@@ -221,6 +238,7 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     if (!s.active || d.team == s.team) return false;
     const Balance& b = *w.bal;
     float amt = d.amount * d.structMult;
+    if (d.srcHero >= 0 && d.srcHero < MAX_HEROES && !d.fromUnit) amt *= 1.f + itemMods(b, w.heroes[d.srcHero].items).v[IS_SIEGE];
     if (!s.built) amt *= 1.5f;
     if (d.srcHero >= 0 && d.srcHero < MAX_HEROES && !d.projectile && !d.fromUnit) {
         Hero& atk = w.heroes[d.srcHero];

@@ -17,10 +17,10 @@
     "radiusX": 36, "radiusY": 40, "comebackAfter": 90
   },
   "economy": {
-    "goldPerSec": 2, "goldPerFlag": 1, "suppliesBase": 1, "suppliesPerFlag": 1,
-    "killUnit": 10, "killHero": 50, "capture": 40, "assist": 25,
+    "arenaGoldPerSec": 4, "goldPerSec": 1.6, "goldPerFlag": 0.4, "suppliesBase": 1, "suppliesPerFlag": 1,
+    "killUnit": 8, "killHero": 70, "capture": 40, "assist": 35,
     "destroyStructure": 60, "destroyCastlePart": 150,
-    "goldMax": 999, "suppliesMax": 600, "startGold": 100, "startSupplies": 120,
+    "goldMax": 1500, "suppliesMax": 600, "startGold": 150, "startSupplies": 120,
     "comebackGold": 1, "comebackSupplies": 1, "repairCostPerHp": 0.15, "repairRate": 40
   },
   "progression": {
@@ -32,7 +32,7 @@
     }
   },
   "castle": { "gateHp": 1200, "coreHp": 2500, "towerHp": 350, "fortifyUntil": 150, "fortifyMult": 0.4 },
-  "troops": { "unitCap": 14, "aggroRange": 110, "retreatHp": 0.25, "freeWaveInterval": 40, "freeWaveCount": 2 },
+  "troops": { "unitCap": 14, "aggroRange": 110, "retreatHp": 0.25, "freeWaveInterval": 22, "freeWaveCount": 2 },
   "match": { "suddenDeath": 120 },
   "boss": {
     "enabled": true, "spawnFraction": 0.5333, "minSpawn": 120, "unlimitedSpawn": 480, "warn": 30,

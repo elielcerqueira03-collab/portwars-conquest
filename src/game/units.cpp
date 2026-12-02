@@ -49,37 +49,6 @@ int spawnUnit(World& w, int type, int team, int owner, Vec2 pos) {
     return -1;
 }
 
-bool recruit(World& w, int slot, int type) {
-    if (type < 0 || type >= UT_COUNT) return false;
-    Hero& h = w.heroes[slot];
-    const UnitDef& d = w.bal->units[type];
-    if (h.gold < float(d.cost)) return false;
-    if (w.teamUnits(h.team) >= w.unitCap) return false;
-    int c = castleOfTeam(w, h.team);
-    if (c < 0) return false;
-    Vec2 pos = w.map->castles[size_t(c)].barracks;
-    // quartel avancado mais proximo do heroi
-    if (h.state == HeroState::Alive) {
-        float bd = absf(pos.x - h.body.pos.x);
-        for (auto& s : w.structs) {
-            if (!s.active || !s.built || s.team != h.team || s.type != ST_BARRACKS) continue;
-            float dd = absf(s.pos.x - h.body.pos.x);
-            if (dd < bd) { bd = dd; pos = s.pos; }
-        }
-    }
-    int u = spawnUnit(w, type, h.team, slot, pos);
-    if (u < 0) return false;
-    h.gold -= float(d.cost);
-    w.emit(EV_RECRUIT, pos.x, pos.y, uint8_t(type), h.team, 0, h.slot);
-    return true;
-}
-
-void commandTroops(World& w, int slot, TroopOrder order) {
-    Hero& h = w.heroes[slot];
-    h.order = order;
-    for (auto& u : w.units) if (u.active && u.owner == slot) { u.order = order; u.think = 0; }
-}
-
 static Vec2 targetPos(const World& w, int kind, int idx) {
     if (kind == 1) { auto& h = w.heroes[idx]; return Vec2(h.body.pos.x, h.body.pos.y); }
     if (kind == 2) { auto& u = w.units[idx]; return u.body.pos; }

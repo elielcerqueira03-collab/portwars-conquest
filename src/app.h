@@ -133,6 +133,9 @@ private:
     void drawGame();
     void drawHud();
     void drawRadial();
+    void drawShop();
+    void updateShop(const SnapHero& h, bool arena);
+    int shopSel_ = 0;   // item (linha * 3 + nivel) ou 100 + espaco da mochila
     void drawScoreboard(bool full);
     void drawRespawn();
     void drawPause();

@@ -100,6 +100,11 @@ static void readAbility(const Json& j, AbilityDef& a) {
     a.pierce = j.flag("pierce", a.pierce);
 }
 
+static const char* kItemLines[IL_COUNT] = {"sword", "shield", "orb", "dagger", "chalice", "hammer", "boots"};
+static const char* kItemStats[IS_COUNT] = {"attack", "power", "hp", "defense", "crit", "lifesteal", "haste", "regen", "speed", "siege", "troops", "thorns", "slow"};
+const char* itemLineKey(int l) { return kItemLines[l >= 0 && l < IL_COUNT ? l : 0]; }
+const char* itemStatKey(int s) { return kItemStats[s >= 0 && s < IS_COUNT ? s : 0]; }
+
 bool loadBalance(const std::string& baseDir, Balance& out, std::string& err) {
     uint32_t h = 2166136261u;
     Json b;
@@ -125,7 +130,7 @@ bool loadBalance(const std::string& baseDir, Balance& out, std::string& err) {
     F(cp, capturePerExtra, "perExtra"); F(cp, captureDecay, "decayRate"); F(cp, captureRadiusX, "radiusX");
     F(cp, captureRadiusY, "radiusY"); F(cp, comebackAfter, "comebackAfter");
     const Json& ec = b["economy"];
-    F(ec, goldPerSec, "goldPerSec"); F(ec, goldPerFlag, "goldPerFlag"); F(ec, suppliesBase, "suppliesBase");
+    F(ec, arenaGoldPerSec, "arenaGoldPerSec"); F(ec, goldPerSec, "goldPerSec"); F(ec, goldPerFlag, "goldPerFlag"); F(ec, suppliesBase, "suppliesBase");
     F(ec, suppliesPerFlag, "suppliesPerFlag"); I(ec, goldKillUnit, "killUnit"); I(ec, goldKillHero, "killHero");
     I(ec, goldCapture, "capture"); I(ec, goldAssist, "assist"); I(ec, goldDestroy, "destroyStructure");
     I(ec, goldCastlePart, "destroyCastlePart"); I(ec, goldMax, "goldMax"); I(ec, suppliesMax, "suppliesMax");
@@ -245,6 +250,26 @@ bool loadBalance(const std::string& baseDir, Balance& out, std::string& err) {
         d.projSpeed = float(j.num("projSpeed", d.projSpeed));
         d.blocks = j.flag("blocks", d.blocks); d.castleOnly = j.flag("castleOnly", d.castleOnly);
     }
+    Json it;
+    if (!loadFile(joinPath(baseDir, "data/items.json"), it, err, h)) return false;
+    for (int k = 0; k < ITEM_TIERS; k++) out.items.cost[k] = int(it["cost"].at(size_t(k)).asNumber(out.items.cost[k]));
+    out.items.sell = float(it.num("sell", out.items.sell));
+    out.items.fightDelay = float(it.num("fightDelay", out.items.fightDelay));
+    if (it["lines"].size() != IL_COUNT) { err = "items.json: linhas"; return false; }
+    for (int l = 0; l < IL_COUNT; l++) {
+        const Json& j = it["lines"].at(size_t(l));
+        if (j.str("id", "") != kItemLines[l]) { err = std::string("items.json: esperado ") + kItemLines[l]; return false; }
+        for (int s = 0; s < IS_COUNT; s++)
+            if (j[kItemStats[s]].size() == ITEM_TIERS)
+                for (int k = 0; k < ITEM_TIERS; k++) out.items.lines[l].stat[s][k] = float(j[kItemStats[s]].at(size_t(k)).asNumber(0));
+    }
+    for (int c = 0; c < CL_COUNT; c++)
+        for (int k = 0; k < 4; k++) {
+            const Json& bj = it["builds"][out.classes[c].id];
+            if (bj.size() != 4) { err = "items.json: builds"; return false; }
+            std::string id = bj.at(size_t(k)).asString();
+            for (int l = 0; l < IL_COUNT; l++) if (id == kItemLines[l]) out.items.build[c][k] = uint8_t(l);
+        }
     out.structs[ST_GATE].hp = out.gateHp;
     out.structs[ST_CORE].hp = out.coreHp;
     out.structs[ST_CTOWER].hp = out.towerHp;

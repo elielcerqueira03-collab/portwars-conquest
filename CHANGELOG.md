@@ -2,6 +2,10 @@
 
 ## 0.16.0: preparação para o lançamento (2026-12-02)
 
+- **Loja na partida:** 7 linhas de itens (guerreiro, tanque, mago, assassino, suporte, cerco e velocidade), cada uma com básico, médio e topo. Até 4 itens. Compra-se no castelo, enquanto renasce ou, na Arena, 3 s fora da luta.
+- **Moeda:** o ouro rende menos e serve só para itens. Em 8 minutos, dá para cerca de 1 item topo e 2 médios.
+- **Sem comprar tropas:** as tropas saem sozinhas do castelo, e as ordens foram retiradas.
+- **Rede:** protocolo 10. Versões anteriores não conectam.
 - **Estreia enxuta:** aparecem Arena, Castelos, Treinamento e rede local. Quatro Reinos, Duelo, Cooperativo e Santuário ficam guardados (`data/launch.json`).
 - **Lados iguais:** nos mapas de Castelos, o lado esquerdo vence perto de metade das partidas.
 - **Nunca sozinho:** em sala online, bots entram após 20 s. Sem servidor, o botão Online some.

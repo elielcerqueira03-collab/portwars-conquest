@@ -130,6 +130,8 @@ public:
     // contorno escuro e icones de 24 px (hud_icons.png; sem a folha usa os icones antigos)
     void skewBar(int x, int y, int w, int h, int skew, Color c);
     int textOutline(int x, int y, const std::string& s, int scale = 1, Color c = Color{}, Align a = Align::Left, Color ol = rgba(8, 6, 16, 230));
+    void itemIcon(int item, int x, int y, int size = 24, Uint8 alpha = 255);
+    SDL_Texture* items = nullptr;
     void hudIcon(int idx, int x, int y, int size = 24, Uint8 alpha = 255, Color tint = Color{});
     void glow(int cx, int cy, int r, Color c, Uint8 alpha);
 

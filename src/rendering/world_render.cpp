@@ -1170,9 +1170,9 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
             case EV_JUMP:
                 if (e.a == 0 && near) parts.burst(FX_DUST, x, y, 2, 25, 0.3f, 0);
                 break;
-            case EV_RECRUIT:
+            case EV_ITEM:
                 parts.burst(FX_DUST, x, y, 4, 40, 0.4f, 0);
-                if (e.c == localSlot) au.play("coin", 1.f);
+                if (e.a == localSlot) au.play("coin", 1.f);
                 break;
             case EV_FREEZE:
                 parts.burst(FX_ICE, x, y, 6, 50, 0.6f, 0);

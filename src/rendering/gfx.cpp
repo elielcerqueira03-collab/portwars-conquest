@@ -184,6 +184,7 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     light = loadOptional("sprites/light.png");
     heroes32 = loadOptional("sprites/heroes32.png");
     hudIcons = loadOptional("sprites/hud_icons.png");
+    items = loadOptional("sprites/items.png");
     abilityIcons = loadOptional("sprites/ability_icons.png");
     vfx = loadOptional("sprites/vfx.png");
     vfxAdd = loadOptional("sprites/vfx.png");
@@ -309,7 +310,7 @@ void Gfx::shutdown() {
     freeSkins();
     SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons, abilityIcons,
                            uiFontTex[0], uiFontTex[1], uiKitTex, logo, glassCard, titleSky, titleMountains, titleCastle,
-                           titleWindows, titleForest, titleForeground, sharp_, skyStrip};
+                           titleWindows, titleForest, titleForeground, sharp_, skyStrip, items};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
     for (int i = 0; i < 4; i++) {
         if (sanctLook[i]) SDL_DestroyTexture(sanctLook[i]);
@@ -687,6 +688,10 @@ int Gfx::textOutline(int x, int y, const std::string& s, int scale, Color c, Ali
     static const int d[8][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
     for (auto& o : d) text(x + o[0], y + o[1], s, scale, ol, a, false);
     return text(x, y, s, scale, c, a, false);
+}
+
+void Gfx::itemIcon(int item, int x, int y, int size, Uint8 alpha) {
+    if (items) sprite(items, (item / 3) * 24, (item % 3) * 24, 24, 24, x, y, false, alpha, Color{}, 0, size, size);
 }
 
 void Gfx::hudIcon(int idx, int x, int y, int size, Uint8 alpha, Color tint) {

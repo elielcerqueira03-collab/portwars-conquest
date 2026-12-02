@@ -46,7 +46,7 @@
 
 Ordem de cada tick:
 1. Os bots geram entradas.
-2. São processadas as ações de menu: recrutar, construir, ordens, classe, ponto de renascimento.
+2. São processadas as ações de menu: construir, classe, ponto de renascimento, comprar, vender.
 3. Heróis: habilidades, movimento, reparo e regeneração.
 4. Tropas.
 5. Estruturas.
@@ -77,7 +77,7 @@ Ordem de cada tick:
 **IA:**
 - **Tropas:** reavaliam alvo e objetivo a cada 0,3 s, com escalonamento por índice. Cada papel tem suas prioridades: o cerco prefere estruturas e o curandeiro cura o aliado mais ferido. Seguem as ordens atacar, defender, seguir e reagrupar. Recuam com pouca vida, mas não durante o cerco.
 - **Bots heróis:** escolhem por utilidade entre recuar, defender o núcleo ou a bandeira, capturar, avançar sobre o castelo e reparar. O combate é tratado por classe, com defesa reativa.
-- **Dificuldade:** muda a frequência de decisão, o tempo de reação, o uso de habilidades, a coordenação entre bots e a estratégia de recrutamento.
+- **Dificuldade:** muda a frequência de decisão, o tempo de reação, o uso de habilidades, a coordenação entre bots e a troca de herói.
 
 ## Dados (`data/`)
 

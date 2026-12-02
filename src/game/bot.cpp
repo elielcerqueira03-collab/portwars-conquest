@@ -7,7 +7,7 @@
 
 namespace simx {
 
-struct BotParams { float think, react, abilityRate, retreatHp; bool coordinate; bool smartRecruit; };
+struct BotParams { float think, react, abilityRate, retreatHp; bool coordinate; bool smart; };
 
 static BotParams paramsFor(Difficulty d) {
     switch (d) {
@@ -25,38 +25,6 @@ static uint16_t buttonForAbility(int slot) {
         case AB_SPECIAL: return BTN_SPECIAL;
         default: return BTN_DEFEND;
     }
-}
-
-static int chooseRecruit(World& w, const Hero& h, const BotParams& p) {
-    const Balance& b = *w.bal;
-    const ClassDef& cd = b.classes[h.cls];
-    int have[UT_COUNT] = {0};
-    for (auto& u : w.units) if (u.active && u.team == h.team) have[u.type]++;
-    float g = h.gold;
-    if (!p.smartRecruit) {
-        if (g >= b.units[UT_ARCHER].cost && (cd.attack < 18 || w.rng.chance(0.4f))) return UT_ARCHER;
-        return g >= b.units[UT_SOLDIER].cost ? UT_SOLDIER : -1;
-    }
-    int et = enemyTargetTeam(w, h.team, h.body.pos.x);
-    bool nearGate = false;
-    if (et >= 0) {
-        for (auto& s : w.structs)
-            if (s.active && s.team == et && (s.type == ST_GATE || s.type == ST_REINFGATE) && absf(s.pos.x - h.body.pos.x) < 500) nearGate = true;
-    }
-    // em vantagem (ou partida avancada) guarda ouro para maquinas de cerco
-    bool ahead = et >= 0 && w.teams[h.team].flags > w.teams[et].flags;
-    bool siegeReady = cd.buildSpeed > 1.5f || cd.attack < 16.f;
-    if ((nearGate || ahead || w.time > 210) && have[UT_SIEGE] < 2 && siegeReady) {
-        if (g >= b.units[UT_SIEGE].cost) return UT_SIEGE;
-        if (ahead || nearGate) return -1;
-    }
-    int total = 0; for (int t = 0; t < UT_COUNT; t++) total += have[t];
-    if (total >= 4 && have[UT_HEALER] == 0 && g >= b.units[UT_HEALER].cost) return UT_HEALER;
-    if (g >= b.units[UT_KNIGHT].cost && (cd.defense > 30 || cd.attack > 22 || w.rng.chance(0.45f))) return UT_KNIGHT;
-    if (have[UT_ARCHER] * 2 < total + 1 && g >= b.units[UT_ARCHER].cost && (cd.attack < 15 || cd.speed > 95 || w.rng.chance(0.5f))) return UT_ARCHER;
-    if (g >= b.units[UT_SPEAR].cost && w.rng.chance(0.5f)) return UT_SPEAR;
-    if (g >= b.units[UT_SOLDIER].cost) return UT_SOLDIER;
-    return -1;
 }
 
 static int chooseBuild(World& w, const Hero& h, int spot) {
@@ -96,24 +64,14 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
     if (h.state == HeroState::Eliminated) { finish(); return; }
     // desenvolvimento: PW_OLD_ARENA_BOT=<mascara de slots> usa o cerebro antigo nesses slots (para comparar)
     static const int oldMask = std::getenv("PW_OLD_ARENA_BOT") ? std::atoi(std::getenv("PW_OLD_ARENA_BOT")) : 0;
-    if (w.settings.mode == GameMode::Arena && !(oldMask & (1 << slot))) { botArena(w, slot, all, out); return; }   // luta pura: cerebro proprio
-
-    // recrutamento e construcao (tambem enquanto morto, no caso de recrutar)
-    br.recruitCheck -= SIM_DT;
-    if (br.recruitCheck <= 0) {
-        br.recruitCheck = 2.0f + w.rng.range(0, 1.5f) + (diff == Difficulty::Easy ? 3.f : 0.f);
-        int units = w.teamUnits(h.team);
-        if (units < w.unitCap) {
-            int ut = chooseRecruit(w, h, P);
-            // guarda as duas ultimas vagas para maquinas de cerco quando a partida pede pressao no castelo
-            int sieges = 0;
-            for (auto& u : w.units) if (u.active && u.team == h.team && u.type == UT_SIEGE) sieges++;
-            bool wantSiege = P.smartRecruit && sieges < 2 && (w.time > 170 || w.teams[h.team].flags >= 2);
-            if (ut >= 0 && ut != UT_SIEGE && wantSiege && units >= w.unitCap - 2) ut = -1;
-            if (ut >= 0) acts.push_back({ActionType::Recruit, uint8_t(ut), 0});
-        }
-        if (h.order != TroopOrder::Attack && w.rng.chance(0.5f)) acts.push_back({ActionType::Command, uint8_t(TroopOrder::Attack), 0});
+    // loja: compra o proximo item da lista do heroi quando pode
+    br.shopCheck -= SIM_DT;
+    if (br.shopCheck <= 0) {
+        br.shopCheck = 1.5f;
+        int it = inShop(w, h) ? nextItem(b, w.settings.mode, h.cls, h.items) : -1;
+        if (it >= 0 && h.gold >= float(itemPrice(b, h.items, it))) acts.push_back({ActionType::Buy, uint8_t(it), 0});
     }
+    if (w.settings.mode == GameMode::Arena && !(oldMask & (1 << slot))) { botArena(w, slot, all, out); return; }   // luta pura: cerebro proprio
 
     if (h.state == HeroState::Dead) {
         br.classCheck -= SIM_DT;
@@ -121,7 +79,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             br.classCheck = 3.f;
             int have[CL_COUNT] = {0};
             for (auto& o : w.heroes) if (o.active && o.team == h.team && o.slot != h.slot) have[o.cls]++;
-            if (P.smartRecruit && w.rng.chance(0.35f)) {
+            if (P.smart && w.rng.chance(0.35f)) {
                 int pick = w.rng.irange(0, CL_COUNT - 1);
                 if (have[pick] == 0) acts.push_back({ActionType::ChangeClass, uint8_t(pick), 0});
             }

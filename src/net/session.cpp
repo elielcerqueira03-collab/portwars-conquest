@@ -540,7 +540,7 @@ void HostSession::handle(NetEvent& ev) {
             ActionCmd a;
             uint8_t t = r.u8();
             a.arg = r.u8(); a.arg2 = r.u8();
-            if (!r.ok || t > uint8_t(ActionType::SpawnPoint)) return;
+            if (!r.ok || t > uint8_t(ActionType::Sell)) return;
             a.type = ActionType(t);
             sim.action(slot, a);
             break;

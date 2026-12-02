@@ -5,7 +5,7 @@
 #include <vector>
 
 constexpr uint32_t PW_MAGIC = 0x31515750u;     // "PWQ1"
-constexpr uint16_t PW_PROTOCOL = 9;            // incrementar a cada mudanca incompatível
+constexpr uint16_t PW_PROTOCOL = 10;            // incrementar a cada mudanca incompatível
 constexpr uint8_t PW_NO_OWNER = 255;
 constexpr uint16_t PW_DEFAULT_PORT = 47820;    // partida (ENet/UDP)
 constexpr uint16_t PW_DISCOVERY_PORT = 47821;  // descoberta (UDP broadcast)

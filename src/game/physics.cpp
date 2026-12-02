@@ -150,7 +150,7 @@ float heroSpeedMult(const Hero& h, const ClassDef& cd) {
     float m = 1.f;
     if (h.blocking) m = 0.35f;
     if (h.act >= 0) m = std::min(m, cd.ab[h.act].moveMult);
-    return m * powersSpeedMult(h);
+    return m * powersSpeedMult(h) * (1.f + h.itemSpeed);
 }
 
 void heroMove(Hero& h, const ClassDef& cd, const Balance& bal, const Map& m, const std::vector<Blocker>& bl,

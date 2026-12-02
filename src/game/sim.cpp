@@ -309,7 +309,7 @@ static void updateFlags(World& w) {
                         if (!h.active || h.state != HeroState::Alive || h.team != T) continue;
                         if (absf(h.body.pos.x - fl.pos.x) > b.captureRadiusX || absf(h.body.pos.y - fl.pos.y) > b.captureRadiusY) continue;
                         h.stats.captures++;
-                        h.gold = std::min(float(b.goldMax), h.gold + float(b.goldCapture));
+                        addGold(w, h, float(b.goldCapture));
                         grantXp(w, h, float(b.xpCapture));
                         if (fe.c == 255) fe.c = h.slot;
                     }
@@ -346,7 +346,7 @@ static void updateEconomy(World& w) {
         if (!h.active || w.teams[h.team].eliminated) continue;
         const TeamState& ts = w.teams[h.team];
         bool behind = ts.flags + 2 <= maxFlags;
-        h.gold = std::min(float(b.goldMax), h.gold + SIM_DT * (b.goldPerSec + b.goldPerFlag * float(ts.flags) + (behind ? b.comebackGold : 0.f)));
+        addGold(w, h, SIM_DT * (w.settings.mode == GameMode::Arena ? b.arenaGoldPerSec : b.goldPerSec + b.goldPerFlag * float(ts.flags) + (behind ? b.comebackGold : 0.f)));
     }
 }
 
@@ -360,7 +360,7 @@ static void freeWaves(World& w) {
         // fim de partida: ondas mais frequentes para forcar o desfecho
         bool press = pressure(w, t);
         ts.waveTimer = w.bal->freeWaveInterval * (press ? 0.6f : w.time > 330 ? 0.75f : 1.f);
-        if (w.teamUnits(t) >= w.unitCap - 2) continue;  // deixa vagas para o recrutamento dos jogadores
+        if (w.teamUnits(t) >= w.unitCap - 2) continue;
         int c = ts.castle;
         if (c < 0) continue;
         Vec2 p = w.map->castles[size_t(c)].barracks;
@@ -546,18 +546,18 @@ void Sim::step() {
         Hero& h = w.heroes[i];
         for (auto& a : pending_[i]) {
             if (!h.active) continue;
-            if (w.settings.mode == GameMode::Arena && (a.type == ActionType::Recruit || a.type == ActionType::Build || a.type == ActionType::Command)) continue;
+            if (w.settings.mode == GameMode::Arena && a.type == ActionType::Build) continue;
             switch (a.type) {
-                case ActionType::Recruit: recruit(w, i, a.arg); break;
                 case ActionType::Build: {
                     int fail = BF_OK;
                     bool ok = buildAt(w, i, a.arg, &fail);
                     if (!ok) w.emit(EV_BUILD_START, h.body.pos.x, h.body.pos.y - 24, a.arg, h.team, uint16_t(i), uint8_t(fail));
                     break;
                 }
-                case ActionType::Command: if (a.arg <= uint8_t(TroopOrder::Regroup)) commandTroops(w, i, TroopOrder(a.arg)); break;
                 case ActionType::ChangeClass: if (a.arg < CL_COUNT) h.pendingClass = a.arg; break;
                 case ActionType::SpawnPoint: h.spawnChoice = a.arg; break;
+                case ActionType::Buy: buyItem(w, i, a.arg); break;
+                case ActionType::Sell: sellItem(w, i, a.arg); break;
                 default: break;
             }
         }
@@ -581,6 +581,7 @@ void Sim::step() {
         if (!inHitstop) powersUpdate(w, h);
         if (h.siegeBoost > 0) h.siegeBoost -= SIM_DT;
         if (h.regenDelay > 0) h.regenDelay -= SIM_DT;
+        if (h.fightT > 0) h.fightT -= SIM_DT;
         for (float& f : h.dmgFrom) if (f > 0) f -= SIM_DT;
         if (h.state == HeroState::Dead) {
             h.respawn -= SIM_DT;
@@ -607,6 +608,7 @@ void Sim::step() {
             heroMove(h, cd, b, *w.map, gBlockers, SIM_DT, w.teams[h.team].abyssBuff > 0 ? b.abyssSpeed : 1.f, &jumped);
             if (jumped) { w.emit(EV_JUMP, h.body.pos.x, h.body.pos.y, 0); powersOnMove(w, h, true, false); }
             repairNearby(w, h, SIM_DT);
+            { float rg = itemMods(b, h.items).v[IS_REGEN]; if (rg > 0 && h.hp > 0) h.hp = std::min(h.maxHp, h.hp + rg * SIM_DT); }
             if (h.regenDelay <= 0) {
                 float regen = 0;
                 if (inOwnCastle(w, h.team, h.body.pos.x) && !gatesDown(w, h.team)) regen = b.castleRegen;
@@ -630,9 +632,9 @@ void Sim::step() {
     }
     updateProjectiles(w);
     powersWorldUpdate(w);
+    updateEconomy(w);
     if (!arena) {
         updateFlags(w);
-        updateEconomy(w);
         freeWaves(w);
     }
     updateSiege(w);

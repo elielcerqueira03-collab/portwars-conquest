@@ -59,7 +59,7 @@ static void creatureDie(World& w, int idx, int team, int srcHero) {
                 ? srcHero : nearestTeamHero(w, team, c.body.pos, 220.f);
     if (taker >= 0) {
         Hero& h = w.heroes[taker];
-        h.gold = std::min(float(w.bal->goldMax), h.gold + float(d->gold));
+        addGold(w, h, float(d->gold));
         grantXp(w, h, float(d->xp));
         if (d->buff == Balance::BUFF_EMBER) h.buffEmber = d->buffTime;
         if (d->buff == Balance::BUFF_SAP) h.buffSap = d->buffTime;
@@ -73,7 +73,7 @@ static void creatureDie(World& w, int idx, int team, int srcHero) {
     if (d->buff == Balance::BUFF_ABYSS) {
         w.teams[team].abyssBuff = d->buffTime;
         for (auto& h : w.heroes)
-            if (h.active && h.team == team) { h.gold = std::min(float(w.bal->goldMax), h.gold + float(d->gold) * 0.5f); }
+            if (h.active && h.team == team) { addGold(w, h, float(d->gold) * 0.5f); }
     }
     if (d->buff != Balance::BUFF_NONE || d->big) {
         GameEvent fe; fe.type = EV_CAMP_KILL; fe.a = uint8_t(team); fe.b = uint8_t(taker >= 0 ? taker : 255);

@@ -38,7 +38,7 @@ struct InputCmd {
     uint16_t buttons = 0;
 };
 
-enum class ActionType : uint8_t { None, Recruit, Build, Command, ChangeClass, SpawnPoint };
+enum class ActionType : uint8_t { None, Build, ChangeClass, SpawnPoint, Buy, Sell };
 enum class TroopOrder : uint8_t { Attack, Defend, Follow, Regroup };
 struct ActionCmd { ActionType type = ActionType::None; uint8_t arg = 0; uint8_t arg2 = 0; };
 
@@ -129,6 +129,10 @@ struct Hero {
     uint8_t ultStep = 0, ultN = 0;      // ultimates em sequencia (Eclipse, Mil Picadas)
     int8_t ultTgt[6] = {-1, -1, -1, -1, -1, -1};
     int8_t tauntSrc = -1;               // quem provocou (bots miram nele)
+    uint8_t items[ITEM_SLOTS] = {NO_ITEM, NO_ITEM, NO_ITEM, NO_ITEM};   // loja
+    float itemSpeed = 0;                // velocidade extra dos itens (o cliente preve com ela)
+    float fightT = 0;                   // segundos ate contar como fora de combate (loja da Arena)
+    float goldEarned = 0;               // ouro ganho na partida (medidas)
     float defT = 0;                     // recarga interna dos efeitos da defesa (aparo, rugido)
 };
 
@@ -212,7 +216,7 @@ struct TeamState {
 
 enum EventType : uint8_t {
     EV_HIT, EV_BLOCK, EV_CRIT, EV_HERO_DIE, EV_UNIT_DIE, EV_STRUCT_DIE, EV_CAPTURE, EV_NEUTRAL, EV_BUILD_DONE,
-    EV_FIRE, EV_EXPLODE, EV_HEAL, EV_LEVELUP, EV_RESPAWN, EV_SWING, EV_JUMP, EV_RECRUIT, EV_BUILD_START,
+    EV_FIRE, EV_EXPLODE, EV_HEAL, EV_LEVELUP, EV_RESPAWN, EV_SWING, EV_JUMP, EV_ITEM, EV_BUILD_START,
     EV_FREEZE, EV_CORE_ALARM, EV_DODGE, EV_BARRIER, EV_MATCH_END, EV_KILLFEED,
     EV_PLAYER_LEFT, EV_PLAYER_BACK, EV_DOMINATION, EV_FINAL_PHASE,
     EV_BOSS_WARN,    // feed: v = segundos ate despertar

@@ -31,6 +31,9 @@ struct SnapHero {
     uint16_t status = 0;                      // SnapHeroStatus
     uint8_t marks = 0, chill = 0, wind = 0, fury = 0;   // cargas (poderes v2)
     uint32_t lastSeq = 0;
+    uint8_t items[ITEM_SLOTS] = {NO_ITEM, NO_ITEM, NO_ITEM, NO_ITEM};
+    uint8_t itemSpeed = 0;                    // 1/200
+    uint8_t shop = 0;                         // 1 = pode comprar agora
     HeroStats stats;
     char name[16] = {0};
 };

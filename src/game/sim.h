@@ -14,7 +14,7 @@ struct BotBrain {
     float think = 0, react = 0, abilityTimer = 0, stuck = 0, lastX = 0, jumpHold = 0;
     int targetHero = -1, targetUnit = -1, targetStruct = -1;
     bool wantDefend = false;
-    float buildCheck = 0, recruitCheck = 0, blockHold = 0, airX = -1, classCheck = 0;
+    float shopCheck = 0, buildCheck = 0, blockHold = 0, airX = -1, classCheck = 0;
     int8_t blockFace = 1;
     uint16_t lastButtons = 0;
     uint32_t seq = 0;
@@ -87,11 +87,21 @@ float heroCooldownMult(const World& w, const Hero& h);
 float heroMaxHp(const World& w, const Hero& h);
 void areaDamage(World& w, float x, float y, float radius, DmgInfo d, bool hitStructs);
 
+// loja
+ItemMods itemMods(const Balance& b, const uint8_t* items);
+int itemSlotOfLine(const uint8_t* items, int line);
+int itemPrice(const Balance& b, const uint8_t* items, int item);
+bool itemUseful(GameMode mode, int item);
+int itemCheck(const Balance& b, GameMode mode, const uint8_t* items, float gold, bool inShop, int item);
+bool inShop(const World& w, const Hero& h);
+bool buyItem(World& w, int slot, int item);
+bool sellItem(World& w, int slot, int idx);
+int nextItem(const Balance& b, GameMode mode, int cls, const uint8_t* items);   // proxima compra recomendada (-1 = nada)
+void addGold(World& w, Hero& h, float g);
+
 // tropas
-bool recruit(World& w, int slot, int type);
 int spawnUnit(World& w, int type, int team, int owner, Vec2 pos);
 void updateUnits(World& w);
-void commandTroops(World& w, int slot, TroopOrder order);
 
 // estruturas
 void setupCastles(World& w);

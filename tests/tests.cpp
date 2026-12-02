@@ -116,7 +116,7 @@ TEST(balance_loaded) {
     CHECK(b.structs[ST_GATE].hp == 1200 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 350);
     CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 14);
     CHECK(b.boss.enabled && b.boss.buffTime == 90 && b.fortifyUntil == 150);
-    CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
+    CHECK(b.goldPerSec > 0 && b.goldKillHero > b.goldKillUnit && b.items.cost[2] > b.items.cost[1]);
     CHECK(b.hash != 0);
     return ok;
 }
@@ -656,29 +656,54 @@ TEST(economy_income) {
     float g0 = s.w.heroes[0].gold, s0 = s.w.teams[0].supplies;
     stepN(s, 30 * 10);
     float g1 = s.w.heroes[0].gold, s1 = s.w.teams[0].supplies;
-    CHECK(g1 - g0 >= 19.5f && g1 - g0 <= 20.5f);  // 2/s sem territorios
+    CHECK(absf(g1 - g0 - 10.f * s.w.bal->goldPerSec) < 0.6f);  // 2/s sem territorios
     CHECK(s1 - s0 >= 9.5f && s1 - s0 <= 10.5f);   // 1/s na base
     s.w.flags[0].owner = 0;
     float g2 = s.w.heroes[0].gold;
     stepN(s, 30 * 10);
-    CHECK(s.w.heroes[0].gold - g2 >= 29.f);        // +1/s por posto
+    CHECK(s.w.heroes[0].gold - g2 >= 10.f * (s.w.bal->goldPerSec + s.w.bal->goldPerFlag) - 0.6f);        // +1/s por posto
     return ok;
 }
 
-TEST(recruit_and_cap) {
+TEST(shop_rules) {
     bool ok = true;
     Sim s;
     CHECK(initSim(s, GameMode::CastleWar, "vale", 4));
-    s.w.settings.freeWaves = false;
     Hero& h = s.w.heroes[0];
-    h.gold = 999;
-    int made = 0;
-    for (int i = 0; i < 20; i++) if (simx::recruit(s.w, 0, UT_SOLDIER)) made++;
-    CHECK(made == s.w.unitCap);
-    CHECK(s.w.teamUnits(0) == s.w.unitCap);
-    CHECK(h.gold == 999 - s.w.unitCap * 35);
-    h.gold = 10;
-    CHECK(!simx::recruit(s.w, 0, UT_SOLDIER));
+    const Balance& b = *s.w.bal;
+    h.body.pos = s.w.map->castles[0].spawn;
+    const int sword = IL_SWORD * 3, shield = IL_SHIELD * 3;
+    h.gold = 100;
+    CHECK(!simx::buyItem(s.w, 0, sword));                    // sem ouro
+    h.gold = float(b.items.cost[2]);
+    float atk = simx::heroAttack(s.w, h);
+    CHECK(simx::buyItem(s.w, 0, sword));
+    CHECK(simx::heroAttack(s.w, h) > atk * 1.05f);
+    CHECK(!simx::buyItem(s.w, 0, sword));                    // ja tem
+    CHECK(simx::buyItem(s.w, 0, sword + 2));                 // sobe de nivel pagando a diferenca
+    CHECK(h.gold == 0 && h.items[0] == sword + 2 && h.items[1] == NO_ITEM);
+    CHECK(simx::sellItem(s.w, 0, 0) && absf(h.gold - float(b.items.cost[2]) * b.items.sell) < 0.1f);
+    h.gold = 5000;
+    float hp = h.maxHp;
+    CHECK(simx::buyItem(s.w, 0, shield + 2) && h.maxHp > hp + 40.f);
+    CHECK(simx::buyItem(s.w, 0, sword) && simx::buyItem(s.w, 0, IL_ORB * 3) && simx::buyItem(s.w, 0, IL_BOOTS * 3 + 1));
+    CHECK(!simx::buyItem(s.w, 0, IL_DAGGER * 3));            // mochila cheia
+    CHECK(simx::buyItem(s.w, 0, sword + 1));                 // mas subir de nivel cabe
+    h.body.pos = s.w.map->castles[1].spawn;
+    CHECK(!simx::buyItem(s.w, 0, sword + 2));                // longe do castelo
+    h.state = HeroState::Dead;
+    CHECK(simx::buyItem(s.w, 0, sword + 2));                 // morto pode comprar
+    for (int c = 0; c < CL_COUNT; c++) {                     // a lista recomendada sempre termina com 4 itens no topo
+        uint8_t it[ITEM_SLOTS] = {NO_ITEM, NO_ITEM, NO_ITEM, NO_ITEM};
+        for (int k = 0; k < 40; k++) {
+            int n = simx::nextItem(b, GameMode::CastleWar, c, it);
+            if (n < 0) break;
+            int sl = simx::itemSlotOfLine(it, n / 3);
+            for (int i = 0; sl < 0 && i < ITEM_SLOTS; i++) if (it[i] == NO_ITEM) sl = i;
+            it[sl] = uint8_t(n);
+        }
+        for (uint8_t x : it) CHECK(x != NO_ITEM && x % 3 == 2);
+    }
     return ok;
 }
 
@@ -689,8 +714,7 @@ TEST(troops_advance_and_fight) {
     s.w.settings.freeWaves = false;
     for (auto& h : s.w.heroes) h.body.pos = Vec2(4 * TILE, 20 * TILE);
     for (int t = 2; t < 4; t++) s.w.heroes[t].body.pos = s.w.map->castles[1].spawn;
-    s.w.heroes[0].gold = 999;
-    simx::recruit(s.w, 0, UT_KNIGHT);
+    simx::spawnUnit(s.w, UT_KNIGHT, 0, -1, s.w.map->castles[0].barracks);
     float x0 = 0;
     for (auto& u : s.w.units) if (u.active) x0 = u.body.pos.x;
     stepN(s, 30 * 12);
@@ -1465,12 +1489,13 @@ TEST(lan_four_players_loopback) {
         CHECK(seen == 4);
         CHECK(c->view().heroes[slot].cls == CL_YOHANN);
     }
-    // acao confiavel (recrutar) chega ao host
-    int before = rig.host.sim.w.teamUnits(rig.clients[0]->lobby.slots[rig.clients[0]->localSlot].team);
-    rig.clients[0]->sendAction({ActionType::Recruit, UT_SOLDIER, 0});
+    // acao confiavel (comprar) chega ao host e volta no retrato
+    rig.host.sim.w.heroes[rig.clients[0]->localSlot].body.pos = rig.host.sim.w.map->castles[rig.host.sim.w.teams[rig.host.sim.w.heroes[rig.clients[0]->localSlot].team].castle].spawn;
+    rig.host.sim.w.heroes[rig.clients[0]->localSlot].gold = 500;
+    rig.clients[0]->sendAction({ActionType::Buy, IL_BOOTS * 3, 0});
     rig.pump(0.5);
-    int after = rig.host.sim.w.teamUnits(rig.clients[0]->lobby.slots[rig.clients[0]->localSlot].team);
-    CHECK(after >= before + 1);
+    CHECK(rig.clients[0]->view().heroes[rig.clients[0]->localSlot].items[0] == IL_BOOTS * 3);
+    CHECK(rig.clients[0]->view().heroes[rig.clients[0]->localSlot].itemSpeed > 0);
     // desconexao: cliente cai, vira bot; reconecta com o token e retoma a vaga
     int slot1 = rig.clients[1]->localSlot;
     uint32_t tok = rig.clients[1]->token();

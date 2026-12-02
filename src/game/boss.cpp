@@ -47,7 +47,7 @@ void bossDie(World& w, int team, int srcHero) {
         w.teams[team].bossBuff = d.buffTime;
         for (auto& h : w.heroes) {
             if (!h.active || h.team != team) continue;
-            h.gold = std::min(float(w.bal->goldMax), h.gold + float(d.goldTeam));
+            addGold(w, h, float(d.goldTeam));
             grantXp(w, h, float(d.xpTeam));
         }
         if (srcHero >= 0 && srcHero < MAX_HEROES) w.heroes[srcHero].stats.destroys++;

@@ -80,6 +80,16 @@ struct StructDef {
     bool castleOnly = false;
 };
 
+// Itens da loja: linha * 3 + nivel
+enum ItemStat : uint8_t { IS_ATTACK, IS_POWER, IS_HP, IS_DEFENSE, IS_CRIT, IS_LIFESTEAL, IS_HASTE, IS_REGEN, IS_SPEED, IS_SIEGE, IS_TROOPS, IS_THORNS, IS_SLOW, IS_COUNT };
+enum ItemLineId : uint8_t { IL_SWORD, IL_SHIELD, IL_ORB, IL_DAGGER, IL_CHALICE, IL_HAMMER, IL_BOOTS, IL_COUNT };
+constexpr int ITEM_TIERS = 3, ITEM_SLOTS = 4, ITEM_COUNT = int(IL_COUNT) * ITEM_TIERS;
+constexpr uint8_t NO_ITEM = 255;
+struct ItemLine { float stat[IS_COUNT][ITEM_TIERS] = {}; };
+struct ItemMods { float v[IS_COUNT] = {}; };
+const char* itemLineKey(int line);
+const char* itemStatKey(int stat);
+
 struct Balance {
     int version = 1;
     // fisica (pixels logicos e segundos)
@@ -97,7 +107,7 @@ struct Balance {
     float captureTime = 6, neutralizeTime = 4, captureMaxMult = 2.0f, capturePerExtra = 0.35f, captureDecay = 0.25f;
     float captureRadiusX = 36, captureRadiusY = 40, comebackAfter = 480;
     // economia
-    float goldPerSec = 2, goldPerFlag = 1, suppliesBase = 1, suppliesPerFlag = 1;
+    float arenaGoldPerSec = 3, goldPerSec = 2, goldPerFlag = 1, suppliesBase = 1, suppliesPerFlag = 1;
     int goldKillUnit = 10, goldKillHero = 50, goldCapture = 40, goldAssist = 25, goldDestroy = 60, goldCastlePart = 150;
     int goldMax = 999, suppliesMax = 600, startGold = 100, startSupplies = 120;
     float comebackGold = 1, comebackSupplies = 1, repairCostPerHp = 0.05f, repairRate = 60;
@@ -146,6 +156,13 @@ struct Balance {
         for (size_t i = 0; i < creatures.size(); i++) if (creatures[i].id == id) return int(i);
         return -1;
     }
+
+    struct ItemsDef {
+        int cost[3] = {150, 400, 900};
+        float sell = 0.6f, fightDelay = 3.f;
+        ItemLine lines[IL_COUNT];
+        uint8_t build[CL_COUNT][4] = {};   // linhas recomendadas para cada heroi
+    } items;
 
     ClassDef classes[CL_COUNT];
     UnitDef units[UT_COUNT];

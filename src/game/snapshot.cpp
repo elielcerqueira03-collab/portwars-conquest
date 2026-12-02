@@ -1,5 +1,7 @@
 #include "snapshot.h"
 
+#include "sim.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -49,6 +51,9 @@ void buildSnapshot(const World& w, Snapshot& s, bool withEvents) {
         o.comboStep = uint8_t(h.comboStep);
         o.pendingClass = h.pendingClass; o.spawnChoice = h.spawnChoice;
         o.lastSeq = h.lastSeq;
+        for (int k = 0; k < ITEM_SLOTS; k++) o.items[k] = h.items[k];
+        o.itemSpeed = uint8_t(h.itemSpeed * 200.f + 0.5f);
+        o.shop = simx::inShop(w, h) ? 1 : 0;
         o.stats = h.stats;
         std::memcpy(o.name, h.name, sizeof o.name);
         o.name[15] = 0;
@@ -156,6 +161,8 @@ void writeSnapshot(const Snapshot& s, ByteWriter& o) {
         o.u8(h.respawn10); o.u8(h.comboStep); o.u8(h.pendingClass); o.u8(h.spawnChoice);
         o.u8(h.buffEmber); o.u8(h.buffSap); o.u8(h.launch); o.u8(h.fxFlags);
         o.u32(h.lastSeq);
+        for (uint8_t k : h.items) o.u8(k);
+        o.u8(h.itemSpeed); o.u8(h.shop);
         o.u16(h.stats.kills); o.u16(h.stats.deaths); o.u16(h.stats.assists); o.u16(h.stats.captures);
         o.u16(h.stats.builds); o.u16(h.stats.destroys); o.u16(h.stats.unitKills);
         o.u32(h.stats.damage); o.u32(h.stats.healing);
@@ -238,6 +245,8 @@ bool readSnapshot(ByteReader& r, Snapshot& s) {
         h.respawn10 = r.u8(); h.comboStep = r.u8(); h.pendingClass = r.u8(); h.spawnChoice = r.u8();
         h.buffEmber = r.u8(); h.buffSap = r.u8(); h.launch = r.u8(); h.fxFlags = r.u8();
         h.lastSeq = r.u32();
+        for (uint8_t& k : h.items) { k = r.u8(); if (k != NO_ITEM && k >= ITEM_COUNT) return false; }
+        h.itemSpeed = r.u8(); h.shop = r.u8();
         h.stats.kills = r.u16(); h.stats.deaths = r.u16(); h.stats.assists = r.u16(); h.stats.captures = r.u16();
         h.stats.builds = r.u16(); h.stats.destroys = r.u16(); h.stats.unitKills = r.u16();
         h.stats.damage = r.u32(); h.stats.healing = r.u32();
@@ -364,6 +373,8 @@ void heroFromSnap(const SnapHero& sh, Hero& h) {
     h.marks = sh.marks; h.chill = sh.chill; h.wind = sh.wind; h.fury = sh.fury;
     h.freeze = (sh.flags & SH_FROZEN) ? 0.1f : 0.f;
     h.hp = sh.hp; h.maxHp = sh.maxHp;
+    for (int k = 0; k < ITEM_SLOTS; k++) h.items[k] = sh.items[k];
+    h.itemSpeed = sh.itemSpeed / 200.f;
 }
 
 int snapRespawnOptions(const Snapshot& s, const Map& m, int team, Vec2* out, int maxOut) {
