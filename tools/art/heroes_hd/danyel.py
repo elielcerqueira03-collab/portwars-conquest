@@ -27,13 +27,16 @@ _LEATHER = ["#2A1A10", "#4A2E1A", "#6E4626", "#94643A", "#B8864E"]
 _APRON = ["#5A4A30", "#8E7A52", "#C2AE80", "#E6D6AC", "#E6D6AC"]
 _SKIN = ["#3A2016", "#6B3F2B", "#9A6040", "#C08458", "#C08458"]
 _BOOT = ["#1E120C", "#1E120C", "#3A2418", "#55361F", "#55361F"]
+_SHIRT = ["#27383C", "#3B5458", "#577A7C", "#7FA3A0", "#A9C6BE"]
+_PANTS = ["#1A2028", "#2A323E", "#3F4A58", "#586676", "#586676"]
 _BRASS = ["#5A3E16", "#9A7228", "#D4A63E", "#F2D27A"]
 _LENS = ["#1E6E8C", "#4FC3F7", "#C8F2FF"]
 _BOW = ["#6B4528", "#A0703F", "#E6D6AC", "#FFFFFF"]
 _STEEL = ["#4A4F5E", "#8A91A3", "#C4CAD6"]
 
 R = {k: [C(h) for h in v] for k, v in (
-    ("leather", _LEATHER), ("apron", _APRON), ("skin", _SKIN), ("boots", _BOOT))}
+    ("leather", _LEATHER), ("apron", _APRON), ("skin", _SKIN), ("boots", _BOOT),
+    ("shirt", _SHIRT), ("pants", _PANTS))}
 LEATHER, APRON, SKIN = R["leather"], R["apron"], R["skin"]
 BRASS = [C(h) for h in _BRASS]
 LENS = [C(h) for h in _LENS]
@@ -178,7 +181,7 @@ def parts(p, team):
     parts.append((PixelPart("wrench", wrench_fn), 0))
 
     belb = ik(bsh, bh, 3.8, 3.4, 1)
-    barm = Part("leather", back=True, name="barm")
+    barm = Part("shirt", back=True, name="barm")
     barm.poly(capsule_pts(bsh, belb, 1.4, 1.2))
     barm.poly(capsule_pts(belb, bh, 1.2, 1.25))
     parts.append((barm, 2.4))
@@ -186,7 +189,7 @@ def parts(p, team):
     bf = (p["bfoot"][0] + dx, p["bfoot"][1] - 0.5)
     bhip = (hipx - 1.2, hipy + 0.4)
     bkn = ik(bhip, (bf[0], bf[1] - 1.2), 5.0, 4.6, -1)
-    bleg = Part("leather", back=True, name="bleg")
+    bleg = Part("pants", back=True, name="bleg")
     bleg.poly(capsule_pts(bhip, bkn, 1.7, 1.45))
     parts.append((bleg, 2.8))
     bboot = Part("boots", back=True, name="bboot")
@@ -198,7 +201,7 @@ def parts(p, team):
     ff = (p["ffoot"][0] + dx, p["ffoot"][1])
     fhip = (hipx + 1.2, hipy + 0.4)
     fkn = ik(fhip, (ff[0], ff[1] - 1.2), 5.0, 4.6, -1)
-    fleg = Part("leather", sep=True, name="fleg")
+    fleg = Part("pants", sep=True, name="fleg")
     fleg.poly(capsule_pts(fhip, fkn, 1.8, 1.55))
     parts.append((fleg, 3.0))
     fboot = Part("boots", sep=True, name="fboot")
@@ -207,7 +210,7 @@ def parts(p, team):
                 (ff[0] + 3.2, ff[1] + 0.4), (ff[0] - 1.8, ff[1] + 0.4)])
     parts.append((fboot, 2.6))
 
-    torso = Part("leather", big=True, name="torso")
+    torso = Part("shirt", big=True, name="torso")
     torso.poly([(bsh[0] - 1.3, shy - 0.1), (fsh[0] + 1.3, shy - 0.2),
                 (fsh[0] + 1.5, shy + 2.8), (hipx + 2.3, hipy - 1.0),
                 (hipx + 2.4, hipy + 1.8), (hipx - 2.4, hipy + 1.8),
@@ -225,6 +228,16 @@ def parts(p, team):
     def belt_fn(ctx):
         occ = ctx["occ"]["torso"]
         px = {}
+        for k in range(3):                                   # alca da mochila
+            q = (rnd(shy) + k, rnd(shx - 1.4))
+            if 0 <= q[0] < CELL and 0 <= q[1] < CELL and occ[q]:
+                px[q] = LEATHER[2]
+        ap, ay, ax = ctx["occ"]["apron"], rnd(hipy + 0.8), rnd(hipx + 0.6)
+        for i, col in ((0, APRON[0]), (1, APRON[0]), (2, APRON[0])):   # bolso com ferramenta
+            if 0 <= ay < CELL and 0 <= ax + i < CELL and ap[ay, ax + i]:
+                px[(ay, ax + i)] = col
+        if 0 < ay < CELL and ap[ay - 1, ax + 1]:
+            px[(ay - 1, ax + 1)] = STEEL[2]
         yy = rnd(hipy - 1.0)
         if 0 <= yy < CELL:
             xs = [x for x in range(CELL) if occ[yy, x]]
@@ -247,7 +260,7 @@ def parts(p, team):
     parts.append((bhand, 2.2))
 
     felb = ik(fsh, fh, 3.8, 3.4, 1)
-    farm = Part("leather", sep=True, name="farm")
+    farm = Part("shirt", sep=True, name="farm")
     farm.poly(capsule_pts(fsh, felb, 1.45, 1.25))
     farm.poly(capsule_pts(felb, fh, 1.25, 1.3))
     parts.append((farm, 2.6))

@@ -1,8 +1,8 @@
 {
-  "hp": 122,
-  "attack": 15.4,
+  "hp": 126,
+  "attack": 16.1,
   "speed": 82,
-  "defense": 21,
+  "defense": 22,
   "jump": 380,
   "buildSpeed": 1.0,
   "buildCost": 1.0,
@@ -43,7 +43,7 @@
       "active": 0.06,
       "recovery": 0.24,
       "cooldown": 7.0,
-      "damage": 1.41,
+      "damage": 1.32,
       "radius": 72,
       "moveMult": 0.0
     },

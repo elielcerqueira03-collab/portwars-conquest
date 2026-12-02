@@ -174,6 +174,11 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
     boss = loadOptional("sprites/boss.png");
     sanct = loadOptional("tilesets/sanctuary.png");
     decor2 = loadOptional("sprites/decor_sanctuary.png");
+    static const char* looks[4] = {"valley", "forest", "ruins", "arena"};
+    for (int i = 0; i < 4; i++) {
+        sanctLook[i] = loadOptional(std::string("tilesets/sanctuary_") + looks[i] + ".png");
+        decorLook[i] = loadOptional(std::string("sprites/decor_sanctuary_") + looks[i] + ".png");
+    }
     creatures = loadOptional("sprites/creatures.png");
     gadgets = loadOptional("sprites/gadgets.png");
     light = loadOptional("sprites/light.png");
@@ -301,10 +306,15 @@ const UiGlyph& Gfx::uiGlyph(uint32_t cp, int size) const {
 }
 
 void Gfx::shutdown() {
+    freeSkins();
     SDL_Texture* all[] = {heroes, units, structs, tiles, decor, flags, proj, fx, icons, font, worldTarget, white, boss, sanct, decor2, creatures, gadgets, light, vfx, vfxAdd, heroes32, hudIcons, abilityIcons,
                            uiFontTex[0], uiFontTex[1], uiKitTex, logo, glassCard, titleSky, titleMountains, titleCastle,
                            titleWindows, titleForest, titleForeground, sharp_, skyStrip};
     for (auto* t : all) if (t) SDL_DestroyTexture(t);
+    for (int i = 0; i < 4; i++) {
+        if (sanctLook[i]) SDL_DestroyTexture(sanctLook[i]);
+        if (decorLook[i]) SDL_DestroyTexture(decorLook[i]);
+    }
     for (int c = 0; c < CL_COUNT; c++) {
         if (portraits[c]) SDL_DestroyTexture(portraits[c]);
         if (emblems[c]) SDL_DestroyTexture(emblems[c]);

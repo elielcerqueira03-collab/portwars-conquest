@@ -117,6 +117,10 @@ private:
     std::vector<GameMode> customModes() const;    // modos de "Partida personalizada"
     std::vector<int> mainItems() const;
     std::vector<int> playItems() const;
+    std::string skinName(int cls, int skin) const;
+    std::string dailyText(int i) const;
+    void drawDaily(int x, int y, int w);
+    int mastHero_ = 0;
     void loadLaunchConfig();
     void openCustom();
     // o botao Online so aparece com servidor respondendo (consulta em segundo plano)

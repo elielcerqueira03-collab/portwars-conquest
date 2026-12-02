@@ -1,6 +1,9 @@
 #include "save.h"
 
 #include <algorithm>
+#include <ctime>
+
+#include <algorithm>
 #include <cstdio>
 
 #include "../core/json.h"
@@ -34,10 +37,81 @@ int masteryLevel(int xp) {
     return l;
 }
 int masteryTitle(int l) { return l >= 10 ? 4 : l >= 8 ? 3 : l >= 5 ? 2 : l >= 3 ? 1 : 0; }
-bool skinUnlocked(const Stats& s, int skin) {
+// ---------------------------------------------------------------- desafios do dia
+int todayNumber() {
+    std::time_t t = std::time(nullptr);
+    std::tm* l = std::localtime(&t);
+    return l ? (l->tm_year + 1900) * 10000 + (l->tm_mon + 1) * 100 + l->tm_mday : 20260101;
+}
+
+// dia seguido? (compara datas de verdade: vira mes e ano)
+static bool isNextDay(int a, int b) {
+    if (a <= 0 || b <= a) return false;
+    std::tm x{};
+    x.tm_year = a / 10000 - 1900; x.tm_mon = a / 100 % 100 - 1; x.tm_mday = a % 100 + 1; x.tm_hour = 12;
+    std::mktime(&x);
+    return (x.tm_year + 1900) * 10000 + (x.tm_mon + 1) * 100 + x.tm_mday == b;
+}
+
+DailyGoal dailyGoal(int day, int i) {
+    uint32_t h = uint32_t(day) * 2654435761u + uint32_t(i) * 40503u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    static const int pool[3][4] = {{DK_PLAY, DK_HERO, DK_ARENA_WIN, DK_HERO}, {DK_KILLS, DK_ASSISTS, DK_DESTROYS, DK_KILLS}, {DK_CAPTURES, DK_BUILDS, DK_CASTLE_WIN, DK_WIN}};
+    static const int need[DK_COUNT] = {3, 1, 1, 10, 4, 4, 5, 4, 1, 2};
+    DailyGoal g;
+    g.kind = pool[i % 3][h % 4];
+    g.need = need[g.kind];
+    g.hero = int((h >> 8) % 8);
+    return g;
+}
+
+void dailyRefresh(Stats& s, int day) {
+    if (s.dailyDay == day) return;
+    s.dailyDay = day;
+    for (int& p : s.dailyProg) p = 0;
+    if (s.dailyLast != 0 && s.dailyLast != day && !isNextDay(s.dailyLast, day)) s.dailyStreak = 0;
+}
+
+bool dailyDone(const Stats& s, int i) { return s.dailyProg[i] >= dailyGoal(s.dailyDay, i).need; }
+
+int dailyAdd(Stats& s, const DailyMatch& m, int& xp) {
+    int done = 0;
+    xp = 0;
+    bool allBefore = true;
+    for (int i = 0; i < 3; i++) {
+        DailyGoal g = dailyGoal(s.dailyDay, i);
+        if (s.dailyProg[i] >= g.need) continue;
+        allBefore = false;
+        int add = 0;
+        switch (g.kind) {
+            case DK_PLAY: add = 1; break;
+            case DK_HERO: add = m.hero == g.hero ? 1 : 0; break;
+            case DK_ARENA_WIN: add = m.won && m.arena; break;
+            case DK_KILLS: add = m.kills; break;
+            case DK_ASSISTS: add = m.assists; break;
+            case DK_DESTROYS: add = m.destroys; break;
+            case DK_CAPTURES: add = m.captures; break;
+            case DK_BUILDS: add = m.builds; break;
+            case DK_CASTLE_WIN: add = m.won && m.castle; break;
+            case DK_WIN: add = m.won; break;
+            default: break;
+        }
+        s.dailyProg[i] = std::min(g.need, s.dailyProg[i] + add);
+        if (s.dailyProg[i] >= g.need) { done |= 1 << i; xp += DAILY_XP; s.dailyTotal++; }
+    }
+    if (!allBefore && dailyDone(s, 0) && dailyDone(s, 1) && dailyDone(s, 2)) {
+        done |= 8;
+        xp += DAILY_BONUS_XP;
+        s.dailyStreak = isNextDay(s.dailyLast, s.dailyDay) ? s.dailyStreak + 1 : 1;
+        s.dailyLast = s.dailyDay;
+    }
+    return done;
+}
+
+bool skinUnlocked(const Stats& s, int cls, int skin) {
     if (skin <= 0) return skin == 0;
     if (skin >= SKIN_COUNT) return false;
-    for (int x : s.heroXp) if (masteryLevel(x) >= skin * 2) return true;
+    if (cls >= 0 && cls < 8 && masteryLevel(s.heroXp[cls]) >= skin * 2) return true;
     return false;
 }
 const char* achievementKey(int a) {
@@ -91,7 +165,10 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.prefTime = int(j.num("prefTime", 15)); st.prefDiff = int(j.num("prefDiff", 1));
             st.prefClass = int(j.num("prefClass", 0));
             st.cosmetic = int(j.num("cosmetic", 0));
-            st.skin = int(j.num("skin", 0));
+            {
+                const Json& sk = j["skins"];
+                for (int i = 0; i < 8; i++) if (sk.isArray() && i < int(sk.size())) st.skins[i] = std::max(0, std::min(SKIN_COUNT - 1, int(sk.at(size_t(i)).asNumber(0))));
+            }
             st.tutorialDone = j.flag("tutorialDone", false);
             st.firstRunDone = j.flag("firstRunDone", st.firstRunDone);
             st.lastToken = uint32_t(j.num("lastToken", 0));
@@ -120,6 +197,10 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             stats.achievements = uint32_t(j.num("achievements"));
             const Json& hx = j["heroXp"];
             const Json& hw = j["heroWins"];
+            stats.dailyDay = int(j.num("dailyDay")); stats.dailyStreak = std::max(0, int(j.num("dailyStreak")));
+            stats.dailyLast = int(j.num("dailyLast")); stats.dailyTotal = std::max(0, int(j.num("dailyTotal")));
+            const Json& dp = j["dailyProg"];
+            for (int i = 0; i < 3; i++) if (dp.isArray() && i < int(dp.size())) stats.dailyProg[i] = std::max(0, int(dp.at(size_t(i)).asNumber(0)));
             for (int i = 0; i < 8; i++) {
                 if (hx.isArray() && i < int(hx.size())) stats.heroXp[i] = std::max(0, std::min(1000000, int(hx.at(size_t(i)).asNumber(0))));
                 if (hw.isArray() && i < int(hw.size())) stats.heroWins[i] = std::max(0, int(hw.at(size_t(i)).asNumber(0)));
@@ -130,7 +211,8 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
         }
     }
     if (!cosmeticUnlocked(stats, st.cosmetic)) st.cosmetic = 0;
-    if (!skinUnlocked(stats, st.skin)) st.skin = 0;
+    for (int i = 0; i < 8; i++) if (!skinUnlocked(stats, i, st.skins[i])) st.skins[i] = 0;
+    dailyRefresh(stats, todayNumber());
     return true;
 }
 
@@ -162,7 +244,9 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("prefDiff", Json::number(st.prefDiff));
     j.set("prefClass", Json::number(st.prefClass));
     j.set("cosmetic", Json::number(st.cosmetic));
-    j.set("skin", Json::number(st.skin));
+    Json sk = Json::array();
+    for (int v : st.skins) sk.push(Json::number(v));
+    j.set("skins", sk);
     j.set("tutorialDone", Json::boolean(st.tutorialDone));
     j.set("firstRunDone", Json::boolean(st.firstRunDone));
     j.set("lastToken", Json::number(double(st.lastToken)));
@@ -184,5 +268,9 @@ bool saveStats(const std::string& dir, const Stats& s) {
     Json hx = Json::array(), hw = Json::array();
     for (int i = 0; i < 8; i++) { hx.push(Json::number(s.heroXp[i])); hw.push(Json::number(s.heroWins[i])); }
     j.set("heroXp", hx); j.set("heroWins", hw);
+    Json dp = Json::array();
+    for (int v : s.dailyProg) dp.push(Json::number(v));
+    j.set("dailyDay", Json::number(s.dailyDay)); j.set("dailyProg", dp);
+    j.set("dailyStreak", Json::number(s.dailyStreak)); j.set("dailyLast", Json::number(s.dailyLast)); j.set("dailyTotal", Json::number(s.dailyTotal));
     return writeTextFileAtomic(joinPath(dir, "stats.json"), j.dump(2));
 }

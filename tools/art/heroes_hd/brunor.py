@@ -29,10 +29,13 @@ _SKIN = ["#3A2016", "#6B3F2B", "#9A6040", "#C08458", "#C08458"]
 _STEEL = ["#3A3F4E", "#737A8C", "#B8BECC", "#F0F3F8"]
 _BEARD = ["#2E120C", "#5A2214", "#8A3A1E"]
 _BOOT = ["#1E120C", "#1E120C", "#3A2418", "#55361F", "#55361F"]
+_PANTS = ["#1C1620", "#2E2632", "#463A46", "#5E505C", "#5E505C"]
+_FUR = ["#6E5A44", "#A89070", "#DCC8A4"]
 _GOLD = ["#9A7228", "#D4A63E", "#F2D27A"]
 
 R = {k: [C(h) for h in v] for k, v in (
-    ("orange", _ORANGE), ("leather", _LEATHER), ("skin", _SKIN), ("boots", _BOOT))}
+    ("orange", _ORANGE), ("leather", _LEATHER), ("skin", _SKIN), ("boots", _BOOT), ("pants", _PANTS))}
+FUR = [C(h) for h in _FUR]
 ORANGE, LEATHER, SKIN = R["orange"], R["leather"], R["skin"]
 STEEL = [C(h) for h in _STEEL]
 BEARD = [C(h) for h in _BEARD]
@@ -139,8 +142,10 @@ def parts(p, team):
     belb = ik(bsh, bh, 3.8, 3.4, 1)
     barm = Part("orange", back=True, name="barm")
     barm.poly(capsule_pts(bsh, belb, 1.8, 1.55))
-    barm.poly(capsule_pts(belb, bh, 1.55, 1.6))
     parts.append((barm, 3.0))
+    bfore = Part("skin", back=True, name="bfore")
+    bfore.poly(capsule_pts(belb, bh, 1.5, 1.5))
+    parts.append((bfore, 2.8))
     bhand = Part("skin", back=True, name="bhand")
     bhand.poly(ellipse_pts(bh[0], bh[1], 1.6, 1.5))
     parts.append((bhand, 2.6))
@@ -148,7 +153,7 @@ def parts(p, team):
     bf = (p["bfoot"][0] + dx, p["bfoot"][1] - 0.5)
     bhip = (hipx - 1.5, hipy + 0.4)
     bkn = ik(bhip, (bf[0], bf[1] - 1.2), 5.0, 4.6, -1)
-    bleg = Part("leather", back=True, name="bleg")
+    bleg = Part("pants", back=True, name="bleg")
     bleg.poly(capsule_pts(bhip, bkn, 2.0, 1.7))
     parts.append((bleg, 3.2))
     bboot = Part("boots", back=True, name="bboot")
@@ -160,7 +165,7 @@ def parts(p, team):
     ff = (p["ffoot"][0] + dx, p["ffoot"][1])
     fhip = (hipx + 1.5, hipy + 0.4)
     fkn = ik(fhip, (ff[0], ff[1] - 1.2), 5.0, 4.6, -1)
-    fleg = Part("leather", sep=True, name="fleg")
+    fleg = Part("pants", sep=True, name="fleg")
     fleg.poly(capsule_pts(fhip, fkn, 2.1, 1.8))
     parts.append((fleg, 3.4))
     fboot = Part("boots", sep=True, name="fboot")
@@ -182,6 +187,23 @@ def parts(p, team):
     def belt_fn(ctx):
         occ = ctx["occ"]["torso"]
         px = {}
+        top, bot = rnd(shy + 1.4), rnd(hipy - 1.6)          # correia cruzada com fivela
+        for yy in range(top, bot + 1):
+            xc = rnd(shx - 2.4 + (yy - top) * 4.6 / max(1, bot - top))
+            for x in (xc, xc + 1):
+                if 0 <= yy < CELL and 0 <= x < CELL and occ[yy, x]:
+                    px[(yy, x)] = LEATHER[2] if x == xc else LEATHER[0]
+        bx, by = rnd(shx), rnd((top + bot) / 2)
+        for q, col in (((by, bx), GOLD[2]), ((by, bx + 1), GOLD[1])):
+            if occ[q]:
+                px[q] = col
+        for i in range(-4, 4):                               # gola de pele de bicho
+            q = (rnd(shy + 0.4) + (1 if i % 3 == 0 else 0), rnd(shx) + i)
+            for yy in range(rnd(shy - 0.2), q[0] + 1):
+                if 0 <= yy < CELL and 0 <= q[1] < CELL and occ[yy, q[1]]:
+                    px[(yy, q[1])] = FUR[2 if i > 0 else 1]
+            if 0 <= q[0] < CELL and 0 <= q[1] < CELL and occ[q]:
+                px[q] = FUR[1 if i > 0 else 0]
         for k, yy in enumerate((rnd(hipy - 1.2), rnd(hipy - 0.2))):
             if not 0 <= yy < CELL:
                 continue
@@ -209,8 +231,20 @@ def parts(p, team):
     felb = ik(fsh, fh, 3.8, 3.4, 1)
     farm = Part("orange", sep=True, name="farm")
     farm.poly(capsule_pts(fsh, felb, 1.9, 1.6))
-    farm.poly(capsule_pts(felb, fh, 1.6, 1.7))
+    ffore = Part("skin", sep=True, name="ffore")
+    ffore.poly(capsule_pts(felb, fh, 1.55, 1.6))
+    parts.append((ffore, 2.9))
     parts.append((farm, 3.2))
+
+    def pad_fn(ctx):                         # ombreira de aco com rebite
+        px = {}
+        x0, y0 = rnd(fsh[0]) - 2, rnd(fsh[1]) - 2
+        for j, row in enumerate((".hhs.", "hssdk", "sdgdk", ".kkk.")):
+            for i, ch in enumerate(row):
+                if ch != "." and inside((x0 + i, y0 + j)):
+                    px[(y0 + j, x0 + i)] = {"h": STEEL[3], "s": STEEL[2], "d": STEEL[1], "k": STEEL[0], "g": GOLD[2]}[ch]
+        return px
+    parts.append((PixelPart("pad", pad_fn), 0))
     fcuff = Part("leather", flat=2, name="fcuff")
     fc = (felb[0] + (fh[0] - felb[0]) * 0.7, felb[1] + (fh[1] - felb[1]) * 0.7)
     fcuff.poly(ellipse_pts(fc[0], fc[1], 1.6, 1.5))

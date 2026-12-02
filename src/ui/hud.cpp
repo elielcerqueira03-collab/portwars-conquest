@@ -215,12 +215,23 @@ void App::recordMatchStats() {
         // maestria do heroi usado no fim da partida
         int old = masteryLevel(stats.heroXp[h.cls]);
         bool hadSkin[SKIN_COUNT];
-        for (int k = 0; k < SKIN_COUNT; k++) hadSkin[k] = skinUnlocked(stats, k);
+        for (int k = 0; k < SKIN_COUNT; k++) hadSkin[k] = skinUnlocked(stats, h.cls, k);
+        // desafios do dia: a recompensa vira maestria do heroi usado
+        dailyRefresh(stats, todayNumber());
+        DailyMatch dm;
+        GameMode mode = session->lobby.mode;
+        dm.won = won; dm.arena = mode == GameMode::Arena; dm.castle = mode == GameMode::CastleWar; dm.hero = h.cls;
+        dm.kills = h.stats.kills; dm.assists = h.stats.assists; dm.destroys = h.stats.destroys; dm.captures = h.stats.captures; dm.builds = h.stats.builds;
+        int dailyXp = 0;
+        int dailyMask = mode == GameMode::Training ? 0 : dailyAdd(stats, dm, dailyXp);
+        stats.heroXp[h.cls] += dailyXp;
+        if (dailyMask & 8) toast(std::string(T("daily.all")) + "  +" + std::to_string(dailyXp) + " XP", 5);
+        else if (dailyMask) toast(std::string(T("daily.one")) + "  +" + std::to_string(dailyXp) + " XP", 4);
         stats.heroXp[h.cls] += 30 + std::min(60, int(h.stats.kills) * 6) + std::min(40, int(h.stats.captures) * 8) + std::min(30, int(h.stats.assists) * 3) + (won ? 40 : 0);
         if (won) stats.heroWins[h.cls]++;
         int lv = masteryLevel(stats.heroXp[h.cls]);
         if (lv > old) toast(std::string(T(heroKey(h.cls))) + " - " + T("mast.level") + " " + std::to_string(lv), 4);
-        for (int k = 1; k < SKIN_COUNT; k++) if (!hadSkin[k] && skinUnlocked(stats, k)) toast(std::string(T("mast.new_color")) + ": " + T(("skin." + std::to_string(k)).c_str()), 5);
+        for (int k = 1; k < SKIN_COUNT; k++) if (!hadSkin[k] && skinUnlocked(stats, h.cls, k)) toast(std::string(T("mast.new_color")) + ": " + skinName(h.cls, k), 5);
     }
     auto unlock = [&](int a) { stats.achievements |= (1u << a); };
     if (won) unlock(ACH_FIRST_WIN);
@@ -426,7 +437,10 @@ void App::updateGame(float dt) {
         for (auto& e : session->fx) {
             if ((e.type == EV_HIT || e.type == EV_CRIT) && e.b == 1 && e.a != 2 && lh.active &&
                 absf(float(e.x) - lh.x) < 8.f && absf(float(e.y) - (lh.y - 12.f)) < 8.f)
-                input.rumble(e.type == EV_CRIT || e.v >= 25 ? 0.55f : 0.3f, e.type == EV_CRIT ? 140 : 90);
+                input.rumble(e.type == EV_CRIT || e.v >= 25 ? 0.75f : 0.4f, e.type == EV_CRIT ? 170 : 110);
+            else if ((e.type == EV_HIT || e.type == EV_CRIT) && e.b == 1 && e.a == 0 && lh.active && e.v >= 25 &&
+                     absf(float(e.x) - lh.x) < 34.f && absf(float(e.y) - (lh.y - 12.f)) < 24.f)
+                input.rumble(0.35f, 80);   // golpe forte do proprio jogador tambem vibra, mais leve
             else if (e.type == EV_HERO_DIE && e.a == me) input.rumble(1.f, 380);
             else if (e.type == EV_STRUCT_DIE && e.b == lh.team && (e.a == ST_GATE || e.a == ST_CORE || e.a == ST_CTOWER || e.a == ST_REINFGATE))
                 input.rumble(0.7f, 260);

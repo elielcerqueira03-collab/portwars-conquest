@@ -112,7 +112,7 @@ def scenario_status(headless, server):
     check("headless consultou o status", p.returncode == 0 and data is not None and data.get("ok") is True)
     if data:
         st = data.get("status", {})
-        check("versao do servidor", st.get("version") == "0.15.0")
+        check("versao do servidor", st.get("version") == "0.16.0")
         check("nenhuma sala antes da criacao", st.get("rooms") == 0)
         check("motd recebida", st.get("motd") == "Servidor de teste online")
     return evaluate("status", checks, {"status": data})

@@ -15,7 +15,15 @@ int matOf(uint8_t t) {
     switch (t) { case T_DIRT: return 0; case T_ROCK: return 1; case T_STONE: return 2; case T_WOOD: return 3; default: return -1; }
 }
 const char* kDecor[] = {"tree", "fern", "flowers", "tallgrass", "crystal", "mushroom", "rocks", "roots", "vines", "chains",
-                        "torch", "", "", "", "lantern", "", "banner", "", "", "", "statue", "pillar", "shrine", "bones"};
+                        "torch", "", "", "", "lantern", "", "banner", "", "", "", "statue", "pillar", "shrine", "bones",
+                        "pine", "bush", "fence", "crate", "sign"};
+// folha de chao e de natureza do mapa: -1 = a do Santuario
+int lookOf(const Map& m) {
+    if (m.id == "arena") return 3;
+    return m.theme == "valley" ? 0 : m.theme == "forest" ? 1 : m.theme == "ruins" ? 2 : -1;
+}
+SDL_Texture* tilesOf(const Gfx& g, const Map& m) { int l = lookOf(m); return l >= 0 && g.sanctLook[l] ? g.sanctLook[l] : g.sanct; }
+SDL_Texture* sheetOf(const Gfx& g, const Map& m) { int l = lookOf(m); return l >= 0 && g.decorLook[l] ? g.decorLook[l] : g.decor2; }
 }  // namespace
 
 bool WorldRenderer::sanct() const { return map_ && map_->tileset == "sanctuary"; }
@@ -30,7 +38,7 @@ void WorldRenderer::prepareSanct() {
         for (int i = 0; i < int(sizeof kDecor / sizeof kDecor[0]); i++) if (d.type == kDecor[i]) { idx = i; break; }
         if (idx < 0) {   // nomes da decoracao dos mapas antigos -> pecas equivalentes da folha nova
             static const struct { const char* from; int to; } alias[] = {
-                {"pine", 0}, {"bush", 1}, {"grass", 3}, {"rock", 6}, {"column", 21}, {"arch", 21}};
+                {"grass", 3}, {"rock", 6}, {"column", 21}, {"arch", 21}};
             for (auto& al : alias) if (d.type == al.from) { idx = al.to; break; }
         }
         decorIdx_.push_back(int8_t(idx));
@@ -134,6 +142,7 @@ void WorldRenderer::ensureSanctDark(Gfx& g) {
 void WorldRenderer::drawSanctBack(Gfx& g, float time) {
     if (!g.sanct) return;
     const Map& m = *map_;
+    SDL_Texture* tiles = tilesOf(g, m);
     int x0 = int(camX) / TILE, y0 = int(camY) / TILE;
     for (int ty = y0; ty <= y0 + VIEW_H / TILE + 1; ty++)
         for (int tx = x0; tx <= x0 + VIEW_W / TILE + 1; tx++) {
@@ -141,7 +150,7 @@ void WorldRenderer::drawSanctBack(Gfx& g, float time) {
             if (!b || Map::isSolid(m.raw(tx, ty))) continue;
             int sx = tx * TILE - int(camX), sy = ty * TILE - int(camY);
             int col = (b - 1) * 4 + int(hcell(tx, ty) & 3);
-            g.sprite(g.sanct, col * 16, 9 * 16, 16, 16, sx, sy, false, 255, rgba(142, 138, 174));
+            g.sprite(tiles, col * 16, 9 * 16, 16, 16, sx, sy, false, 255, rgba(142, 138, 174));
             // oclusao junto aos solidos
             if (Map::isSolid(m.raw(tx, ty - 1))) { g.fill(sx, sy, 16, 3, rgba(8, 4, 16, 120)); g.fill(sx, sy + 3, 16, 2, rgba(8, 4, 16, 60)); }
             if (Map::isSolid(m.raw(tx - 1, ty))) g.fill(sx, sy, 3, 16, rgba(8, 4, 16, 90));
@@ -154,10 +163,10 @@ void WorldRenderer::drawSanctBack(Gfx& g, float time) {
             if (m.waterAt(tx, ty) != 3) continue;
             int sx = tx * TILE - int(camX), sy = ty * TILE - int(camY);
             int f = (int(time * 12) + ty) % 4;
-            g.sprite(g.sanct, (6 + f) * 16, 13 * 16, 16, 16, sx, sy, false, 210);
+            g.sprite(tiles, (6 + f) * 16, 13 * 16, 16, 16, sx, sy, false, 210);
             uint8_t below = m.raw(tx, ty + 1);
             if (m.waterAt(tx, ty + 1) != 3 && (Map::isSolid(below) || Map::isPlatform(below)))
-                g.sprite(g.sanct, (10 + (int(time * 10) % 4)) * 16, 13 * 16, 16, 16, sx, sy, false, 230);
+                g.sprite(tiles, (10 + (int(time * 10) % 4)) * 16, 13 * 16, 16, 16, sx, sy, false, 230);
         }
 }
 
@@ -165,6 +174,7 @@ void WorldRenderer::drawSanctTiles(Gfx& g, float time) {
     (void)time;
     const Map& m = *map_;
     if (!g.sanct) { drawTiles(g); return; }
+    SDL_Texture* tiles = tilesOf(g, *map_);
     int x0 = int(camX) / TILE, y0 = int(camY) / TILE;
     for (int ty = y0 - 1; ty <= y0 + VIEW_H / TILE + 1; ty++)
         for (int tx = x0; tx <= x0 + VIEW_W / TILE + 1; tx++) {
@@ -181,27 +191,27 @@ void WorldRenderer::drawSanctTiles(Gfx& g, float time) {
                 int dep = depth_.empty() ? 1 : depth_[size_t(ty * m.w + tx)];
                 int k = dep <= 1 ? 255 : std::max(120, 255 - (dep - 1) * 30);
                 Color tint = rgba(k, k, std::min(255, k + 12));
-                g.sprite(g.sanct, mask * 16, (mat * 2 + int(hv & 1)) * 16, 16, 16, sx, sy, false, 255, tint);
+                g.sprite(tiles, mask * 16, (mat * 2 + int(hv & 1)) * 16, 16, 16, sx, sy, false, 255, tint);
                 // cantos internos
-                if (!n && !w && !solid(tx - 1, ty - 1)) g.sprite(g.sanct, (mat * 4 + 0) * 16, 12 * 16, 16, 16, sx, sy);
-                if (!n && !e && !solid(tx + 1, ty - 1)) g.sprite(g.sanct, (mat * 4 + 1) * 16, 12 * 16, 16, 16, sx, sy);
-                if (!s && !w && !solid(tx - 1, ty + 1)) g.sprite(g.sanct, (mat * 4 + 2) * 16, 12 * 16, 16, 16, sx, sy);
-                if (!s && !e && !solid(tx + 1, ty + 1)) g.sprite(g.sanct, (mat * 4 + 3) * 16, 12 * 16, 16, 16, sx, sy);
+                if (!n && !w && !solid(tx - 1, ty - 1)) g.sprite(tiles, (mat * 4 + 0) * 16, 12 * 16, 16, 16, sx, sy);
+                if (!n && !e && !solid(tx + 1, ty - 1)) g.sprite(tiles, (mat * 4 + 1) * 16, 12 * 16, 16, 16, sx, sy);
+                if (!s && !w && !solid(tx - 1, ty + 1)) g.sprite(tiles, (mat * 4 + 2) * 16, 12 * 16, 16, 16, sx, sy);
+                if (!s && !e && !solid(tx + 1, ty + 1)) g.sprite(tiles, (mat * 4 + 3) * 16, 12 * 16, 16, 16, sx, sy);
                 // capim por cima e raizes por baixo (desenhados nas celulas vizinhas)
-                if (n && m.raw(tx, ty - 1) == T_EMPTY) g.sprite(g.sanct, (mat * 4 + int((hv >> 3) & 3)) * 16, 10 * 16, 16, 16, sx, sy - 16);
-                if (s && m.raw(tx, ty + 1) == T_EMPTY) g.sprite(g.sanct, (mat * 4 + int((hv >> 5) & 3)) * 16, 11 * 16, 16, 16, sx, sy + 16);
+                if (n && m.raw(tx, ty - 1) == T_EMPTY) g.sprite(tiles, (mat * 4 + int((hv >> 3) & 3)) * 16, 10 * 16, 16, 16, sx, sy - 16);
+                if (s && m.raw(tx, ty + 1) == T_EMPTY) g.sprite(tiles, (mat * 4 + int((hv >> 5) & 3)) * 16, 11 * 16, 16, 16, sx, sy + 16);
                 continue;
             }
             auto same = [&](int x) { uint8_t o = m.raw(x, ty); return o == t; };
             bool l = !same(tx - 1), r = !same(tx + 1);
             int part = l && r ? 4 : l ? 0 : r ? 3 : 1 + int(hv & 1);
-            if (t == T_PLATFORM) g.sprite(g.sanct, part * 16, 8 * 16, 16, 16, sx, sy);
-            else if (t == T_BRIDGE) g.sprite(g.sanct, (5 + part) * 16, 8 * 16, 16, 16, sx, sy);
+            if (t == T_PLATFORM) g.sprite(tiles, part * 16, 8 * 16, 16, 16, sx, sy);
+            else if (t == T_BRIDGE) g.sprite(tiles, (5 + part) * 16, 8 * 16, 16, 16, sx, sy);
             else if (t == T_TRAP) {
                 int ti = m.trapOf.empty() ? -1 : m.trapOf[size_t(ty * m.w + tx)];
                 bool open = ti >= 0 && m.trapOpen[ti & 7];
                 int p = l ? 0 : r ? 2 : 1;
-                g.sprite(g.sanct, ((open ? 13 : 10) + p) * 16, 8 * 16, 16, 16, sx, sy);
+                g.sprite(tiles, ((open ? 13 : 10) + p) * 16, 8 * 16, 16, 16, sx, sy);
             }
         }
     // agua parada (lagos e rio) por cima dos tiles
@@ -210,14 +220,15 @@ void WorldRenderer::drawSanctTiles(Gfx& g, float time) {
             uint8_t wv = m.waterAt(tx, ty);
             if (wv != 1 && wv != 2) continue;
             int sx = tx * TILE - int(camX), sy = ty * TILE - int(camY);
-            if (wv == 1) g.sprite(g.sanct, (int(time * 5 + tx * 0.5f) % 4) * 16, 13 * 16, 16, 16, sx, sy);
-            else g.sprite(g.sanct, (4 + ((tx + ty) & 1)) * 16, 13 * 16, 16, 16, sx, sy);
+            if (wv == 1) g.sprite(tiles, (int(time * 5 + tx * 0.5f) % 4) * 16, 13 * 16, 16, 16, sx, sy);
+            else g.sprite(tiles, (4 + ((tx + ty) & 1)) * 16, 13 * 16, 16, 16, sx, sy);
         }
 }
 
 void WorldRenderer::drawSanctDecor(Gfx& g, float time, bool hanging) {
     if (!g.decor2) return;
     const Map& m = *map_;
+    SDL_Texture* sheet = sheetOf(g, m);
     for (size_t i = 0; i < m.decor.size() && i < decorIdx_.size(); i++) {
         int idx = decorIdx_[i];
         if (idx < 0) continue;
@@ -231,7 +242,7 @@ void WorldRenderer::drawSanctDecor(Gfx& g, float time, bool hanging) {
         if (idx == 10) cell = 10 + int(time * 10 + ph) % 4;
         else if (idx == 14) cell = 14 + int(time * 2 + ph) % 2;
         else if (idx == 16) cell = 16 + int(time * 5 + ph) % 4;
-        g.sprite(g.decor2, (cell % 8) * 64, (cell / 8) * 64, 64, 64, x, y);
+        g.sprite(sheet, (cell % 8) * 64, (cell / 8) * 64, 64, 64, x, y);
     }
 }
 

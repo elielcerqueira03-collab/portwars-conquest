@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0: preparação para o lançamento (2026-12-02)
+
+- **Estreia enxuta:** aparecem Arena, Castelos, Treinamento e rede local. Quatro Reinos, Duelo, Cooperativo e Santuário ficam guardados (`data/launch.json`).
+- **Lados iguais:** nos mapas de Castelos, o lado esquerdo vence perto de metade das partidas.
+- **Nunca sozinho:** em sala online, bots entram após 20 s. Sem servidor, o botão Online some.
+- **Relatório de falha:** se o jogo fechar sozinho, grava `crash.txt` e avisa na volta.
+- **Golpes com peso:** pausa, tremor e som grave maiores conforme a força.
+- **Castelos mais curtos:** cerca de 8 minutos no Vale e na Floresta.
+- **Desafios do dia e cores por herói:** três desafios por dia e cinco cores por herói.
+- **Desenhos:** Brunor, Danyel e Vithur ganharam detalhes, roupas em mais cores e pernas visíveis.
+- **Mapas:** Vale, Floresta, Ruínas e Arena têm chão e plantas próprios.
+
 ## Não lançado: Castelos com final, equilíbrio, marcos e maestria (2026-12-02)
 
 - **Cerco final:** depois de 60% do tempo, o núcleo de quem tem menos bandeiras queima até cair. Em 48 partidas de bots no Vale, o núcleo caiu em 43.

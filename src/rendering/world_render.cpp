@@ -516,7 +516,8 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             if (!h.active || h.state == uint8_t(HeroState::Eliminated)) continue;
             if ((h.slot == localSlot) != (pass == 1)) continue;
             // folha nova (32x32, 41 quadros) se existir; senao a antiga (24x24)
-            SDL_Texture* v3 = h.cls < CL_COUNT ? g.heroesV3[h.cls] : nullptr;
+            const int skin = (h.cosmetic >> 2) & 7;
+            SDL_Texture* v3 = h.cls < CL_COUNT ? g.heroSkin(h.cls, skin) : nullptr;
             const bool big = v3 != nullptr || g.heroes32 != nullptr;
             SDL_Texture* htex = v3 ? v3 : big ? g.heroes32 : g.heroes;
             const int cs = v3 ? g.heroesV3Cell[h.cls] : big ? 32 : 24;
@@ -750,11 +751,8 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             int df = f;
             if (v2 && alive && v3 && g.heroesAir[h.cls] && cs == 32 && std::fabs(spin) < 0.5f) {
                 int af = heroAirFrame(h, bal);
-                if (af >= 0) { dtex = g.heroesAir[h.cls]; df = af; }
+                if (af >= 0) { dtex = g.heroSkin(h.cls, skin, true); df = af; }
             }
-            static const Color skinTint[8] = {Color{}, rgba(255, 226, 150), rgba(255, 160, 165), rgba(165, 255, 190), rgba(150, 200, 255), rgba(205, 165, 255), Color{}, Color{}};
-            int skin = (h.cosmetic >> 2) & 7;
-            if (skin > 0 && skin < 6 && !(h.flags & SH_FROZEN)) tint = skinTint[skin];
             Color outline = teamColor(h.team, 1);
             if (h.slot == localSlot) outline = lighter(outline, 45);
             Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
@@ -976,7 +974,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     if (e.c) impact(x, y, e.c - 1, 0.7f, false);
                     break;
                 }
-                if (e.a != 1) impact(x, y, e.c ? e.c - 1 : (e.b == 3 ? IFX_BLUNT : IFX_CUT), e.v >= 30 ? 1.25f : 1.f, false);
+                if (e.a != 1) impact(x, y, e.c ? e.c - 1 : (e.b == 3 ? IFX_BLUNT : IFX_CUT), clampf(0.9f + float(e.v) * 0.013f, 0.9f, 1.6f), false);
                 if (e.a != 1 && e.a != 2) {
                     markFlash();
                     if (e.b == 3) {
@@ -987,7 +985,14 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 // peso na tela: o tremor acompanha a linha atacante -> vitima e decai rapido
                 if (shakeOn && near && e.a != 1) {
                     bool heavy = e.v >= 25 || (e.c && e.c - 1 == IFX_BLUNT);
-                    shake((heavy ? 2.2f + std::min<float>(e.v, 60.f) * 0.05f : 0.7f) * vol, hdx, hdy);
+                    // a briga do proprio jogador treme mais; a dos outros, de longe, quase nada
+                    float mine = lh.active && absf(hdx) < 70.f && absf(hdy) < 48.f ? 1.35f : 0.4f;
+                    shake((heavy ? 2.4f + std::min<float>(e.v, 60.f) * 0.055f : 0.8f) * vol * mine, hdx, hdy);
+                    if (e.b == 1 && heavy) {   // golpe pesado em heroi: onda de choque e faiscas na direcao do golpe
+                        fx.glow(x, y, 4.f, 20.f, 0.14f, rgba(255, 244, 214), 190);
+                        parts.sparks(x, y, 7, 190.f, hdx >= 0.f ? 0.f : 3.14f, 0.7f, 0.26f, rgba(255, 236, 190));
+                        parts.burst(FX_DUST, x, y + 10, 3, 60, 0.35f, 0);
+                    }
                 }
                 if (e.a == 1) break;  // bloqueado (efeito em EV_BLOCK)
                 parts.spawn(FX_STAR, x, y, 0, 0, 0.15f);
@@ -1004,6 +1009,7 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                     static const char* hs[] = {"hit_cut", "hit_blunt", "hit_ice", "hit_fire", "hit_magic", "heal"};
                     float hv = vol * (e.b == 2 ? 0.55f : 0.85f);   // tropas mais baixas que herois
                     if (ifx != IFX_HEAL) au.play(hs[clampi(ifx, 0, 5)], hv);
+                    if (e.b == 1) au.play("hit_low", hv * clampf(0.35f + float(e.v) * 0.016f, 0.35f, 1.f));   // grave embaixo de todo golpe em heroi
                     if (e.v >= 30 && ifx != IFX_BLUNT) au.play("hit_blunt", hv * 0.6f);   // golpe pesado: peso embaixo
                 }
                 break;
@@ -1015,7 +1021,8 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 std::snprintf(buf, sizeof buf, "%d!", int(e.v));
                 parts.number(x, y - 8, buf, rgba(255, 210, 60), 1);
                 au.play("crit", vol);
-                if (shakeOn && near) shake(1.5f);
+                au.play("hit_low", vol);
+                if (shakeOn && near) shake(4.2f * vol, hdx, hdy);
                 break;
             case EV_BLOCK:
                 parts.burst(FX_SPARK, x, y, 5, 110, 0.25f, 150, rgba(200, 230, 255));
@@ -1025,6 +1032,10 @@ void WorldRenderer::onEvents(const std::vector<GameEvent>& evs, const Snapshot& 
                 parts.burst(FX_SMOKE, x, y - 10, 8, 50, 0.7f, -30);
                 parts.burst(FX_STAR, x, y - 10, 5, 80, 0.4f, 0);
                 au.play("death", std::max(vol, e.a == localSlot ? 1.f : 0.f));
+                au.play("ko", std::max(vol, e.a == localSlot ? 1.f : 0.f));
+                parts.sparks(x, y - 10, 14, 240.f, 0, 6.28f, 0.4f, rgba(255, 236, 190));
+                fx.glow(x, y - 10, 6.f, 34.f, 0.22f, rgba(255, 220, 170), 210);
+                if (shakeOn && near) shake(5.f * vol, hdx, hdy);
                 say(e.a, "death", 1.f, 2.5f, true, vol);
                 if (e.a == localSlot) {
                     if (shakeOn) { shake(4); camSlowT_ = 0.55f; }

@@ -141,6 +141,10 @@ public:
     SDL_Texture* bg[4][4] = {};   // tema x camada
     SDL_Texture* heroes32 = nullptr;
     // herois v3 (tools/art/hero_v3.py): folha propria por heroi, celulas 40x40, 48 quadros, 1 linha por equipe
+    SDL_Texture* heroSkin(int cls, int skin, bool air = false);   // folha na cor escolhida (0 = original)
+    void freeSkins();
+    SDL_Texture* skinTex_[CL_COUNT][5][2] = {};
+    bool skinTried_[CL_COUNT][5][2] = {};
     SDL_Texture* heroesV3[CL_COUNT] = {};
     SDL_Texture* landmarks = nullptr;        // marco de cada mapa (tools/art/landmarks.py), celulas de 192x176
     SDL_Texture* heroesAir[CL_COUNT] = {};   // poderes usados no ar (tools/art/hero_air.py), opcional: colunas HeroAirFrame
@@ -150,6 +154,7 @@ public:
     void abilityIcon(int cls, int ab, int x, int y, int size, Uint8 alpha = 255);   // usa a folha nova ou cai no icone antigo
     SDL_Texture* hudIcons = nullptr;   // icones modernos do HUD (24x24, opcional)   // herois reanimados: 41 quadros 32x32 (opcional; sem ele usa heroes)
     SDL_Texture* vfx = nullptr, * vfxAdd = nullptr;   // efeitos de combate (mesma folha, normal e aditiva)
+    SDL_Texture* sanctLook[4] = {}, * decorLook[4] = {};   // cara de cada mapa: vale, floresta, ruinas, arena (opcionais)
     SDL_Texture* sanct = nullptr, * decor2 = nullptr, * creatures = nullptr, * gadgets = nullptr, * light = nullptr;   // Santuario (opcionais)
     SDL_Texture* worldTarget = nullptr;
     SDL_Texture* white = nullptr;

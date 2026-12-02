@@ -288,6 +288,19 @@ def r_hit(kind, rng):
         return finish(reverb(x, 0.5, 0.2), 0.88)
 
 
+def r_hit_low(rng):
+    """Camada grave curta: vai embaixo de todo golpe em heroi (o soco no peito)."""
+    x = mix(thump(95, 34, 0.24, rng, 0.25) * 1.3, svf(noise(0.1, rng, "brown"), 320, 0.8, "lp") * env_exp(0.1, 0.001, 0.03) * 0.8)
+    return finish(x, 0.9)
+
+
+def r_ko(rng):
+    """Golpe que derruba: estalo, pancada grave e um ar que some."""
+    crack = svf(noise(0.06, rng), 2600, 1.2, "bp") * env_exp(0.06, 0.0005, 0.014)
+    x = mix(boom(0.7, rng, 120, 30) * 1.2, r_hit("blunt", rng) * 0.8, crack * 0.8, at(whoosh(0.4, 900, 500, 160, 0.9, rng, 0.2) * 0.35, 0.04))
+    return finish(reverb(x, 0.7, 0.22), 0.94)
+
+
 def r_crit(rng):
     x = mix(r_hit("cut", rng) * 0.9, metal(rng.uniform(600, 700), 0.8, rng, 1.2, 0.3) * 0.45,
             boom(0.5, rng, 80, 35) * 0.7)
@@ -445,6 +458,8 @@ def catalog():
     c["xbow"] = (r_xbow, 2)
     for k in ("cut", "blunt", "metal", "ice", "magic", "fire"):
         c[f"hit_{k}"] = (lambda rng, k=k: r_hit(k, rng), 3)
+    c["hit_low"] = (r_hit_low, 3)
+    c["ko"] = (r_ko, 2)
     c["hit"] = (lambda rng: r_hit("cut", rng), 3)
     c["hit_heavy"] = (lambda rng: r_hit("blunt", rng), 3)
     c["crit"] = (r_crit, 2)

@@ -161,8 +161,8 @@ bool damageHero(World& w, int slot, DmgInfo d) {
     }
     h.hurtFlash = 0.1f;
     // parada de impacto igual para quem bate e quem apanha (corpo a corpo); critico e golpe final pesam mais
-    float hs = d.hitstop > 0 ? d.hitstop : clampf(0.045f + amt * 0.0015f, 0.045f, 0.09f) + (crit ? 0.02f : 0.f);
-    if (h.hp <= 0) hs = 0.12f;
+    float hs = d.hitstop > 0 ? d.hitstop : clampf(0.05f + amt * 0.0024f, 0.055f, 0.13f) + (crit ? 0.035f : 0.f);
+    if (h.hp <= 0) hs = 0.2f;   // o golpe que derruba para os dois por um instante
     if (blocked) hs *= 0.5f;
     h.hitstop = std::max(h.hitstop, hs);
     if (!d.projectile && !d.fromUnit && d.srcHero >= 0 && d.srcHero < MAX_HEROES) {
@@ -209,7 +209,7 @@ bool damageUnit(World& w, int idx, DmgInfo d) {
     if (d.stun > 0) u.stun = std::min(d.stun * km, 0.8f);
     if (d.freeze > 0) { u.freeze = d.freeze; w.emit(EV_FREEZE, u.body.pos.x, u.body.pos.y - 8, 0); }
     u.hurtFlash = 0.1f;
-    if (!d.fromUnit) u.hitstop = std::max(u.hitstop, 0.05f);
+    if (!d.fromUnit) u.hitstop = std::max(u.hitstop, u.hp <= 0 ? 0.08f : clampf(0.045f + amt * 0.0012f, 0.05f, 0.08f));
     w.emit(EV_HIT, u.body.pos.x, u.body.pos.y - 8, 0, 2, uint16_t(amt), uint8_t(d.fx + 1));
     if (!d.fromUnit) powersOnHitAny(w, d.srcHero);
     if (u.hp <= 0) unitDie(w, u, d.srcHero);
@@ -417,7 +417,7 @@ static void meleeHit(World& w, Hero& h, const AbilityDef& a, const Rect& box, fl
         DmgInfo dd = d; dd.srcX = h.body.pos.x + h.facing * 4.f;
         if (damageStruct(w, i, dd)) hitStruct = true;
     }
-    if (hitStruct) h.hitstop = std::max(h.hitstop, 0.03f);   // estrutura tambem "segura" o golpe
+    if (hitStruct) h.hitstop = std::max(h.hitstop, 0.045f);   // estrutura tambem "segura" o golpe
 }
 
 static void startAction(World& w, Hero& h, int slot) {

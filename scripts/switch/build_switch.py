@@ -27,7 +27,7 @@ CXX = os.path.join(BIN, "aarch64-none-elf-g++" + EXE)
 TOOLS = os.path.join(DKP, "tools", "bin")
 PORT = os.path.join(DKP, "portlibs", "switch")
 LIBNX = os.path.join(DKP, "libnx")
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 
 ARCH = ["-march=armv8-a+crc+crypto", "-mtune=cortex-a57", "-mtp=soft", "-fPIE"]
 CFLAGS = ["-O2", "-g0", "-ffunction-sections", "-fdata-sections", "-D__SWITCH__", "-D_REENTRANT", "-ftls-model=local-exec"] + ARCH + [

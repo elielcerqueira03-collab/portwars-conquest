@@ -15,7 +15,7 @@ static const char* kSfx[] = {"swing", "hit", "hit_heavy", "crit", "block", "arro
                              "xbow", "hit_cut", "hit_blunt", "hit_metal", "hit_ice", "hit_magic", "hit_fire",
                              "ult_cine", "ult_elyel", "ult_yohann", "ult_pedragon", "ult_leonhart", "ult_brunor", "ult_vithur",
                              "ult_danyel", "ult_carolyna",
-                             "pw_teleport", "pw_quake", "pw_wind", "pw_poison", "pw_roar", "pw_bomb", "pw_freeze"};
+                             "hit_low", "ko", "pw_teleport", "pw_quake", "pw_wind", "pw_poison", "pw_roar", "pw_bomb", "pw_freeze"};
 
 bool Audio::init(const std::string& base) {
     if (Mix_OpenAudio(44100, AUDIO_S16SYS, 2, 1024) != 0) {

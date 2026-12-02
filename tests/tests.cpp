@@ -115,7 +115,7 @@ TEST(balance_loaded) {
     CHECK(b.units[UT_SOLDIER].cost == 35 && b.units[UT_SIEGE].cost == 180 && b.units[UT_KNIGHT].hp == 140);
     CHECK(b.structs[ST_GATE].hp == 1200 && b.structs[ST_CORE].hp == 2500 && b.structs[ST_CTOWER].hp == 350);
     CHECK(b.respawnTime == 7 && b.captureTime == 6 && b.unitCap == 14);
-    CHECK(b.boss.enabled && b.boss.buffTime == 90 && b.fortifyUntil == 240);
+    CHECK(b.boss.enabled && b.boss.buffTime == 90 && b.fortifyUntil == 150);
     CHECK(b.goldPerSec == 2 && b.goldKillHero == 50 && b.goldCapture == 40 && b.goldKillUnit == 10);
     CHECK(b.hash != 0);
     return ok;
@@ -1300,7 +1300,7 @@ TEST(online_dedicated_owner_and_return) {
 
     c->configureRoom(GameMode::CastleWar, "vale", 20, Difficulty::Hard);
     pump(0.5);
-    CHECK(host.lobby.timeLimit == 15);
+    CHECK(host.lobby.timeLimit == 10);
     b->configureRoom(GameMode::CastleWar, "vale", 10, Difficulty::Easy);
     pump(0.5);
     CHECK(host.lobby.timeLimit == 10 && host.lobby.difficulty == Difficulty::Easy);
@@ -1334,6 +1334,30 @@ TEST(online_dedicated_owner_and_return) {
 }
 
 // ------------------------------------------------------------------ salvamento
+
+TEST(daily_and_skins) {
+    bool ok = true;
+    Stats s;
+    dailyRefresh(s, 20261231);
+    DailyMatch big;
+    big.won = big.arena = big.castle = true;
+    big.kills = big.assists = big.destroys = big.captures = big.builds = 50;
+    int xp = 0, mask = 0, total = 0;
+    for (int n = 0; n < 24; n++) { big.hero = n % 8; mask |= dailyAdd(s, big, xp); total += xp; }
+    CHECK(mask == 15 && s.dailyStreak == 1 && s.dailyTotal == 3);
+    CHECK(total == 3 * DAILY_XP + DAILY_BONUS_XP);
+    CHECK(dailyAdd(s, big, xp) == 0 && xp == 0);   // nao paga duas vezes
+    dailyRefresh(s, 20270101);                     // virada de ano ainda e "dia seguinte"
+    CHECK(s.dailyStreak == 1 && !dailyDone(s, 0) && !dailyDone(s, 1) && !dailyDone(s, 2));
+    for (int n = 0; n < 24; n++) { big.hero = n % 8; dailyAdd(s, big, xp); }
+    CHECK(s.dailyStreak == 2);
+    dailyRefresh(s, 20270105);                     // pulou dias: zera a sequencia
+    CHECK(s.dailyStreak == 0);
+    CHECK(skinUnlocked(s, 0, 0) && !skinUnlocked(s, 0, 1));
+    s.heroXp[0] = masteryNeed(10);
+    CHECK(skinUnlocked(s, 0, 5) && !skinUnlocked(s, 1, 1) && !skinUnlocked(s, 0, 6));
+    return ok;
+}
 
 TEST(save_roundtrip_and_corruption) {
     bool ok = true;

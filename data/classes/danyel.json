@@ -34,7 +34,7 @@
       "active": 0.06,
       "recovery": 0.25,
       "cooldown": 5.0,
-      "damage": 1.8,
+      "damage": 1.84,
       "speed": 340,
       "moveMult": 0.3
     },

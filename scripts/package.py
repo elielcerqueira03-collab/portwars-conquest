@@ -19,7 +19,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 DESC = ("Jogo original de acao e estrategia medieval 2D: ate 4 jogadores na LAN (cada um no seu aparelho) "
         "disputam bandeiras, recrutam tropas, constroem defesas e invadem castelos. Modos 2x2, 1x1, todos contra todos, cooperativo e Arena PvP.")
 

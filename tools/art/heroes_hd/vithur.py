@@ -23,9 +23,9 @@ SLASH_WHITE = (232, 255, 242)
 SLASH_LIGHT = (168, 240, 200)
 SLASH_MID = (46, 125, 88)
 
-_HOOD = ["#0A1A14", "#123A2A", "#1E5A40", "#2E7D58", "#4FA77A"]
+_HOOD = ["#0C241B", "#174A35", "#26704F", "#3A9A6C", "#6CCB98"]
 _LEATHER = ["#2A1A10", "#4A2E1A", "#6B4528", "#8E5E36", "#8E5E36"]
-_DARK = ["#0E1210", "#0E1210", "#1C2420", "#2E3A34", "#2E3A34"]
+_DARK = ["#14161E", "#20242E", "#323A46", "#4C5866", "#6A7886"]
 _SKIN = ["#3A2016", "#6B3F2B", "#9A6040", "#C08458", "#C08458"]
 _BLADE = ["#1E6B4A", "#57C48E", "#A8F0C8", "#E8FFF2"]
 
@@ -190,6 +190,20 @@ def parts(p, team):
                 px[(q[1], q[0])] = LEATHER[1]
         return px
     parts.append((PixelPart("belt", belt_fn), 0))
+
+    def wraps_fn(ctx):                       # faixas na perna e frascos de veneno no cinto
+        px, occ = {}, ctx["occ"]["fleg"]
+        for t in (0.25, 0.6):
+            x, y = rnd(fkn[0] + (ff[0] - fkn[0]) * t), rnd(fkn[1] + (ff[1] - 1.2 - fkn[1]) * t)
+            for ox in (-1, 0, 1):
+                if 0 <= y < CELL and 0 <= x + ox < CELL and occ[y, x + ox]:
+                    px[(y, x + ox)] = LEATHER[2 if ox >= 0 else 1]
+        x, y = rnd(hipx - 1.0), rnd(hipy + 0.4)
+        for q, col in (((y, x), BLADE[2]), ((y + 1, x), BLADE[1]), ((y, x + 2), BLADE[2]), ((y + 1, x + 2), BLADE[1])):
+            if 0 <= q[0] < CELL and 0 <= q[1] < CELL and ctx["occ"]["torso"][q]:
+                px[q] = col
+        return px
+    parts.append((PixelPart("wraps", wraps_fn), 0))
 
     # gola do capuz sobre os ombros
     mantle = Part("hood", name="mantle")

@@ -1,5 +1,5 @@
 {
-  "hp": 129,
+  "hp": 130,
   "attack": 16.5,
   "speed": 72,
   "defense": 35,
@@ -41,7 +41,7 @@
       "startup": 0.2,
       "active": 0.1,
       "recovery": 0.3,
-      "cooldown": 9.9,
+      "cooldown": 12.8,
       "radius": 70,
       "duration": 3.0,
       "moveMult": 0.2
