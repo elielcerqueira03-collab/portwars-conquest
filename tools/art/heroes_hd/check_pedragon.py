@@ -35,7 +35,7 @@ DUST_POS = {(y, x) for (y, x), _ in P.DUST}
 def body_colors(hero):
     if hero == "p":
         base = {tuple(c[:3]) for k in ("steel", "mail", "gold") for c in P.PRAMPS[k]}
-        base |= {tuple(P.STEEL_MID[:3]), tuple(P.RIM_STEEL[:3])}
+        base |= {tuple(P.STEEL_MID[:3]), tuple(P.STEEL_LIGHT[:3]), tuple(P.STEEL_BASE[:3]), tuple(P.STEEL_SHADOW[:3]), tuple(P.RIM_STEEL[:3])}
         base |= TEAM_COLORS
     else:
         base = {tuple(c[:3]) for k in ("steel", "mail", "gold") for c in H.RAMPS[k]}

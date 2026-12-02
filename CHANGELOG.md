@@ -6,6 +6,7 @@
 - **Tutorial novo:** 9 passos curtos com o herói escolhido e o botão certo na tela. O inimigo fica parado. No fim, o jogador escolhe Arena ou Castelos.
 - **Música:** seis trilhas próprias (título, Arena, castelos, floresta, ruínas e chefe). A do chefe toca perto do Colosso.
 - **Poderes no ar:** poses próprias para magia, tiro e suprema.
+- **Pedragon:** desenho novo, com o cabo do martelo visível e golpes mais claros.
 - **Mouse e toque:** menus clicáveis, opção WASD + mouse, botões de toque na partida e digitação pelo teclado físico.
 - **Relatar problema:** item do menu que abre a página de problemas no GitHub e copia só versão, sistema e tela.
 - **Divulgação:** página em `docs/site`, com trailer e capturas.
