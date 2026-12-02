@@ -1,0 +1,5 @@
+{
+  "_": "Modos e mapas escondidos dos menus na estreia. Tire o nome da lista para mostrar de novo. Modos: castle, duel, ffa, coop, arena.",
+  "hiddenModes": ["duel", "ffa", "coop"],
+  "hiddenMaps": ["santuario"]
+}

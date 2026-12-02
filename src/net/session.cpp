@@ -135,7 +135,7 @@ bool HostSession::init(const Content* c, const std::string& roomName, const std:
         disc_.start(discoveryPort);
         logInfo("host: sala '%s' na porta %u", roomName.c_str(), unsigned(port));
     }
-    configure(GameMode::CastleWar, "vale", 15, Difficulty::Normal);
+    configure(GameMode::CastleWar, "vale", 10, Difficulty::Normal);
     return true;
 }
 
@@ -154,7 +154,7 @@ bool HostSession::initDedicated(const Content* c, const std::string& roomName, u
     if (!netInit()) { err = "net.init_failed"; return false; }
     if (!server_.start(port, MAX_HEROES + 4, err)) { netShutdown(); net_ = false; return false; }
     if (discoveryPort != 0) disc_.start(discoveryPort);
-    configure(GameMode::CastleWar, "vale", 15, Difficulty::Normal);
+    configure(GameMode::CastleWar, "vale", 10, Difficulty::Normal);
     logInfo("host dedicado: sala '%s' na porta %u", roomName.c_str(), unsigned(port));
     return true;
 }
@@ -202,6 +202,29 @@ void HostSession::configure(GameMode mode, const std::string& mapId, int timeLim
             if (lobby.slots[i].kind == SlotKind::Human || lobby.slots[i].kind == SlotKind::Bot) lobby.slots[i].team = uint8_t(n++ % 2);
     }
     lobbyTimer_ = 0;
+}
+
+// Ninguem fica esperando sozinho no servidor: depois de 20 s com uma pessoa so, as vagas abertas viram bots
+// (quem chegar depois ainda toma o lugar de um bot enquanto a partida nao comeca).
+void HostSession::fillWhenAlone(double dt) {
+    if (!dedicated_ || phase != Phase::Lobby) { aloneT_ = 0; return; }
+    int humans = 0, bots = 0;
+    for (int i = 0; i < maxPlayers(); i++) {
+        if (lobby.slots[i].kind == SlotKind::Human) humans++;
+        if (lobby.slots[i].kind == SlotKind::Bot) bots++;
+    }
+    if (humans != 1 || bots > 0) { aloneT_ = 0; return; }
+    aloneT_ += dt;
+    if (aloneT_ < 20.0) return;
+    aloneT_ = 0;
+    for (int i = 0; i < maxPlayers(); i++) {
+        LobbySlot& s = lobby.slots[i];
+        if (s.kind != SlotKind::Empty) continue;
+        s.cls = uint8_t((i * 3 + 1) % CL_COUNT);
+        if (lobby.mode == GameMode::CastleWar || lobby.mode == GameMode::Training) s.team = uint8_t(smallerTeam(i));
+        setSlotKind(i, SlotKind::Bot);
+    }
+    sendLobby();
 }
 
 int HostSession::smallerTeam(int except) const {
@@ -572,6 +595,7 @@ void HostSession::update(double dt, LocalInput& in) {
         ri.players = uint8_t(lobby.playerCount()); ri.maxPlayers = uint8_t(maxPlayers());
         ri.mode = uint8_t(lobby.mode); ri.inMatch = phase == Phase::Match ? 1 : 0; ri.port = port_;
         disc_.poll(ri);
+        fillWhenAlone(dt);
         lobbyTimer_ -= dt;
         if (lobbyTimer_ <= 0) {
             lobbyTimer_ = phase == Phase::Lobby ? 0.5 : 2.0;

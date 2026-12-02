@@ -276,7 +276,7 @@ NavIntent navToward(const Map& m, const Body& b, float gx, float gy) {
         else r.mx = gx > x ? 1 : -1;
         return r;
     }
-    const NavEdge* e = m.nextEdge(cur, tgt);
+    const NavEdge* e = m.nextEdge(cur, tgt, x, gx);
     if (!e) { r.unreachable = true; r.mx = absf(gx - x) > 6 ? (gx > x ? 1 : -1) : 0; return r; }
     float dx = e->takeoffX - x;
     r.landX = e->landX;

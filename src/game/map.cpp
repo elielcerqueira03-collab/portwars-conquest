@@ -189,12 +189,23 @@ float Map::groundBelow(float x, float y) const {
     return pixelH();
 }
 
-const NavEdge* Map::nextEdge(int from, int to) const {
+const NavEdge* Map::nextEdge(int from, int to, float x, float gx, float* cost) const {
     int n = int(segs.size());
     if (from < 0 || to < 0 || from >= n || to >= n || from == to) return nullptr;
-    int hop = nextHop[size_t(from * n + to)];
-    if (hop < 0) return nullptr;
-    return &edges[size_t(from)][hopEdge[size_t(from * n + to)]];
+    const float INF = std::numeric_limits<float>::max();
+    const NavEdge* best = nullptr;
+    float bestC = INF;
+    const auto& es = edges[size_t(from)];
+    for (size_t i = 0; i < es.size(); i++) {
+        const NavEdge& e = es[i];
+        float rest = edgeDist[size_t(edgeBase[size_t(from)] + int(i)) * size_t(n) + size_t(to)];
+        if (rest >= INF) continue;
+        float c = absf(x - e.takeoffX) + e.cost + rest;
+        // empate: a saida que pousa mais perto do objetivo
+        if (c < bestC - 0.01f || (c < bestC + 0.01f && best && absf(e.landX - gx) < absf(best->landX - gx) - 0.01f)) { bestC = std::min(c, bestC); best = &e; }
+    }
+    if (cost) *cost = bestC;
+    return best;
 }
 
 float Map::pathCost(int from, int to) const {
@@ -223,8 +234,17 @@ void Map::buildNav() {
     edges.assign(size_t(n), {});
     auto addEdge = [&](int a, int b, uint8_t kind, float tx, float lx, float cost) {
         if (a == b || b < 0) return;
-        for (auto& e : edges[size_t(a)]) if (e.to == b) { if (cost < e.cost) e = {b, kind, tx, lx, cost}; return; }
-        edges[size_t(a)].push_back({b, kind, tx, lx, cost});
+        edges[size_t(a)].push_back({b, kind, tx, lx, cost});   // varias saidas para o mesmo lugar: o caminho minimo escolhe
+    };
+    auto addRange = [&](int a, int b, uint8_t kind, int c0, int c1, float cost) {
+        if (a == b || b < 0) return;
+        // faixa larga: pontos de saida nas duas pontas e a cada 3 tiles (espelhados), nunca so na ponta esquerda
+        int len = c1 - c0;
+        for (int k = 0; k <= len; k++) {
+            if (k % 3 && (len - k) % 3) continue;
+            float px = float((c0 + k) * TILE + TILE / 2);
+            edges[size_t(a)].push_back({b, kind, px, px, cost});
+        }
     };
     auto fallTarget = [&](int cx, int fromRow) -> int {
         if (cx < 0 || cx >= w) return -1;
@@ -252,10 +272,12 @@ void Map::buildNav() {
             }
         }
         // atravessar plataforma para baixo
-        for (int cx = A.x0; cx <= A.x1; cx++) {
-            if (!platformAt(cx, A.row)) continue;
-            int t = fallTarget(cx, A.row + 2);
-            if (t >= 0) addEdge(a, t, NE_DROPTHROUGH, float(cx * TILE + TILE / 2), float(cx * TILE + TILE / 2), 14 + float(segs[size_t(t)].row - A.row) * 2);
+        for (int cx = A.x0; cx <= A.x1;) {
+            int t = platformAt(cx, A.row) ? fallTarget(cx, A.row + 2) : -1;
+            int c1 = cx;
+            while (t >= 0 && c1 + 1 <= A.x1 && platformAt(c1 + 1, A.row) && fallTarget(c1 + 1, A.row + 2) == t) c1++;
+            if (t >= 0) addRange(a, t, NE_DROPTHROUGH, cx, c1, 14 + float(segs[size_t(t)].row - A.row) * 2);
+            cx = c1 + 1;
         }
         // saltos
         for (int b = 0; b < n; b++) {
@@ -268,12 +290,18 @@ void Map::buildNav() {
                 if (dy <= 0) continue;
                 // pular atraves de plataforma de mao unica acima
                 int ox0 = std::max(A.x0, B.x0), ox1 = std::min(A.x1, B.x1);
-                int mid = (ox0 + ox1) / 2;
-                if (!platformAt(mid, B.row)) continue;
-                bool clear = true;
-                for (int yy = B.row + 1; yy < A.row - 1; yy++) if (solidAt(mid, yy)) clear = false;
-                if (!clear) continue;
-                addEdge(a, b, NE_JUMP, float(mid * TILE + TILE / 2), float(mid * TILE + TILE / 2), 30 + dy * 6.f);
+                auto clearAt = [&](int cx) {
+                    if (!platformAt(cx, B.row)) return false;
+                    for (int yy = B.row + 1; yy < A.row - 1; yy++) if (solidAt(cx, yy)) return false;
+                    return true;
+                };
+                for (int cx = ox0; cx <= ox1;) {
+                    if (!clearAt(cx)) { cx++; continue; }
+                    int c1 = cx;
+                    while (c1 + 1 <= ox1 && clearAt(c1 + 1)) c1++;
+                    addRange(a, b, NE_JUMP, cx, c1, 30 + dy * 6.f);
+                    cx = c1 + 1;
+                }
                 continue;
             }
             int gap; float tx, lx;
@@ -301,44 +329,43 @@ void Map::buildNav() {
         int sa = segmentBelow(p.at.x, p.at.y), sb = segmentBelow(p.to.x, p.to.y);
         if (sa >= 0 && sb >= 0) addEdge(sa, sb, NE_LAUNCH, p.at.x, p.to.x, 20);
     }
-    // caminhos minimos a partir de cada segmento (Dijkstra); custo dentro do segmento aproximado
-    nextHop.assign(size_t(n * n), -1);
-    hopEdge.assign(size_t(n * n), 0);
-    dist.assign(size_t(n * n), std::numeric_limits<float>::max());
+    // caminhos minimos exatos, calculados de tras para a frente: para cada destino, o custo a partir do pouso de
+    // cada aresta. Como a decisao de cada passo usa os mesmos numeros, ninguem fica indo e voltando.
+    const float INF = std::numeric_limits<float>::max();
     const size_t nn = size_t(n);
-    std::vector<float> d(nn);
-    std::vector<int> first(nn), firstEdge(nn);
-    std::vector<float> posX(nn);
-    for (int s = 0; s < n; s++) {
-        std::fill(d.begin(), d.end(), std::numeric_limits<float>::max());
-        std::fill(first.begin(), first.end(), -1);
+    edgeBase.assign(nn, 0);
+    int ne = 0;
+    for (int s = 0; s < n; s++) { edgeBase[size_t(s)] = ne; ne += int(edges[size_t(s)].size()); }
+    std::vector<const NavEdge*> flat;
+    std::vector<int> from;
+    std::vector<std::vector<int>> into(nn);
+    for (int s = 0; s < n; s++)
+        for (auto& e : edges[size_t(s)]) { into[size_t(e.to)].push_back(int(flat.size())); flat.push_back(&e); from.push_back(s); }
+    edgeDist.assign(size_t(ne) * nn, INF);
+    dist.assign(nn * nn, INF);
+    std::vector<float> d(static_cast<size_t>(ne));
+    for (int t = 0; t < n; t++) {
+        std::fill(d.begin(), d.end(), INF);
         using QE = std::pair<float, int>;
         std::priority_queue<QE, std::vector<QE>, std::greater<QE>> pq;
-        d[size_t(s)] = 0;
-        posX[size_t(s)] = float((segs[size_t(s)].x0 + segs[size_t(s)].x1 + 1) * TILE) * 0.5f;
-        pq.push({0, s});
+        for (int e : into[size_t(t)]) { d[size_t(e)] = 0; pq.push({0.f, e}); }
         while (!pq.empty()) {
-            auto [cd, u] = pq.top(); pq.pop();
-            if (cd > d[size_t(u)]) continue;
-            for (size_t ei = 0; ei < edges[size_t(u)].size(); ei++) {
-                const NavEdge& e = edges[size_t(u)][ei];
-                float walk = absf(posX[size_t(u)] - e.takeoffX);
-                float nd = cd + walk + e.cost;
-                if (nd < d[size_t(e.to)]) {
-                    d[size_t(e.to)] = nd;
-                    posX[size_t(e.to)] = e.landX;
-                    first[size_t(e.to)] = u == s ? e.to : first[size_t(u)];
-                    firstEdge[size_t(e.to)] = u == s ? int(ei) : firstEdge[size_t(u)];
-                    pq.push({nd, e.to});
-                }
+            auto [cd, f] = pq.top(); pq.pop();
+            if (cd > d[size_t(f)]) continue;
+            for (int e : into[size_t(from[size_t(f)])]) {
+                float nd = cd + flat[size_t(f)]->cost + absf(flat[size_t(e)]->landX - flat[size_t(f)]->takeoffX);
+                if (nd < d[size_t(e)]) { d[size_t(e)] = nd; pq.push({nd, e}); }
             }
         }
-        for (int t = 0; t < n; t++) {
-            dist[size_t(s * n + t)] = d[size_t(t)];
-            if (t != s && first[size_t(t)] >= 0) {
-                nextHop[size_t(s * n + t)] = int16_t(first[size_t(t)]);
-                hopEdge[size_t(s * n + t)] = uint16_t(firstEdge[size_t(t)]);
+        for (int e = 0; e < ne; e++) edgeDist[size_t(e) * nn + size_t(t)] = d[size_t(e)];
+        for (int s = 0; s < n; s++) {
+            float mid = float((segs[size_t(s)].x0 + segs[size_t(s)].x1 + 1) * TILE) * 0.5f, best = s == t ? 0.f : INF;
+            for (size_t i = 0; i < edges[size_t(s)].size(); i++) {
+                const NavEdge& e = edges[size_t(s)][i];
+                float r = d[size_t(edgeBase[size_t(s)]) + i];
+                if (r < INF) best = std::min(best, absf(mid - e.takeoffX) + e.cost + r);
             }
+            dist[size_t(s) * nn + size_t(t)] = best;
         }
     }
 }

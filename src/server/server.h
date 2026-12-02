@@ -21,7 +21,7 @@ struct ServerConfig {
     std::string logFile = "server.log";
     struct FixedRoom {
         std::string name, mapId = "vale";
-        uint8_t mode = 0, timeLimit = 15, difficulty = 1;
+        uint8_t mode = 0, timeLimit = 10, difficulty = 1;
     };
     std::vector<FixedRoom> fixedRooms;
 };

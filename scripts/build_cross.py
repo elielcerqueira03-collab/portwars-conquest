@@ -33,7 +33,7 @@ IMG_INC = os.path.join(TP, "SDL2_image-2.8.12", "include")
 MIX_INC = os.path.join(TP, "SDL2_mixer-2.8.2", "include")
 ENET = os.path.join(TP, "enet-1.3.18")
 
-CORE = ["src/core/json.cpp", "src/core/log.cpp", "src/core/paths.cpp", "src/core/loc.cpp",
+CORE = ["src/core/json.cpp", "src/core/log.cpp", "src/core/crash.cpp", "src/core/paths.cpp", "src/core/loc.cpp",
         "src/game/balance.cpp", "src/game/map.cpp", "src/game/physics.cpp", "src/game/combat.cpp", "src/game/powers.cpp", "src/game/bot_arena.cpp", "src/game/units.cpp",
         "src/game/structures.cpp", "src/game/bot.cpp", "src/game/boss.cpp", "src/game/jungle.cpp", "src/game/sim.cpp", "src/game/snapshot.cpp",
         "src/net/net.cpp", "src/net/session.cpp", "src/net/online.cpp", "src/server/server.cpp", "src/save/save.cpp", "src/headless.cpp"]

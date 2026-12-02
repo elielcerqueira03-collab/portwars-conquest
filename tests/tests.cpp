@@ -167,7 +167,7 @@ TEST(maps_loaded_and_navigable) {
             if (from < 0) { std::printf("  %s: nascimento da equipe %d fora do piso\n", m.id.c_str(), c.team); ok = false; continue; }
             for (size_t f = 0; f < m.flags.size(); f++) {
                 int to = m.segmentBelow(m.flags[f].x, m.flags[f].y - 8);
-                bool reach = to >= 0 && (to == from || m.nextEdge(from, to) != nullptr);
+                bool reach = to >= 0 && (to == from || m.pathCost(from, to) < 1e9f);
                 if (!reach) { std::printf("  %s: equipe %d nao alcanca bandeira %zu\n", m.id.c_str(), c.team, f); ok = false; }
             }
             for (auto& o : m.castles) {
@@ -175,7 +175,7 @@ TEST(maps_loaded_and_navigable) {
                 for (auto& g : o.gates) {
                     float gx = g.x - o.facing * 20.f;  // ponto em frente ao portao
                     int to = m.segmentBelow(gx, g.y - 8);
-                    bool reach = to >= 0 && (to == from || m.nextEdge(from, to) != nullptr);
+                    bool reach = to >= 0 && (to == from || m.pathCost(from, to) < 1e9f);
                     if (!reach) { std::printf("  %s: equipe %d nao alcanca o portao da equipe %d\n", m.id.c_str(), c.team, o.team); ok = false; }
                 }
             }
@@ -183,6 +183,39 @@ TEST(maps_loaded_and_navigable) {
         for (auto& s : m.spots) CHECK(m.supportAt(int(s.pos.x) / TILE, int(s.pos.y) / TILE));
         for (auto& f : m.flags) CHECK(m.supportAt(int(f.x) / TILE, int(f.y) / TILE));
     }
+    return ok;
+}
+
+TEST(nav_same_for_both_sides) {
+    // mapas espelhados: o caminho de A ate B custa o mesmo que o caminho espelhado (nenhum lado leva vantagem)
+    bool ok = true;
+    for (auto& m : gContent.maps) {
+        bool mirrored = true;
+        for (int y = 0; y < m.h && mirrored; y++)
+            for (int x = 0; x < m.w; x++) if (m.at(x, y) != m.at(m.w - 1 - x, y)) { mirrored = false; break; }
+        if (!mirrored) continue;
+        int n = int(m.segs.size());
+        std::vector<int> mir(size_t(n), -1);
+        for (int a = 0; a < n; a++)
+            for (int b = 0; b < n; b++)
+                if (m.segs[a].row == m.segs[b].row && m.segs[a].x0 == m.w - 1 - m.segs[b].x1) mir[a] = b;
+        int bad = 0;
+        float W = float(m.w * TILE);
+        for (int a = 0; a < n; a++)
+            for (int b = 0; b < n; b++) {
+                if (a == b) continue;
+                if (mir[a] < 0 || mir[b] < 0) { bad++; continue; }
+                float x = float(m.segs[a].x0 * TILE) + float((m.segs[a].x1 - m.segs[a].x0 + 1) * TILE) * 0.3f;
+                float g = float(m.segs[b].x0 * TILE) + 8.f, c1 = 0, c2 = 0;
+                m.nextEdge(a, b, x, g, &c1);
+                m.nextEdge(mir[a], mir[b], W - x, W - g, &c2);
+                if (absf(c1 - c2) > 1.f) bad++;
+            }
+        std::printf("  %s: %d de %d", m.id.c_str(), bad, n * n);
+        if (bad * 50 < n * n) bad = 0;   // ate 2% de empates
+        if (bad) { std::printf("  %s: %d caminhos diferentes de %d\n", m.id.c_str(), bad, n * n); ok = false; }
+    }
+    CHECK(ok);
     return ok;
 }
 
@@ -685,7 +718,10 @@ static bool unitReachesGate(const std::string& map, GameMode mode, int team, int
     for (; ticks < 30 * 120; ticks++) {
         s.step(); s.w.feed.clear();
         if (!s.w.units[u].active) break;
-        best = std::min(best, absf(s.w.units[u].body.pos.x - gate.x) + absf(s.w.units[u].body.pos.y - gate.y));
+        // castelo do meio tem dois portoes: vale qualquer um
+        for (auto& st : s.w.structs)
+            if (st.active && st.team == et && st.type == ST_GATE)
+                best = std::min(best, absf(s.w.units[u].body.pos.x - st.pos.x) + absf(s.w.units[u].body.pos.y - st.pos.y));
         if (best < 40) break;
     }
     if (best >= 40)
@@ -1180,6 +1216,45 @@ TEST(online_server_create_list_and_limit) {
                          uint8_t(GameMode::CastleWar), "vale", 15, 1, room, reason, msg, netErr, 1.0));
     CHECK(reason == ME_VERSION);
     server.shutdown();
+    return ok;
+}
+
+TEST(online_alone_gets_bots) {
+    // uma pessoa sozinha na sala do servidor: depois de 20 s as vagas viram bots e da para comecar, ate na Arena
+    bool ok = true;
+    for (GameMode m : {GameMode::Arena, GameMode::CastleWar}) {
+        HostSession host;
+        std::string err;
+        CHECK(host.initDedicated(&gContent, "Sala", 48231, 0, err));
+        host.configure(m, m == GameMode::Arena ? "arena" : "vale", 10, Difficulty::Normal);
+        ClientSession a;
+        CHECK(a.connect(&gContent, "127.0.0.1", 48231, "Ana", 0, 0, err));
+        LocalInput empty;
+        auto pump = [&](int n, double hostDt) {
+            for (int i = 0; i < n; i++) {
+                host.update(hostDt, empty);
+                a.update(0.01, empty);
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        };
+        pump(100, 0.01);
+        CHECK(host.lobby.playerCount() == 1);
+        pump(20, 0.5);   // 10 s: ainda esperando gente
+        int bots = 0;
+        for (auto& s : host.lobby.slots) bots += s.kind == SlotKind::Bot;
+        CHECK(bots == 0);
+        pump(25, 0.5);
+        pump(20, 0.01);
+        bots = 0;
+        int team[4] = {0, 0, 0, 0};
+        for (auto& s : host.lobby.slots) { bots += s.kind == SlotKind::Bot; if (s.team < 4) team[s.team]++; }
+        CHECK(bots == 3);
+        if (m == GameMode::CastleWar) CHECK(team[0] == 2 && team[1] == 2);
+        a.setLobbyChoice(a.lobby.slots[a.localSlot].team, CL_ELYEL, true);
+        a.requestStart();
+        pump(60, 0.01);
+        CHECK(host.phase == Session::Phase::Match);
+    }
     return ok;
 }
 

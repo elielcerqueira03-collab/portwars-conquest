@@ -1,5 +1,7 @@
 // PortWars: Conquest - aplicacao: telas, sessao de jogo, interface e laco principal
 #pragma once
+#include <atomic>
+#include <memory>
 #include <memory>
 #include <string>
 #include <vector>
@@ -109,6 +111,16 @@ private:
     void createOnlineRoom();
     bool joinRoom(const std::string& hostAddr, uint16_t port);
     std::vector<std::string> mapsFor(GameMode m) const;
+    // estreia: modos e mapas escondidos em data/launch.json
+    bool modeVisible(GameMode m) const;
+    std::vector<GameMode> roomModes() const;      // modos de sala (rede local e online)
+    std::vector<GameMode> customModes() const;    // modos de "Partida personalizada"
+    std::vector<int> mainItems() const;
+    std::vector<int> playItems() const;
+    void loadLaunchConfig();
+    void openCustom();
+    // o botao Online so aparece com servidor respondendo (consulta em segundo plano)
+    void checkOnline(float dt);
     void hint(const std::string& s);
 
     // ---- partida (hud.cpp)
@@ -163,7 +175,7 @@ private:
     // menus
     int sel_ = 0;
     GameMode setupMode_ = GameMode::CastleWar;
-    int setupMap_ = 0, setupTime_ = 3, setupDiff_ = 1, setupClass_ = 0;
+    int setupMap_ = 0, setupTime_ = 1, setupDiff_ = 1, setupClass_ = 0;
     bool setupForLan_ = false, setupForOnline_ = false;
     bool onlineFlow_ = false, onlineOffline_ = false;
     std::string defaultServer_;
@@ -193,6 +205,13 @@ private:
     bool tutHero_ = false;       // a escolha de heroi aberta agora e a do tutorial
     int playAfterHero_ = 0;      // 1 Arena, 2 Castelos: comeca a partida depois de escolher o heroi
     int tutClass_ = 0;
+    std::vector<std::string> hiddenModes_, hiddenMaps_;
+    struct OnlineProbe { std::atomic<int> state{0}; std::atomic<bool> busy{false}; };   // 0 nao sei, 1 no ar, 2 fora do ar
+    std::shared_ptr<OnlineProbe> probe_ = std::make_shared<OnlineProbe>();
+    float probeT_ = 0;
+    bool onlineShown_ = false;
+    bool quickRoom_ = false;        // sala criada pelo Online rapido: comeca sozinha quando os bots completam
+    float quickStart_ = 0;
     bool quickOnline_ = false;   // Jogar online agora: entra na primeira sala aberta ou cria uma
     void startTutorial(int cls);
     void openTutorialHero(Screen back);

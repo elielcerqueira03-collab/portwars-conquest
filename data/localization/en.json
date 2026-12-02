@@ -1,4 +1,8 @@
 {
+  "crash.found": "The game closed by itself last time. See Report a problem.",
+  "crash.ready": "A crash report is saved. Copy includes it.",
+  "play.custom": "Custom match",
+  "desc.custom": "Castle war your way: pick the map, time limit, difficulty and hero.",
  "title.press": "Press A or START",
  "menu.play": "Play",
   "menu.lan": "LAN Multiplayer",
@@ -584,7 +588,7 @@
  "tut.done_title": "Which battle comes first?",
  "tut.to_menu": "Main menu",
  "tut.mode_arena": "Heroes only and lots of action. No troops or castles. First to 10 kills wins. About 5 minutes.",
- "tut.mode_castle": "Capture flags, recruit troops and break the enemy core. Use what you just learned. About 15 minutes.",
+ "tut.mode_castle": "Capture flags, recruit troops and break the enemy core. Use what you just learned. About 8 minutes.",
  "tut.mode_menu": "See the other modes, play online or change the controls.",
  "mast.tab0": "Numbers",
  "mast.tab": "Mastery",

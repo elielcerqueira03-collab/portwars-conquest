@@ -70,8 +70,6 @@ struct Map {
     std::vector<NavSeg> segs;
     std::vector<std::vector<NavEdge>> edges;
     std::vector<int16_t> segAt;     // celula (x + y*w) -> segmento cujo apoio e a linha y+1
-    std::vector<int16_t> nextHop;   // segs x segs
-    std::vector<uint16_t> hopEdge;  // indice da aresta usada
     std::vector<float> dist;        // custo do caminho
 
     float pixelW() const { return float(w * TILE); }
@@ -100,7 +98,10 @@ struct Map {
     int segmentBelow(float x, float y) const;
     // Altura (y dos pes) do chao abaixo de um ponto
     float groundBelow(float x, float y) const;
-    const NavEdge* nextEdge(int from, int to) const;
+    std::vector<float> edgeDist;    // arestas x segs: custo exato a partir do pouso de cada aresta ate cada segmento
+    std::vector<int> edgeBase;      // primeira aresta de cada segmento em edgeDist
+    // melhor saida do segmento para quem esta em x e quer chegar em gx (mesma escolha, espelhada, nos dois lados do mapa)
+    const NavEdge* nextEdge(int from, int to, float x, float gx, float* cost = nullptr) const;
     float pathCost(int from, int to) const;
 
     void buildNav();

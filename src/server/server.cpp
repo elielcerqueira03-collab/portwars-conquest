@@ -412,7 +412,7 @@ static ServerConfig loadConfig(const std::string& baseDir, const std::string& co
                 fr.name = r.str("name", "");
                 fr.mapId = r.str("mapId", "vale");
                 fr.mode = uint8_t(r.num("mode", 0));
-                fr.timeLimit = uint8_t(r.num("timeLimit", 15));
+                fr.timeLimit = uint8_t(r.num("timeLimit", 10));
                 fr.difficulty = uint8_t(r.num("difficulty", 1));
                 if (!fr.name.empty()) cfg.fixedRooms.push_back(fr);
             }

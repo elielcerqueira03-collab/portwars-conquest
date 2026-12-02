@@ -1,5 +1,6 @@
 #include "app.h"
-
+#include "core/crash.h"
+#include "portwars/version.h"
 #include <SDL.h>
 
 #include <cstdio>
@@ -41,6 +42,7 @@ bool App::init(int argc, char** argv) {
     paths = resolvePaths(dataArg, saveArg);
     logInit(joinPath(paths.save, "log.txt"));
     logInfo("PortWars: Conquest - dados em %s, gravacao em %s", paths.base.c_str(), paths.save.c_str());
+    crashInit(paths.save, PORTWARS_VERSION, SDL_GetPlatform());
     std::string warn;
     hadConfig_ = fileExists(joinPath(paths.save, "config.json"));
     loadSave(paths.save, settings, stats, warn);
@@ -65,6 +67,8 @@ bool App::init(int argc, char** argv) {
     input.init(&settings);
     applySettings();
     netInit();
+    loadLaunchConfig();
+    if (!crashRead(paths.save).empty()) toast(T("crash.found"), 7);
     localIps_ = localAddresses();
     if (!fatal_.empty()) return true;
     if (!initialScreen_.empty()) {
@@ -108,7 +112,7 @@ bool App::init(int argc, char** argv) {
             else logWarn("mapa invalido em --map: %s", demoMap_.c_str());
         }
         int cls = forcedHero_ >= 0 ? forcedHero_ : CL_ELYEL;
-        startLocalMatch(m, map, Difficulty::Normal, 15, cls, false, m == GameMode::Arena);
+        startLocalMatch(m, map, Difficulty::Normal, 10, cls, false, m == GameMode::Arena);
         if (host()) host()->sim.setBot(0, true);
     }
     if (initialScreen_ == "pause" && screen_ == Screen::Game) {
@@ -164,8 +168,10 @@ void App::go(Screen s) {
     prevScreen_ = screen_;
     screen_ = s;
     inPauseMenu_ = session && paused_ && (s == Screen::Settings || s == Screen::Controls);
+    crashNote(("tela " + std::to_string(int(s))).c_str());
     screenTime_ = 0;
     sel_ = 0;
+    if (s == Screen::Main || s == Screen::Play) onlineShown_ = !settings.onlineServer.empty() || probe_->state == 1;
     uiSelPos_ = 0.f;
     uiCardPos_ = 0.f;
     settingsTab_ = 0;
@@ -188,6 +194,7 @@ void App::go(Screen s) {
 
 void App::beginLoading(GameMode mode, const std::string& mapId) {
     loading_ = 0.65f;   // nunca pisca: minimo 0,6 s
+    crashNote((std::string("partida ") + modeMapTag(mode) + " " + mapId).c_str());
     const Map* mp = content.find(mapId);
     loadingMap_ = mp ? T(mp->nameKey.c_str()) : mapId;
     loadingMode_ = T(modeKey(mode));
@@ -229,6 +236,9 @@ void App::leaveSession() {
 
 void App::frame(float dt) {
     time_ += dt;
+    // desenvolvimento: PW_CRASH=1 derruba o jogo depois de 1 s (testa o relatorio de falha)
+    static const bool crashTest = std::getenv("PW_CRASH") != nullptr;
+    if (crashTest && time_ > 1.0) { volatile int* bad = nullptr; *bad = 1; }
     screenTime_ += dt;
     if (toastTime_ > 0) toastTime_ -= dt;
     if (transActive_) {

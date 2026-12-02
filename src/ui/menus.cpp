@@ -7,14 +7,18 @@
 #include "../app.h"
 #include "../core/loc.h"
 #include "../core/log.h"
+#include <algorithm>
+#include <thread>
+
+#include "../core/crash.h"
+#include "../core/json.h"
+#include "../core/paths.h"
 #include "../net/online.h"
 #include "portwars/version.h"
 
 static const int kTimes[] = {5, 10, 15, 20, 0};
 static const char* kDiffKeys[] = {"diff.easy", "diff.normal", "diff.hard"};
 static const char* kClassKeys[] = {"class.elyel", "class.yohann", "class.pedragon", "class.leonhart", "class.brunor", "class.vithur", "class.danyel", "class.carolyna"};
-static const GameMode kLanModes[] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop, GameMode::Arena};
-static constexpr int kLanModeCount = int(sizeof(kLanModes) / sizeof(kLanModes[0]));
 
 // linhas de cada aba (ids): 0 idioma 1 musica 2 efeitos 3 qualidade 4 particulas 5 parallax 6 fps 7 tremor 8 visual
 // 9 servidor 10 controles 11 voltar 12 escala 13 tela cheia 14 dicas 15 vibracao 16 texto maior 17 reduzir claroes 18 restaurar 19 WASD + mouse
@@ -63,8 +67,74 @@ static std::string describeAbility(const AbilityDef& a) {
 
 std::vector<std::string> App::mapsFor(GameMode m) const {
     std::vector<std::string> out;
-    for (auto& mp : content.maps) if (mp.supportsMode(modeMapTag(m))) out.push_back(mp.id);
+    for (auto& mp : content.maps)
+        if (mp.supportsMode(modeMapTag(m)) && std::find(hiddenMaps_.begin(), hiddenMaps_.end(), mp.id) == hiddenMaps_.end()) out.push_back(mp.id);
     return out;
+}
+
+void App::loadLaunchConfig() {
+    Json j;
+    std::string err;
+    if (!loadJsonFile(joinPath(paths.base, "data/launch.json"), j, err)) return;
+    for (auto& e : j["hiddenModes"].elements()) hiddenModes_.push_back(e.asString());
+    for (auto& e : j["hiddenMaps"].elements()) hiddenMaps_.push_back(e.asString());
+}
+
+bool App::modeVisible(GameMode m) const {
+    return std::find(hiddenModes_.begin(), hiddenModes_.end(), std::string(modeMapTag(m))) == hiddenModes_.end();
+}
+
+std::vector<GameMode> App::roomModes() const {
+    std::vector<GameMode> out;
+    for (GameMode m : {GameMode::CastleWar, GameMode::Arena, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop}) if (modeVisible(m)) out.push_back(m);
+    return out;
+}
+
+std::vector<GameMode> App::customModes() const {
+    std::vector<GameMode> out;
+    for (GameMode m : {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop}) if (modeVisible(m)) out.push_back(m);
+    return out;
+}
+
+// itens dos menus por numero fixo (0 jogar ... 2 online ...); o Online sai da lista sem servidor no ar
+std::vector<int> App::mainItems() const {
+    std::vector<int> v;
+    for (int i = 0; i < 9; i++) if (i != 2 || onlineShown_) v.push_back(i);
+    return v;
+}
+
+std::vector<int> App::playItems() const {
+    std::vector<int> v;
+    for (int i = 0; i < 5; i++) if (i != 2 || onlineShown_) v.push_back(i);
+    return v;
+}
+
+void App::openCustom() {
+    auto modes = customModes();
+    if (modes.size() != 1) { go(Screen::Modes); return; }
+    setupMode_ = modes[0];
+    setupForLan_ = false; setupForOnline_ = false;
+    setupMap_ = 0; setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
+    go(Screen::Setup);
+}
+
+void App::checkOnline(float dt) {
+    if ((screen_ == Screen::Main || screen_ == Screen::Play) && sel_ == 0) onlineShown_ = !settings.onlineServer.empty() || probe_->state == 1;
+    if (session) return;
+    probeT_ -= dt;
+    if (probeT_ > 0 || probe_->busy) return;
+    probeT_ = 20.f;
+    std::string h; uint16_t p = PW_MASTER_PORT;
+    if (!onlineTarget(h, p)) { probe_->state = 2; return; }
+    probe_->busy = true;
+    auto pr = probe_;
+    std::thread([pr, h, p]() {
+        MasterClient mc;
+        MasterStatus st;
+        std::string err;
+        pr->state = mc.status(h, p, PW_PROTOCOL, st, err, 2.0) ? 1 : 2;
+        pr->busy = false;
+    }).detach();
 }
 
 bool App::listNav(int& sel, int count) {
@@ -477,6 +547,7 @@ void App::createOnlineRoom() {
 void App::updateMenus(float dt) {
     // mola da faixa de selecao e suavizacao do carrossel
     float f = (float(sel_) - uiSelPos_) * 110.f - uiSelVel_ * 16.f;
+    checkOnline(dt);
     uiSelVel_ += f * dt;
     uiSelPos_ += uiSelVel_ * dt;
     uiCardPos_ += (float(sel_) - uiCardPos_) * std::min(1.f, dt * 10.f);
@@ -491,8 +562,8 @@ void App::updateMenus(float dt) {
             }
             break;
         case Screen::Main:
-            if (listNav(sel_, 9)) {
-                switch (sel_) {
+            if (listNav(sel_, int(mainItems().size()))) {
+                switch (mainItems()[size_t(sel_)]) {
                     case 0: go(Screen::Play); break;
                     case 1: go(Screen::Lan); break;
                     case 2: go(Screen::Online); break;
@@ -509,15 +580,16 @@ void App::updateMenus(float dt) {
         case Screen::Play: {
             int d = (input.repeat(P_RIGHT) ? 1 : input.repeat(P_LEFT) ? -1 : 0) +
                     (input.repeat(P_DOWN) ? 1 : input.repeat(P_UP) ? -1 : 0);
-            if (d) { sel_ = (sel_ + d + 50) % 5; audio.play("menu_move", 0.7f); }
+            const auto items = playItems();
+            if (d) { sel_ = (sel_ + d + int(items.size()) * 2) % int(items.size()); audio.play("menu_move", 0.7f); }
             if (input.pressed(P_A)) {
                 audio.play("menu_select", 0.8f);
-                switch (sel_) {
+                switch (items[size_t(sel_)]) {
                     // os dois modos principais primeiro; o resto fica em "Outros modos"
                     case 0: heroSel_ = settings.prefClass; playAfterHero_ = 1; heroReturn_ = Screen::Play; prevSetupSel_ = 0; go(Screen::HeroSelect); break;
                     case 1: heroSel_ = settings.prefClass; playAfterHero_ = 2; heroReturn_ = Screen::Play; prevSetupSel_ = 1; go(Screen::HeroSelect); break;
                     case 2: quickOnline_ = true; go(Screen::Online); break;
-                    case 3: go(Screen::Modes); break;
+                    case 3: openCustom(); break;
                     default: go(Screen::Main); break;
                 }
             }
@@ -525,11 +597,11 @@ void App::updateMenus(float dt) {
             break;
         }
         case Screen::Modes: {
-            if (listNav(sel_, 5)) {
-                static const GameMode gm[4] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
-                if (sel_ == 4) go(Screen::Play);
+            const auto gm = customModes();
+            if (listNav(sel_, int(gm.size()) + 1)) {
+                if (sel_ >= int(gm.size())) go(Screen::Play);
                 else {
-                    setupMode_ = gm[sel_];
+                    setupMode_ = gm[size_t(sel_)];
                     setupForLan_ = false; setupForOnline_ = false;
                     setupMap_ = 0; setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
                     go(Screen::Setup);
@@ -543,7 +615,8 @@ void App::updateMenus(float dt) {
                 if (sel_ == 0) {
                     if (SDL_OpenURL(kReportUrl) != 0) toast(T("report.open_fail"), 4);
                 } else if (sel_ == 1) {
-                    SDL_SetClipboardText(reportInfo(gfx, settings).c_str());
+                    SDL_SetClipboardText((reportInfo(gfx, settings) + crashRead(paths.save)).c_str());
+                    crashArchive(paths.save);
                     toast(T("report.copied"), 3);
                 } else go(Screen::Main);
             }
@@ -553,7 +626,7 @@ void App::updateMenus(float dt) {
         case Screen::TutorialEnd: {
             if (listNav(sel_, 3)) {
                 if (sel_ == 0) startLocalMatch(GameMode::Arena, "arena", Difficulty::Easy, 6, tutClass_, false, true);
-                else if (sel_ == 1) startLocalMatch(GameMode::CastleWar, "vale", Difficulty::Easy, 15, tutClass_, false);
+                else if (sel_ == 1) startLocalMatch(GameMode::CastleWar, "vale", Difficulty::Easy, 10, tutClass_, false);
                 else go(Screen::Main);
             }
             if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
@@ -570,8 +643,10 @@ void App::updateMenus(float dt) {
                 int r = sel_ - off;
                 if (setupRoom && sel_ == 0) {
                     int mi = 0;
-                    for (int k = 0; k < kLanModeCount; k++) if (kLanModes[k] == setupMode_) mi = k;
-                    setupMode_ = kLanModes[(mi + dx + kLanModeCount) % kLanModeCount];
+                    const auto modes = roomModes();
+                    const int nm = int(modes.size());
+                    for (int k = 0; k < nm; k++) if (modes[size_t(k)] == setupMode_) mi = k;
+                    if (nm) setupMode_ = modes[size_t((mi + dx + nm) % nm)];
                     setupMap_ = 0;
                 } else if (r == 0) { int n = std::max<int>(1, int(mapsFor(setupMode_).size())); setupMap_ = (setupMap_ + dx + n) % n; }
                 else if (r == 1) setupTime_ = (setupTime_ + dx + 5) % 5;
@@ -589,9 +664,9 @@ void App::updateMenus(float dt) {
                     if (setupForOnline_) createOnlineRoom();
                     else if (setupForLan_) createLanRoom();
                     else startLocalMatch(setupMode_, mp, Difficulty(setupDiff_), kTimes[setupTime_], setupClass_, false);
-                } else if (r == 5) go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Modes);
+                } else if (r == 5) go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : customModes().size() > 1 ? Screen::Modes : Screen::Play);
             }
-            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : Screen::Modes); audio.play("menu_back"); }
+            if (input.pressed(P_B)) { go(setupForLan_ ? Screen::Lan : setupForOnline_ ? Screen::Online : customModes().size() > 1 ? Screen::Modes : Screen::Play); audio.play("menu_back"); }
             break;
         }
         case Screen::Lan:
@@ -636,11 +711,14 @@ void App::updateMenus(float dt) {
                     auto rank = [](const RoomInfo& r) { return int(r.players) * 2 + (r.mode == uint8_t(GameMode::Arena) ? 1 : 0); };
                     for (auto& r : disc_.rooms)
                         if (!r.inMatch && r.protocol == PW_PROTOCOL && r.players > 0 && r.players < r.maxPlayers && (!best || rank(r) > rank(*best))) best = &r;
+                    quickRoom_ = false;
                     if (best) { if (joinRoom(best->address, best->port)) onlineFlow_ = true; break; }
                     setupMode_ = GameMode::Arena; setupMap_ = 0; setupTime_ = 1; setupDiff_ = 1; setupClass_ = settings.prefClass;
                     onlineRoomName_ = std::string(T("lobby.room_of")) + " " + playerName();
                     onlineRoomName_ = sanitizeName(onlineRoomName_, loadBadWords(paths.base));
                     if (onlineRoomName_.empty()) onlineRoomName_ = "Arena";
+                    quickRoom_ = true;
+                    quickStart_ = 0;
                     createOnlineRoom();
                     break;
                 }
@@ -649,7 +727,8 @@ void App::updateMenus(float dt) {
             if (input.pressed(P_Y) && configured) { disc_.rooms.clear(); disc_.ping(); }
             if (input.pressed(P_X) && configured) {
                 setupForOnline_ = true; setupForLan_ = false;
-                setupMode_ = GameMode::Arena;   // modo com menos gente para comecar setupMap_ = 0;
+                setupMode_ = GameMode::Arena;   // modo com menos gente para comecar
+                setupMap_ = 0;
                 setupClass_ = settings.prefClass; setupDiff_ = settings.prefDiff;
                 vk_.open(T("online.room_title"), "", 24, false);
                 go(Screen::OnlineName);
@@ -745,6 +824,22 @@ void App::updateMenus(float dt) {
             LobbyState& L = session->lobby;
             int me = session->localSlot;
             bool owner = session->isOwner();
+            // Online rapido: quando os bots completam a sala, a partida comeca sozinha em 3 s
+            if (quickRoom_ && owner && !h) {
+                int bots = 0;
+                for (auto& s : L.slots) if (s.kind == SlotKind::Bot) bots++;
+                std::string why;
+                if (bots > 0 && lobbyCanStart(L, &content, why, me)) {
+                    quickStart_ += dt;
+                    if (quickStart_ > 3.f) {
+                        quickRoom_ = false;
+                        localReady_ = true;
+                        session->setLobbyChoice(L.slots[me].team, L.slots[me].cls, true);
+                        session->requestStart();
+                    }
+                } else quickStart_ = 0;
+                if (input.pressed(P_X) || input.pressed(P_Y) || input.pressed(P_LEFT) || input.pressed(P_RIGHT)) quickStart_ = 0;
+            }
             if (owner) {
                 int rows = 9;  // 0 modo 1 mapa 2 tempo 3 dificuldade 4-7 vagas 8 iniciar
                 if (input.repeat(P_UP)) { lobbySel_ = (lobbySel_ + rows - 1) % rows; audio.play("menu_move", 0.6f); }
@@ -759,8 +854,10 @@ void App::updateMenus(float dt) {
                     for (int k = 0; k < 5; k++) if (kTimes[k] == L.timeLimit) ti = k;
                     if (lobbySel_ == 0) {
                         int m = 0;
-                        for (int k = 0; k < kLanModeCount; k++) if (kLanModes[k] == L.mode) m = k;
-                        GameMode nm = kLanModes[(m + dx + kLanModeCount) % kLanModeCount];
+                        const auto modes = roomModes();
+                        const int cnt = int(modes.size());
+                        for (int k = 0; k < cnt; k++) if (modes[size_t(k)] == L.mode) m = k;
+                        GameMode nm = cnt ? modes[size_t((m + dx + cnt) % cnt)] : L.mode;
                         auto nmaps = mapsFor(nm);
                         session->configureRoom(nm, nmaps.empty() ? L.mapId : nmaps[0], L.timeLimit, L.difficulty);
                     } else if (lobbySel_ == 1 && !maps.empty()) session->configureRoom(L.mode, maps[size_t((mi + dx + int(maps.size())) % int(maps.size()))], L.timeLimit, L.difficulty);
@@ -928,7 +1025,7 @@ void App::updateMenus(float dt) {
                 playAfterHero_ = 0;
                 if (tutHero_) { tutHero_ = false; startTutorial(heroSel_); break; }
                 if (after == 1) { startLocalMatch(GameMode::Arena, "arena", Difficulty(settings.prefDiff), 6, heroSel_, false, true); break; }
-                if (after == 2) { startLocalMatch(GameMode::CastleWar, "vale", Difficulty(settings.prefDiff), 15, heroSel_, false); break; }
+                if (after == 2) { startLocalMatch(GameMode::CastleWar, "vale", Difficulty(settings.prefDiff), 10, heroSel_, false); break; }
                 go(heroReturn_);
                 sel_ = back;
             }
@@ -1172,7 +1269,8 @@ void App::drawMenus() {
             if (gfx.logo) gfx.sprite(gfx.logo, 0, 0, 520, 190, 48, 24, false, 244, Color{}, 0, 238, 87);
             else { gfx.textUi(60, 44, "PortWars", 1, rgba(255, 217, 119), Align::Left); gfx.textUi(60, 76, "CONQUEST", 0, rgba(95, 216, 255), Align::Left); }
             gfx.fill(58, 128, 46, 2, rgba(255, 179, 71, 215));   // o logotipo ja nomeia o jogo: so o friso
-            for (int i = 0; i < 9; i++) {
+            const auto mItems = mainItems();
+            for (int i = 0; i < int(mItems.size()); i++) {
                 int y = 146 + i * 32;   // 9 itens cabem acima do rodape
                 hotItem(36, y - 8, 300, 32, &sel_, i);
                 float dy = std::max(-1.f, std::min(1.f, float(i) - uiSelPos_));
@@ -1183,10 +1281,10 @@ void App::drawMenus() {
                     gfx.sprite(gfx.uiKitTex, (UK_MARKER % 8) * 48, (UK_MARKER / 8) * 48, 48, 48,
                                26, y - 5 + bob, false, 255, Color{}, 0, 22, 22);
                 }
-                gfx.textUi(58 + shift, y, T(labels[i]), 1,
+                gfx.textUi(58 + shift, y, T(labels[mItems[size_t(i)]]), 1,
                            i == sel_ ? rgba(255, 244, 230) : rgba(206, 200, 230, 245), Align::Left, i != sel_);
             }
-            int k = std::max(0, std::min(8, sel_));
+            int k = mItems[size_t(clampi(sel_, 0, int(mItems.size()) - 1))];
             uiCard(348, 112, 258, 296, 238, 0.0);
             int ic = icons[k];
             int fav = clampi(settings.prefClass, 0, CL_COUNT - 1);
@@ -1210,11 +1308,13 @@ void App::drawMenus() {
             break;
         }
         case Screen::Play: {
-            static const char* keys[] = {"mode.arena", "mode.castle", "play.online", "play.modes", "menu.back"};
-            static const char* desc[] = {"desc.arena_main", "desc.castle_main", "desc.online_quick", "desc.modes", ""};
+            static const char* keys[] = {"mode.arena", "mode.castle", "play.online", "play.custom", "menu.back"};
+            static const char* desc[] = {"desc.arena_main", "desc.castle_main", "desc.online_quick", "desc.custom", ""};
             static const int icons[] = {UK_MODE_DUEL, UK_MODE_CASTLE, UK_SPARK, UK_MODE_FFA, UK_ARROW_L};
             uiHeader("PORTWARS · CONQUEST", T("ui.play.title"));
-            for (int i = 0; i < 5; i++) {
+            const auto pItems = playItems();
+            const int pn = int(pItems.size());
+            for (int i = 0; i < pn; i++) {
                 int y = 112 + i * 58;
                 hotItem(30, y - 12, 304, 50, &sel_, i);
                 bool s = i == sel_;
@@ -1226,9 +1326,9 @@ void App::drawMenus() {
                     gfx.sprite(gfx.uiKitTex, (UK_MARKER % 8) * 48, (UK_MARKER / 8) * 48, 48, 48,
                                22, y - 4 + bob, false, 255, Color{}, 0, 20, 20);
                 }
-                gfx.textUi(56 + shift, y, T(keys[i]), 1, s ? rgba(255, 244, 230) : rgba(154, 147, 184, 225), Align::Left, !s);
+                gfx.textUi(56 + shift, y, T(keys[pItems[size_t(i)]]), 1, s ? rgba(255, 244, 230) : rgba(154, 147, 184, 225), Align::Left, !s);
             }
-            int k = std::max(0, std::min(4, sel_));
+            int k = pItems[size_t(clampi(sel_, 0, pn - 1))];
             uiCard(354, 92, 256, 314, 238, 0.0);
             gfx.glow(414, 158, 54, k == 4 ? rgba(95, 216, 255) : rgba(255, 121, 168), 58);
             int ic = icons[k];
@@ -1239,16 +1339,22 @@ void App::drawMenus() {
             gfx.fill(376, 350, 208, 1, rgba(255, 121, 168, 85));
             gfx.textUi(376, 364, std::string(T("menu.player")) + ": " + playerName(), 0, rgba(191, 244, 255), Align::Left, false);
             if (k == 0) gfx.textUi(376, 328, T("play.reco"), 0, rgba(95, 216, 255), Align::Left, false);
-            for (int i = 0; i < 5; i++) gfx.fill(258 + i * 12, 416, i == sel_ ? 10 : 6, 3, i == sel_ ? rgba(255, 179, 71) : rgba(154, 147, 184, 130));
+            for (int i = 0; i < pn; i++) gfx.fill(258 + i * 12, 416, i == sel_ ? 10 : 6, 3, i == sel_ ? rgba(255, 179, 71) : rgba(154, 147, 184, 130));
             uiFooter(TK("hint.menu"));
             break;
         }
         case Screen::Modes: {
             uiHeader("PORTWARS · CONQUEST", T("play.modes"));
-            std::vector<std::string> it = {T("mode.castle"), T("mode.duel"), T("mode.ffa"), T("mode.coop"), T("menu.back")};
+            static const char* nm[5] = {"mode.castle", "mode.duel", "mode.ffa", "mode.coop", "menu.back"};
             static const char* ds[5] = {"desc.castle", "desc.duel", "desc.ffa", "desc.coop", "desc.modes"};
             static const int ic[5] = {UK_MODE_CASTLE, UK_MODE_DUEL, UK_MODE_FFA, UK_MODE_COOP, UK_ARROW_L};
-            int k = clampi(sel_, 0, 4);
+            static const GameMode gm[4] = {GameMode::CastleWar, GameMode::Duel, GameMode::FourKingdoms, GameMode::Coop};
+            std::vector<int> ids;
+            for (int i = 0; i < 4; i++) if (modeVisible(gm[i])) ids.push_back(i);
+            ids.push_back(4);
+            std::vector<std::string> it;
+            for (int id : ids) it.push_back(T(nm[id]));
+            int k = ids[size_t(clampi(sel_, 0, int(ids.size()) - 1))];
             drawList(it, sel_, 50, 118, 330, nullptr, 50);
             uiCard(414, 104, 196, 272, 236, 0.0);
             gfx.glow(512, 158, 44, rgba(95, 216, 255), 52);
@@ -1262,6 +1368,7 @@ void App::drawMenus() {
             std::vector<std::string> it = {T("report.open"), T("report.copy"), T("menu.back")};
             drawList(it, sel_, 50, 118, 300, nullptr, 46);
             uiCard(384, 104, 226, 272, 236, 0.0);
+            if (!crashRead(paths.save).empty()) gfx.textUi(50, 270, T("crash.ready"), 0, rgba(255, 217, 119), Align::Left, false);
             wrapText(gfx, T("report.help"), 400, 122, 194, 0, rgba(220, 216, 240), 12);
             gfx.textUi(UI_W / 2, 400, kReportShown, 0, rgba(95, 216, 255), Align::Center, false);
             uiFooter(TK("hint.menu"));

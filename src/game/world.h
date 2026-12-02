@@ -315,7 +315,7 @@ struct MatchSettings {
     GameMode mode = GameMode::CastleWar;
     Difficulty difficulty = Difficulty::Normal;
     std::string mapId = "vale";
-    int timeLimitMin = 15;        // 0 = sem limite
+    int timeLimitMin = 10;        // 0 = sem limite
     SlotConfig slots[MAX_HEROES];
     int unitCapOverride = 0;
     bool freeWaves = true;

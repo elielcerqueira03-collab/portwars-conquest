@@ -90,7 +90,7 @@ bool gatesDown(const World& w, int team) {
 float siegeStart(const World& w) { return siegeStartOf(float(w.settings.timeLimitMin * 60)); }
 bool dominant(const World& w, int team) {
     // maioria das bandeiras a partir dos 5 min, ou um portao inimigo derrubado (como o inibidor do LoL)
-    if (w.numFlags > 0 && w.time >= 300.f && w.teams[team].flags * 2 > w.numFlags) return true;
+    if (w.numFlags > 0 && w.time >= 210.f && w.teams[team].flags * 2 > w.numFlags) return true;
     for (int t = 0; t < MAX_TEAMS; t++) if (t != team && gatesDown(w, t)) return true;
     return false;
 }
@@ -359,14 +359,14 @@ static void freeWaves(World& w) {
         if (ts.waveTimer > 0) continue;
         // fim de partida: ondas mais frequentes para forcar o desfecho
         bool press = pressure(w, t);
-        ts.waveTimer = w.bal->freeWaveInterval * (press ? 0.6f : w.time > 480 ? 0.75f : 1.f);
+        ts.waveTimer = w.bal->freeWaveInterval * (press ? 0.6f : w.time > 330 ? 0.75f : 1.f);
         if (w.teamUnits(t) >= w.unitCap - 2) continue;  // deixa vagas para o recrutamento dos jogadores
         int c = ts.castle;
         if (c < 0) continue;
         Vec2 p = w.map->castles[size_t(c)].barracks;
         int waveNo = int(w.time / w.bal->freeWaveInterval);
         // ondas crescem a cada 5 minutos; a IA do cooperativo recebe reforcos conforme a dificuldade
-        int count = w.bal->freeWaveCount + int(w.time / 300.f);
+        int count = w.bal->freeWaveCount + int(w.time / 210.f);
         // quatro reinos: castelo do meio e atacado dos dois lados e ganha reforco
         if (w.settings.mode == GameMode::FourKingdoms && w.map->castles[size_t(c)].gates.size() > 1) count += 2;
         if (w.settings.mode == GameMode::Coop && ts.ai) count += 1 + int(w.settings.difficulty);
@@ -384,7 +384,7 @@ static void freeWaves(World& w) {
             int type = UT_SOLDIER;
             if (k == 1 && waveNo % 2 == 1) type = UT_ARCHER;
             if (k == 2) type = UT_SPEAR;
-            if (k == 0 && waveNo > 0 && waveNo % (w.time > 480 ? 2 : 4) == 0) type = UT_SIEGE;
+            if (k == 0 && waveNo > 0 && waveNo % (w.time > 330 ? 2 : 4) == 0) type = UT_SIEGE;
             int u = spawnUnit(w, type, t, -1, Vec2(p.x + float(k) * 8.f * w.map->castles[size_t(c)].facing, p.y));
             if (u >= 0) w.units[u].order = TroopOrder::Attack;
         }

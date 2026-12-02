@@ -46,7 +46,7 @@ static int chooseRecruit(World& w, const Hero& h, const BotParams& p) {
     // em vantagem (ou partida avancada) guarda ouro para maquinas de cerco
     bool ahead = et >= 0 && w.teams[h.team].flags > w.teams[et].flags;
     bool siegeReady = cd.buildSpeed > 1.5f || cd.attack < 16.f;
-    if ((nearGate || ahead || w.time > 300) && have[UT_SIEGE] < 2 && siegeReady) {
+    if ((nearGate || ahead || w.time > 210) && have[UT_SIEGE] < 2 && siegeReady) {
         if (g >= b.units[UT_SIEGE].cost) return UT_SIEGE;
         if (ahead || nearGate) return -1;
     }
@@ -108,7 +108,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             // guarda as duas ultimas vagas para maquinas de cerco quando a partida pede pressao no castelo
             int sieges = 0;
             for (auto& u : w.units) if (u.active && u.team == h.team && u.type == UT_SIEGE) sieges++;
-            bool wantSiege = P.smartRecruit && sieges < 2 && (w.time > 240 || w.teams[h.team].flags >= 2);
+            bool wantSiege = P.smartRecruit && sieges < 2 && (w.time > 170 || w.teams[h.team].flags >= 2);
             if (ut >= 0 && ut != UT_SIEGE && wantSiege && units >= w.unitCap - 2) ut = -1;
             if (ut >= 0) acts.push_back({ActionType::Recruit, uint8_t(ut), 0});
         }

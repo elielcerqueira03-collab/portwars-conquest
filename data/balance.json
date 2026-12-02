@@ -31,7 +31,7 @@
       "build": 30, "destroy": 50, "repairPer100": 10, "healPer100": 12
     }
   },
-  "castle": { "gateHp": 1200, "coreHp": 2500, "towerHp": 350, "fortifyUntil": 240, "fortifyMult": 0.4 },
+  "castle": { "gateHp": 1200, "coreHp": 2500, "towerHp": 350, "fortifyUntil": 150, "fortifyMult": 0.4 },
   "troops": { "unitCap": 14, "aggroRange": 110, "retreatHp": 0.25, "freeWaveInterval": 40, "freeWaveCount": 2 },
   "match": { "suddenDeath": 120 },
   "boss": {

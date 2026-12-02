@@ -1,4 +1,8 @@
 {
+  "crash.found": "O jogo fechou sozinho da última vez. Veja em Relatar problema.",
+  "crash.ready": "Há um relatório de falha. \"Copiar\" leva junto.",
+  "play.custom": "Partida personalizada",
+  "desc.custom": "Guerra de castelos do seu jeito: escolha o mapa, o tempo, a dificuldade e o herói.",
  "title.press": "Pressione A ou START",
  "menu.play": "Jogar",
   "menu.lan": "Multiplayer LAN",
@@ -584,7 +588,7 @@
  "tut.done_title": "Qual combate vem primeiro?",
  "tut.to_menu": "Menu principal",
  "tut.mode_arena": "Só heróis e muita ação. Sem tropas nem castelos. O primeiro a 10 abates vence. Dura uns 5 minutos.",
- "tut.mode_castle": "Capture bandeiras, recrute tropas e derrube o núcleo inimigo. Use o que acabou de aprender. Dura uns 15 minutos.",
+ "tut.mode_castle": "Capture bandeiras, recrute tropas e derrube o núcleo inimigo. Use o que acabou de aprender. Dura uns 8 minutos.",
  "tut.mode_menu": "Veja os outros modos, jogue online ou mude os controles.",
  "mast.tab0": "Números",
  "mast.tab": "Maestria",

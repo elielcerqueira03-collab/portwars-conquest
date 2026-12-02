@@ -31,7 +31,7 @@ struct LobbyState {
     std::string roomName;
     GameMode mode = GameMode::CastleWar;
     std::string mapId = "vale";
-    int timeLimit = 15;
+    int timeLimit = 10;
     Difficulty difficulty = Difficulty::Normal;
     LobbySlot slots[MAX_HEROES];
     bool inMatch = false;
@@ -113,6 +113,7 @@ public:
     bool networked() const override { return net_; }
     bool isOwner() const override { return !dedicated_ || ownerSlot() == localSlot; }
     int maxPlayers() const;
+    void fillWhenAlone(double dt);
     int smallerTeam(int except) const;   // time (0/1) com menos herois, sem contar a vaga 'except'
     Sim sim;
     uint16_t port() const { return port_; }
@@ -134,6 +135,7 @@ private:
     uint16_t port_ = PW_DEFAULT_PORT;
     std::string hostName_;
     double acc_ = 0, lobbyTimer_ = 0, endTimer_ = -1;
+    double aloneT_ = 0;   // servidor: ha quanto tempo so ha uma pessoa na sala
     Snapshot prev_, cur_;
     std::vector<GameEvent> netEvents_;
     std::deque<InputCmd> inq_[MAX_HEROES];

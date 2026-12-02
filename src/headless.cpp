@@ -18,7 +18,7 @@ namespace {
 struct Args {
     std::string role, mode = "castle", map = "vale", connect = "127.0.0.1", name = "Bot", result, data, difficulty = "normal";
     std::string online, roomCreate, roomJoin;
-    int port = PW_DEFAULT_PORT, discPort = PW_DISCOVERY_PORT, wait = 0, timeLimit = 15;
+    int port = PW_DEFAULT_PORT, discPort = PW_DISCOVERY_PORT, wait = 0, timeLimit = 10;
     double maxSeconds = 0, quitAfter = 0, startDelay = 0;
     uint32_t seed = 1234, token = 0;
     bool autoplay = true, discover = false, trace = false, ownerStart = false;
@@ -135,12 +135,15 @@ int runLocal(const Args& a, const Content& content) {
     ms.mapId = a.map;
     ms.difficulty = parseDiff(a.difficulty);
     ms.timeLimitMin = a.timeLimit;
+    // medicao de equilibrio: bit 0 troca as composicoes, bit 1 troca a equipe dos slots
+    const int swapBits = std::getenv("PW_SWAP") ? std::atoi(std::getenv("PW_SWAP")) : 0;
     int teams = ms.mode == GameMode::FourKingdoms ? 4 : 2;
     for (int i = 0; i < MAX_HEROES; i++) {
         if (ms.mode == GameMode::Duel && i >= 2) break;
         SlotConfig& c = ms.slots[i];
-        c.used = true; c.bot = true; c.cls = uint8_t((i * 3 + a.seed) % CL_COUNT);
+        c.used = true; c.bot = true; c.cls = uint8_t((((swapBits & 1) ? (i ^ 2) : i) * 3 + a.seed) % CL_COUNT);
         c.team = uint8_t(ms.mode == GameMode::FourKingdoms ? i : (ms.mode == GameMode::Duel ? i : (i < 2 ? 0 : 1)));
+        if ((swapBits & 2) && ms.mode == GameMode::CastleWar) { c.team = uint8_t(1 - c.team); }
         c.name = "Bot" + std::to_string(i);
     }
     (void)teams;
