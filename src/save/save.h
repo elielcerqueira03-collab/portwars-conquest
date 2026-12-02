@@ -27,6 +27,8 @@ struct Settings {
     int buttons[GA_COUNT];          // botao do SDL_GameController para cada acao (-1 = sem botao)
     int prefMode = 0, prefMap = 0, prefTime = 15, prefDiff = 1, prefClass = 0;
     int cosmetic = 0;
+    int skin = 0;                   // cor de maestria
+    uint8_t look() const { return uint8_t((cosmetic & 3) | (skin << 2)); }
     bool tutorialDone = false;
     bool firstRunDone = false;      // primeira execucao concluida (idioma/nome/tutorial)
     uint32_t lastToken = 0;         // reconexao a ultima sala
@@ -43,9 +45,16 @@ struct Stats {
     int matches = 0, wins = 0, losses = 0, kills = 0, deaths = 0, assists = 0, captures = 0, builds = 0, destroys = 0;
     double playSeconds = 0;
     uint32_t achievements = 0;
+    int heroXp[8] = {};             // maestria: experiencia acumulada com cada heroi
+    int heroWins[8] = {};
     bool has(int a) const { return (achievements >> a) & 1u; }
 };
 
+constexpr int MASTERY_MAX = 10, SKIN_COUNT = 6;   // cor 0 = original
+int masteryNeed(int level);                       // experiencia total para chegar ao nivel (1 = 0)
+int masteryLevel(int xp);
+int masteryTitle(int level);                      // 0 recruta, 1 guerreiro, 2 veterano, 3 mestre, 4 lenda
+bool skinUnlocked(const Stats& s, int skin);      // niveis 2, 4, 6, 8 e 10 com qualquer heroi
 const char* achievementKey(int a);
 int cosmeticForAchievement(int a);   // cosmetico liberado (0 = nenhum)
 bool cosmeticUnlocked(const Stats& s, int cosmetic);

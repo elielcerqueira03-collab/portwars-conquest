@@ -1,6 +1,6 @@
 {
-  "hp": 68,
-  "attack": 14.2,
+  "hp": 58,
+  "attack": 14.8,
   "speed": 86,
   "defense": 7,
   "jump": 395,
@@ -34,7 +34,7 @@
       "active": 0.06,
       "recovery": 0.24,
       "cooldown": 3.5,
-      "damage": 1.5,
+      "damage": 1.76,
       "speed": 260,
       "moveMult": 0.3
     },
@@ -45,7 +45,7 @@
       "active": 0.1,
       "recovery": 0.25,
       "cooldown": 9.0,
-      "damage": 0.6,
+      "damage": 0.42,
       "duration": 3.5,
       "moveMult": 0.2
     },

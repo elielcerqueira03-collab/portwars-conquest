@@ -1,8 +1,8 @@
 {
-  "hp": 138,
-  "attack": 26.0,
+  "hp": 141,
+  "attack": 26.5,
   "speed": 88,
-  "defense": 25,
+  "defense": 29,
   "jump": 390,
   "buildSpeed": 1.0,
   "buildCost": 1.0,
@@ -32,7 +32,7 @@
       "active": 0.42,
       "recovery": 0.24,
       "cooldown": 6.0,
-      "damage": 1.7,
+      "damage": 1.1,
       "dashSpeed": 230,
       "moveMult": 0.0
     },
@@ -43,7 +43,7 @@
       "active": 0.55,
       "recovery": 0.25,
       "cooldown": 9.0,
-      "damage": 0.8,
+      "damage": 0.79,
       "moveMult": 0.5
     },
     "special": {

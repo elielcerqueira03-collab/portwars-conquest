@@ -1,5 +1,6 @@
 #include "save.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "../core/json.h"
@@ -26,6 +27,19 @@ void Settings::resetButtons() {
     buttons[GA_DASH] = -1;          // padrao: toque duplo na direcao (remapeavel)
 }
 
+int masteryNeed(int level) { return level <= 1 ? 0 : 60 * (level - 1) + 30 * (level - 1) * (level - 2); }
+int masteryLevel(int xp) {
+    int l = 1;
+    while (l < MASTERY_MAX && xp >= masteryNeed(l + 1)) l++;
+    return l;
+}
+int masteryTitle(int l) { return l >= 10 ? 4 : l >= 8 ? 3 : l >= 5 ? 2 : l >= 3 ? 1 : 0; }
+bool skinUnlocked(const Stats& s, int skin) {
+    if (skin <= 0) return skin == 0;
+    if (skin >= SKIN_COUNT) return false;
+    for (int x : s.heroXp) if (masteryLevel(x) >= skin * 2) return true;
+    return false;
+}
 const char* achievementKey(int a) {
     static const char* k[ACH_COUNT] = {"ach.first_win", "ach.kills10", "ach.builder", "ach.conqueror", "ach.veteran", "ach.core", "ach.tutorial"};
     return (a >= 0 && a < ACH_COUNT) ? k[a] : "?";
@@ -77,6 +91,7 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             st.prefTime = int(j.num("prefTime", 15)); st.prefDiff = int(j.num("prefDiff", 1));
             st.prefClass = int(j.num("prefClass", 0));
             st.cosmetic = int(j.num("cosmetic", 0));
+            st.skin = int(j.num("skin", 0));
             st.tutorialDone = j.flag("tutorialDone", false);
             st.firstRunDone = j.flag("firstRunDone", st.firstRunDone);
             st.lastToken = uint32_t(j.num("lastToken", 0));
@@ -103,12 +118,19 @@ bool loadSave(const std::string& dir, Settings& st, Stats& stats, std::string& w
             stats.captures = int(j.num("captures")); stats.builds = int(j.num("builds")); stats.destroys = int(j.num("destroys"));
             stats.playSeconds = j.num("playSeconds");
             stats.achievements = uint32_t(j.num("achievements"));
+            const Json& hx = j["heroXp"];
+            const Json& hw = j["heroWins"];
+            for (int i = 0; i < 8; i++) {
+                if (hx.isArray() && i < int(hx.size())) stats.heroXp[i] = std::max(0, std::min(1000000, int(hx.at(size_t(i)).asNumber(0))));
+                if (hw.isArray() && i < int(hw.size())) stats.heroWins[i] = std::max(0, int(hw.at(size_t(i)).asNumber(0)));
+            }
         } else {
             warn += (warn.empty() ? "" : "; ") + std::string("stats.json corrompido; estatisticas zeradas");
             backupCorrupt(sp);
         }
     }
     if (!cosmeticUnlocked(stats, st.cosmetic)) st.cosmetic = 0;
+    if (!skinUnlocked(stats, st.skin)) st.skin = 0;
     return true;
 }
 
@@ -140,6 +162,7 @@ bool saveSettings(const std::string& dir, const Settings& st) {
     j.set("prefDiff", Json::number(st.prefDiff));
     j.set("prefClass", Json::number(st.prefClass));
     j.set("cosmetic", Json::number(st.cosmetic));
+    j.set("skin", Json::number(st.skin));
     j.set("tutorialDone", Json::boolean(st.tutorialDone));
     j.set("firstRunDone", Json::boolean(st.firstRunDone));
     j.set("lastToken", Json::number(double(st.lastToken)));
@@ -158,5 +181,8 @@ bool saveStats(const std::string& dir, const Stats& s) {
     j.set("captures", Json::number(s.captures)); j.set("builds", Json::number(s.builds)); j.set("destroys", Json::number(s.destroys));
     j.set("playSeconds", Json::number(s.playSeconds));
     j.set("achievements", Json::number(double(s.achievements)));
+    Json hx = Json::array(), hw = Json::array();
+    for (int i = 0; i < 8; i++) { hx.push(Json::number(s.heroXp[i])); hw.push(Json::number(s.heroWins[i])); }
+    j.set("heroXp", hx); j.set("heroWins", hw);
     return writeTextFileAtomic(joinPath(dir, "stats.json"), j.dump(2));
 }

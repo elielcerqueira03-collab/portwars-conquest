@@ -33,6 +33,7 @@ static std::vector<Blocker> gBlockers;
 
 bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX, float band) {
     if (f < 0 || f >= n || owners[f] != NO_TEAM) return false;
+    if (band < 0) return true;   // quatro reinos: todas as bandeiras ficam livres
     float df = xs[f] - castleX;
     for (int g = 0; g < n; g++) {
         if (g == f) continue;
@@ -47,6 +48,7 @@ bool flagCapturable(int f, int team, const uint8_t* owners, const float* xs, con
 
 bool flagRetakeable(int f, int team, const uint8_t* owners, const float* xs, const float* ys, int n, float castleX, float band) {
     if (f < 0 || f >= n || owners[f] == NO_TEAM || owners[f] == team) return false;
+    if (band < 0) return true;
     float df = xs[f] - castleX;
     for (int g = 0; g < n; g++) {
         if (g == f) continue;
@@ -67,7 +69,7 @@ bool canCapture(const World& w, int f, int team) {
     float xs[MAX_FLAGS], ys[MAX_FLAGS];
     for (int i = 0; i < w.numFlags; i++) { owners[i] = w.flags[i].owner; xs[i] = w.flags[i].pos.x; ys[i] = w.flags[i].pos.y; }
     const CastleDef& cd = w.map->castles[size_t(c)];
-    return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->lanes.empty() ? 0.f : 96.f);
+    return flagCapturable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->flagBand());
 }
 bool canRetake(const World& w, int f, int team) {
     if (f < 0 || f >= w.numFlags || w.flags[f].owner == NO_TEAM || w.flags[f].owner == team) return false;
@@ -77,7 +79,7 @@ bool canRetake(const World& w, int f, int team) {
     float xs[MAX_FLAGS], ys[MAX_FLAGS];
     for (int i = 0; i < w.numFlags; i++) { owners[i] = w.flags[i].owner; xs[i] = w.flags[i].pos.x; ys[i] = w.flags[i].pos.y; }
     const CastleDef& cd = w.map->castles[size_t(c)];
-    return flagRetakeable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->lanes.empty() ? 0.f : 96.f);
+    return flagRetakeable(f, team, owners, xs, ys, w.numFlags, (cd.x1 + cd.x2) * 0.5f, w.map->flagBand());
 }
 bool gatesDown(const World& w, int team) {
     if (team < 0 || team >= MAX_TEAMS || !w.teams[team].active || w.teams[team].eliminated) return false;
@@ -85,6 +87,7 @@ bool gatesDown(const World& w, int team) {
     for (auto& s : w.structs) if (s.active && s.team == team && (s.type == ST_GATE || s.type == ST_REINFGATE)) return false;
     return true;
 }
+float siegeStart(const World& w) { return siegeStartOf(float(w.settings.timeLimitMin * 60)); }
 bool dominant(const World& w, int team) {
     // maioria das bandeiras a partir dos 5 min, ou um portao inimigo derrubado (como o inibidor do LoL)
     if (w.numFlags > 0 && w.time >= 300.f && w.teams[team].flags * 2 > w.numFlags) return true;
@@ -94,7 +97,7 @@ bool dominant(const World& w, int team) {
 bool pressure(const World& w, int team) {
     if (team < 0 || team >= MAX_TEAMS) return false;
     if (dominant(w, team)) return true;
-    if (w.time < FINAL_PHASE_TIME) return false;
+    if (w.time < siegeStart(w)) return false;
     // fase final: so quem nao esta atras em bandeiras recebe ondas de elite (desempata a partida)
     for (int t = 0; t < MAX_TEAMS; t++)
         if (t != team && w.teams[t].active && !w.teams[t].eliminated && w.teams[t].flags > w.teams[team].flags) return false;
@@ -271,9 +274,14 @@ static void updateFlags(World& w) {
         for (int t = 0; t < MAX_TEAMS; t++) if (cnt[t] > 0) { present++; T = t; }
         fl.contested = present >= 2;
         if (present == 1 && fl.owner != NO_TEAM) {
-            bool reopen = w.time >= b.comebackAfter && T != fl.owner && w.teams[T].active &&
-                          w.teams[T].flags < w.teams[fl.owner].flags && canRetake(w, f, T);
-            if (!reopen) { fl.capTeam = fl.owner; fl.progress = 1.f; present = -1; }
+            // bandeira da frente troca de dono a qualquer momento depois do comeco (virada)
+            bool reopen = w.time >= b.comebackAfter && T != fl.owner && w.teams[T].active && canRetake(w, f, T);
+            if (!reopen) present = -1;
+        }
+        if (fl.owner != NO_TEAM && present <= 0) {   // ninguem atacando: a bandeira volta a ficar firme
+            fl.capTeam = fl.owner;
+            fl.progress = std::min(1.f, fl.progress + SIM_DT * b.captureDecay);
+            continue;
         }
         if (present == 1 && fl.owner == NO_TEAM && !canCapture(w, f, T)) present = -1;
         if (present == 1) {
@@ -316,7 +324,7 @@ static void updateFlags(World& w) {
     for (int f = 0; f < w.numFlags; f++) if (w.flags[f].owner != NO_TEAM) w.teams[w.flags[f].owner].flags++;
     // aviso unico quando a equipe entra em dominio (ondas de elite e portoes inimigos frageis)
     for (int t = 0; t < MAX_TEAMS; t++)
-        if (w.teams[t].active && !w.teams[t].eliminated && !w.teams[t].dominanceAnnounced && w.time < FINAL_PHASE_TIME && dominant(w, t)) {
+        if (w.teams[t].active && !w.teams[t].eliminated && !w.teams[t].dominanceAnnounced && w.time < siegeStart(w) && dominant(w, t)) {
             w.teams[t].dominanceAnnounced = true;
             GameEvent fe; fe.type = EV_DOMINATION; fe.a = uint8_t(t);
             w.feed.push_back(fe);
@@ -359,6 +367,8 @@ static void freeWaves(World& w) {
         int waveNo = int(w.time / w.bal->freeWaveInterval);
         // ondas crescem a cada 5 minutos; a IA do cooperativo recebe reforcos conforme a dificuldade
         int count = w.bal->freeWaveCount + int(w.time / 300.f);
+        // quatro reinos: castelo do meio e atacado dos dois lados e ganha reforco
+        if (w.settings.mode == GameMode::FourKingdoms && w.map->castles[size_t(c)].gates.size() > 1) count += 2;
         if (w.settings.mode == GameMode::Coop && ts.ai) count += 1 + int(w.settings.difficulty);
         // mapa com rotas: um grupo por rota em cada onda
         int nl = std::max(1, int(w.map->lanes.size()));
@@ -428,6 +438,29 @@ static void checkArenaVictory(World& w) {
     }
 }
 
+// Cerco final: quem esta atras em bandeiras perde vida do nucleo aos poucos, ate cair
+static void updateSiege(World& w) {
+    if (w.state != MatchState::Playing || w.numFlags == 0 || w.settings.mode == GameMode::Arena || w.settings.mode == GameMode::Training) return;
+    if (w.time < siegeStart(w)) return;
+    int best = 0;
+    for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && !w.teams[t].eliminated) best = std::max(best, w.teams[t].flags);
+    const bool ffa = w.settings.mode == GameMode::FourKingdoms;   // quatro reinos: queima so o ultimo colocado
+    int worst = 99;
+    for (int t = 0; t < MAX_TEAMS; t++) if (w.teams[t].active && !w.teams[t].eliminated) worst = std::min(worst, w.teams[t].flags);
+    float span = w.settings.timeLimitMin > 0 ? float(w.settings.timeLimitMin * 60) * SIEGE_BURN : SIEGE_UNLIMITED * 0.5f;
+    for (int t = 0; t < MAX_TEAMS; t++) {
+        TeamState& ts = w.teams[t];
+        const bool middle = ffa && ts.castle >= 0 && w.map->castles[size_t(ts.castle)].gates.size() > 1;
+        int lead = best - ts.flags - (middle ? 1 : 0), ci = ts.coreStruct;
+        if (ffa && ts.flags > worst) continue;
+        if (!ts.active || ts.eliminated || lead <= 0 || ci < 0 || !w.structs[ci].active || w.structs[ci].team != t) continue;
+        Structure& s = w.structs[ci];
+        s.hp -= s.maxHp / span * (1.f + 0.35f * float(lead - 1)) * SIM_DT;
+        if (ts.coreAlarm <= 0) { w.emit(EV_CORE_ALARM, s.pos.x, s.pos.y, s.team, s.type); ts.coreAlarm = 8.f; }
+        if (s.hp <= 0) { s.active = false; w.emit(EV_STRUCT_DIE, s.pos.x, s.pos.y, s.type, s.team); }
+    }
+}
+
 static void checkVictory(World& w) {
     if (w.state == MatchState::Ended) return;
     if (w.settings.mode == GameMode::Arena) { checkArenaVictory(w); return; }
@@ -491,7 +524,7 @@ void Sim::step() {
     w.tick++;
     float prevTime = w.time;
     w.time += SIM_DT;
-    if (prevTime < FINAL_PHASE_TIME && w.time >= FINAL_PHASE_TIME) {
+    if (w.settings.mode != GameMode::Arena && w.settings.mode != GameMode::Training && prevTime < siegeStart(w) && w.time >= siegeStart(w)) {
         GameEvent fe; fe.type = EV_FINAL_PHASE;
         w.feed.push_back(fe);
     }
@@ -602,5 +635,6 @@ void Sim::step() {
         updateEconomy(w);
         freeWaves(w);
     }
+    updateSiege(w);
     checkVictory(w);
 }

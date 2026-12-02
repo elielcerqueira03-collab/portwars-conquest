@@ -57,6 +57,7 @@ struct Map {
     std::vector<uint8_t> back;                   // parede de fundo (0 nada, 1 caverna, 2 tijolo, 3 madeira)
     std::vector<uint8_t> water;                  // agua decorativa (1 superficie, 2 funda, 3 cachoeira)
     std::vector<std::vector<Vec2>> lanes;        // rotas das tropas (pontos da esquerda para a direita)
+    float flagBand() const { return castles.size() > 2 ? -1.f : lanes.empty() ? 0.f : 96.f; }   // regra de ordem das bandeiras
     std::vector<PortalDef> portals;
     std::vector<PadDef> pads;
     std::vector<TrapDef> traps;

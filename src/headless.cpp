@@ -139,7 +139,7 @@ int runLocal(const Args& a, const Content& content) {
     for (int i = 0; i < MAX_HEROES; i++) {
         if (ms.mode == GameMode::Duel && i >= 2) break;
         SlotConfig& c = ms.slots[i];
-        c.used = true; c.bot = true; c.cls = uint8_t(i % CL_COUNT);
+        c.used = true; c.bot = true; c.cls = uint8_t((i * 3 + a.seed) % CL_COUNT);
         c.team = uint8_t(ms.mode == GameMode::FourKingdoms ? i : (ms.mode == GameMode::Duel ? i : (i < 2 ? 0 : 1)));
         c.name = "Bot" + std::to_string(i);
     }

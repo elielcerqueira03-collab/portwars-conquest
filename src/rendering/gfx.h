@@ -142,6 +142,7 @@ public:
     SDL_Texture* heroes32 = nullptr;
     // herois v3 (tools/art/hero_v3.py): folha propria por heroi, celulas 40x40, 48 quadros, 1 linha por equipe
     SDL_Texture* heroesV3[CL_COUNT] = {};
+    SDL_Texture* landmarks = nullptr;        // marco de cada mapa (tools/art/landmarks.py), celulas de 192x176
     SDL_Texture* heroesAir[CL_COUNT] = {};   // poderes usados no ar (tools/art/hero_air.py), opcional: colunas HeroAirFrame
     int heroesV3Cell[CL_COUNT] = {};      // lado da celula de cada folha v3 (altura da folha / 4 equipes)
     SDL_Texture* splash[CL_COUNT] = {};   // arte de menu (heroes/<id>/splash.png), opcional

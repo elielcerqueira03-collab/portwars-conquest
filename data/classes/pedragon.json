@@ -1,6 +1,6 @@
 {
-  "hp": 141,
-  "attack": 16.8,
+  "hp": 129,
+  "attack": 16.5,
   "speed": 72,
   "defense": 35,
   "jump": 369,
@@ -32,7 +32,7 @@
       "active": 0.1,
       "recovery": 0.35,
       "cooldown": 4.5,
-      "damage": 1.2,
+      "damage": 0.84,
       "moveMult": 0.1
     },
     "skill2": {
@@ -41,7 +41,7 @@
       "startup": 0.2,
       "active": 0.1,
       "recovery": 0.3,
-      "cooldown": 9.0,
+      "cooldown": 9.9,
       "radius": 70,
       "duration": 3.0,
       "moveMult": 0.2

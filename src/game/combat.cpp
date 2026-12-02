@@ -231,6 +231,7 @@ bool damageStruct(World& w, int idx, DmgInfo d) {
     if (w.time < b.fortifyUntil && (s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE || s.type == ST_CTOWER)) amt *= b.fortifyMult;
     // dominio do mapa ou fase final: portoes e nucleo ficam frageis
     if ((s.type == ST_GATE || s.type == ST_REINFGATE || s.type == ST_CORE) && d.team < MAX_TEAMS && pressure(w, d.team)) amt *= 2.0f;
+    if (w.settings.mode == GameMode::FourKingdoms && castleOfTeam(w, s.team) >= 0 && w.map->castles[size_t(castleOfTeam(w, s.team))].gates.size() > 1) amt *= 0.4f;
     if (amt < 1) amt = 1;
     s.hp -= amt;
     s.hurtFlash = 0.15f;

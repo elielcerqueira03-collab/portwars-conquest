@@ -125,6 +125,7 @@ void botArena(World& w, int slot, BotBrain* brains, InputCmd& out);   // IA de l
 // utilitarios
 bool canCapture(const World& w, int flag, int team);   // bandeira neutra na frente de avanco da equipe
 bool canRetake(const World& w, int flag, int team);    // bandeira inimiga retomavel apos o comeback
+float siegeStart(const World& w);
 bool dominant(const World& w, int team);               // maioria das bandeiras (5 min+) ou portao inimigo derrubado
 bool gatesDown(const World& w, int team);              // castelo sem nenhum portao de pe
 bool pressure(const World& w, int team);               // dominio ou fase final: ondas de elite e portoes frageis

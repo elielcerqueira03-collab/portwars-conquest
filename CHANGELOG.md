@@ -1,5 +1,18 @@
 # Changelog
 
+## Não lançado: Castelos com final, equilíbrio, marcos e maestria (2026-12-02)
+
+- **Cerco final:** depois de 60% do tempo, o núcleo de quem tem menos bandeiras queima até cair. Em 48 partidas de bots no Vale, o núcleo caiu em 43.
+- **Virada:** a partir de 1min30, a bandeira da frente pode ser tomada do inimigo.
+- **Quatro reinos:** todas as bandeiras ficam livres, e os dois castelos do meio ganham reforço. Os times do meio ainda vencem pouco.
+- **Equilíbrio:** pares de heróis com mais de 80% de vitória (duelos de bots) caíram de 14 para 3, de 28.
+- **Bots:** recuam em desvantagem, defendem bandeiras, ajudam aliados e usam dash para chegar perto.
+- **Briga mais clara:** golpes seguidos somam num número só, nomes não se sobrepõem e bots aliados ficam sem nome.
+- **Marcos:** moinho (Vale), árvore anciã (Floresta), cristal (Santuário), cabeça de colosso (Ruínas) e portal das espadas (Arena).
+- **Maestria:** nível de 1 a 10 por herói, 5 títulos e 5 cores para liberar.
+- **Menu principal:** mostra o herói favorito e tem textos mais claros.
+- **Rede:** protocolo 9. Versões anteriores não conectam.
+
 ## Não lançado: primeiros minutos, música nova, mouse e toque (2026-12-02)
 
 - **Começo mais simples:** a tela Jogar mostra Arena, Castelos e Jogar online agora. Os demais ficam em Outros modos. Salas online novas abrem em Arena.

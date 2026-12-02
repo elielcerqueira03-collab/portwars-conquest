@@ -289,7 +289,9 @@ struct Boss {
     Rect rect() const { return Rect(pos.x - w * 0.5f, pos.y - h, w, h); }
 };
 
-constexpr float FINAL_PHASE_TIME = 720.f;   // 12 min: fase final com cerco automatico
+// Cerco final: comeca em 60% do tempo da partida (10 min sem limite). O nucleo de quem tem menos bandeiras queima.
+constexpr float SIEGE_FRAC = 0.6f, SIEGE_UNLIMITED = 600.f, SIEGE_BURN = 0.32f;
+inline float siegeStartOf(float limitSec) { return limitSec > 0.f ? limitSec * SIEGE_FRAC : SIEGE_UNLIMITED; }
 
 // Regra das bandeiras (estilo torres do LoL): uma bandeira capturada nunca muda de dono, e a
 // equipe so captura a bandeira neutra que esta na sua frente de avanco (todas as bandeiras

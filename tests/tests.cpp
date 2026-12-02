@@ -93,7 +93,7 @@ TEST(balance_loaded) {
     CHECK(CL_COUNT == 8);
     // identidade (os numeros exatos saem da arena de balanceamento: tools/balance_arena.py)
     for (int c = 0; c < CL_COUNT; c++) {
-        CHECK(b.classes[c].hp >= 60 && b.classes[c].hp <= 200 && b.classes[c].attack >= 10 && b.classes[c].attack <= 30);
+        CHECK(b.classes[c].hp >= 55 && b.classes[c].hp <= 200 && b.classes[c].attack >= 10 && b.classes[c].attack <= 30);
         CHECK(b.classes[CL_YOHANN].hp <= b.classes[c].hp);                 // o mago e o mais fragil
         CHECK(b.classes[CL_PEDRAGON].defense >= b.classes[c].defense);     // o tanque tem a maior defesa
     }
@@ -1588,7 +1588,8 @@ static int arenaDuel(int clsA, int clsB, uint32_t seed, float* secs) {
     float gy = w.map->groundBelow(cx, 40.f);
     for (int i = 0; i < MAX_UNITS; i++) w.units[i].active = false;
     Hero& a = w.heroes[0]; Hero& b = w.heroes[2];
-    a.body.pos = Vec2(cx - 40.f, gy); b.body.pos = Vec2(cx + 40.f, gy);
+    const float half = 25.f + float(seed % 5) * 18.f;
+    a.body.pos = Vec2(cx - half, gy); b.body.pos = Vec2(cx + half, gy);
     a.invuln = b.invuln = 0;
     a.level = b.level = 4; a.maxHp = a.hp = simx::heroMaxHp(w, a); b.maxHp = b.hp = simx::heroMaxHp(w, b);
     a.cd[AB_SPECIAL] = b.cd[AB_SPECIAL] = 8.f;

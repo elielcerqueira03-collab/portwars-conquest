@@ -78,6 +78,7 @@ private:
     bool touchPlaying() const;
     bool vkScreen() const { return screen_ == Screen::IpEntry || screen_ == Screen::NameEntry || screen_ == Screen::OnlineName || screen_ == Screen::ServerEntry; }
     int respawnClick_ = -1;
+    int statsPage_ = 0;
     float aimT_ = 0.f, bossMusicT_ = 0.f;
     int aimDir_ = 0;
     bool cursorOn_ = true;

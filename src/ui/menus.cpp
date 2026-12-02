@@ -387,7 +387,7 @@ void App::startLocalMatch(GameMode mode, const std::string& mapId, Difficulty di
     leaveSession();
     auto h = std::make_unique<HostSession>();
     std::string err;
-    if (!h->init(&content, "Local", playerName(), uint8_t(settings.cosmetic), false, 0, 0, err)) { toast(err); return; }
+    if (!h->init(&content, "Local", playerName(), settings.look(), false, 0, 0, err)) { toast(err); return; }
     h->allowArenaBots = arenaBots;
     h->configure(mode, mapId, timeLimit, diff);
     h->setSlotClass(0, cls);
@@ -414,7 +414,7 @@ void App::createLanRoom() {
     auto h = std::make_unique<HostSession>();
     std::string err;
     std::string room = std::string(T("lobby.room_of")) + " " + playerName();
-    if (!h->init(&content, room, playerName(), uint8_t(settings.cosmetic), true, uint16_t(settings.gamePort),
+    if (!h->init(&content, room, playerName(), settings.look(), true, uint16_t(settings.gamePort),
                  uint16_t(settings.discoveryPort), err)) {
         toast(std::string(T("net.host_failed")) + " (" + err + ")", 4);
         return;
@@ -436,7 +436,7 @@ bool App::joinRoom(const std::string& addr, uint16_t port) {
     auto c = std::make_unique<ClientSession>();
     std::string err;
     uint32_t token = (settings.lastHost == addr + ":" + std::to_string(port)) ? settings.lastToken : 0;
-    if (!c->connect(&content, addr, port, playerName(), uint8_t(settings.cosmetic), token, err)) {
+    if (!c->connect(&content, addr, port, playerName(), settings.look(), token, err)) {
         toast(std::string(T("net.connect_failed")) + " (" + err + ")", 4);
         return false;
     }
@@ -825,7 +825,14 @@ void App::updateMenus(float dt) {
             if (input.pressed(P_B)) { go(Screen::Main); audio.play("menu_back"); }
             break;
         case Screen::Stats:
-            if (input.repeat(P_LEFT) || input.repeat(P_RIGHT)) {
+            if (input.pressed(P_L1) || input.pressed(P_R1)) { statsPage_ ^= 1; audio.play("menu_move", 0.7f); }
+            if (statsPage_ == 1 && (input.repeat(P_LEFT) || input.repeat(P_RIGHT))) {
+                int dir = input.repeat(P_RIGHT) ? 1 : -1;
+                for (int k = 1; k <= SKIN_COUNT; k++) {
+                    int c = (settings.skin + dir * k + SKIN_COUNT * 2) % SKIN_COUNT;
+                    if (skinUnlocked(stats, c)) { settings.skin = c; audio.play("menu_move"); break; }
+                }
+            } else if (input.repeat(P_LEFT) || input.repeat(P_RIGHT)) {
                 int dir = input.repeat(P_RIGHT) ? 1 : -1;
                 for (int k = 1; k <= 4; k++) {
                     int c = (settings.cosmetic + dir * k + 8) % 4;
@@ -1177,15 +1184,26 @@ void App::drawMenus() {
                                26, y - 5 + bob, false, 255, Color{}, 0, 22, 22);
                 }
                 gfx.textUi(58 + shift, y, T(labels[i]), 1,
-                           i == sel_ ? rgba(255, 244, 230) : rgba(154, 147, 184, 215), Align::Left, i != sel_);
+                           i == sel_ ? rgba(255, 244, 230) : rgba(206, 200, 230, 245), Align::Left, i != sel_);
             }
             int k = std::max(0, std::min(8, sel_));
             uiCard(348, 112, 258, 296, 238, 0.0);
             int ic = icons[k];
-            gfx.glow(477, 168, 52, k == 3 ? rgba(95, 216, 255) : rgba(255, 121, 168), 55);
-            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 453, 132, false, 245, Color{}, 0, 48, 48);
-            gfx.fill(366, 200, 222, 1, rgba(191, 244, 255, 75));
-            wrapText(gfx, T(keys[k]), 366, 216, 222, 1, rgba(220, 216, 240), 6);
+            int fav = clampi(settings.prefClass, 0, CL_COUNT - 1);
+            for (int i = 0; i < CL_COUNT; i++) if (stats.heroXp[i] > stats.heroXp[fav]) fav = i;
+            gfx.gradient(350, 114, 254, 150, rgba(66, 40, 112, 190), rgba(24, 16, 52, 60));
+            gfx.glow(477, 196, 92, heroColor(fav, 1), Uint8(80 + 20 * std::sin(time_ * 2.f)));
+            if (gfx.splash[fav]) {
+                int tw = 0, th = 0;
+                SDL_QueryTexture(gfx.splash[fav], nullptr, nullptr, &tw, &th);
+                int bob = int(std::sin(time_ * 2.2f) * 1.5f);
+                gfx.sprite(gfx.splash[fav], 0, 0, tw, th, 477 - tw / 2, 190 - th / 2 + bob, false, 255, Color{}, 0, tw, th);
+            } else if (gfx.portraits[fav]) gfx.sprite(gfx.portraits[fav], 0, 0, 96, 96, 429, 142, false, 255, Color{}, 0, 96, 96);
+            gfx.textUi(366, 246, T(kClassKeys[fav]), 0, heroColor(fav, 1), Align::Left, true);
+            gfx.textUi(588, 246, std::string(T("mast.level")) + " " + std::to_string(masteryLevel(stats.heroXp[fav])), 0, rgba(255, 217, 119), Align::Right, true);
+            gfx.fill(366, 268, 222, 1, rgba(191, 244, 255, 110));
+            gfx.sprite(gfx.uiKitTex, (ic % 8) * 48, (ic / 8) * 48, 48, 48, 364, 278, false, 245, Color{}, 0, 30, 30);
+            wrapText(gfx, T(keys[k]), 402, 278, 188, 0, rgba(236, 232, 250), 5);
             gfx.fill(366, 356, 208, 1, rgba(255, 121, 168, 75));
             gfx.textUi(366, 370, std::string(T("menu.player")) + ": " + playerName(), 0, rgba(191, 244, 255), Align::Left, false);
             uiFooter(TK("hint.menu"));
@@ -1484,6 +1502,42 @@ void App::drawMenus() {
         }
         case Screen::Stats: {
             uiHeader("PORTWARS · CONQUEST", T("menu.stats"));
+            for (int i = 0; i < 2; i++) {
+                int tx = 300 + i * 152;
+                hotSelect(tx, 34, 144, 28, &statsPage_, i);
+                if (i == statsPage_) uiBand(tx, 36, 144, 24, rgba(255, 179, 71, 225));
+                gfx.textUi(tx + 72, 41, T(i ? "mast.tab" : "mast.tab0"), 0, i == statsPage_ ? rgba(15, 11, 36) : rgba(190, 184, 216), Align::Center, false);
+            }
+            if (statsPage_ == 1) {
+                gfx.gradient(26, 78, 582, 270, rgba(10, 8, 24, 190), rgba(10, 8, 24, 110));
+                for (int i = 0; i < CL_COUNT; i++) {
+                    int x = 40 + (i / 4) * 288, y = 90 + (i % 4) * 64;
+                    int xp = stats.heroXp[i], lv = masteryLevel(xp);
+                    int a0 = masteryNeed(lv), a1 = lv < MASTERY_MAX ? masteryNeed(lv + 1) : a0 + 1;
+                    float fr = lv >= MASTERY_MAX ? 1.f : float(xp - a0) / float(std::max(1, a1 - a0));
+                    if (gfx.portraits[i]) gfx.sprite(gfx.portraits[i], 0, 0, 96, 96, x, y, false, 255, Color{}, 0, 48, 48);
+                    gfx.textUi(x + 58, y, T(kClassKeys[i]), 0, heroColor(i, 1), Align::Left, false);
+                    gfx.textUi(x + 264, y, std::string(T("mast.level")) + " " + std::to_string(lv), 0, rgba(255, 217, 119), Align::Right, false);
+                    gfx.textUi(x + 58, y + 16, T(("mast.title." + std::to_string(masteryTitle(lv))).c_str()), 0, rgba(210, 206, 232), Align::Left, false);
+                    gfx.textUi(x + 264, y + 16, std::to_string(stats.heroWins[i]) + " " + T("mast.wins"), 0, rgba(170, 164, 200), Align::Right, false);
+                    gfx.fillRounded(x + 58, y + 36, 206, 8, 4, rgba(40, 33, 72));
+                    if (fr > 0.02f) gfx.fillRounded(x + 58, y + 36, int(206 * fr), 8, 4, heroColor(i, 1));
+                }
+                uiCard(26, 358, 582, 72, 238, 0.0);
+                gfx.textUi(42, 370, T("mast.color"), 0, rgba(191, 244, 255), Align::Left, false);
+                static const Color sw[SKIN_COUNT] = {rgba(235, 232, 245), rgba(255, 214, 110), rgba(255, 110, 120), rgba(110, 240, 150), rgba(110, 170, 255), rgba(185, 120, 255)};
+                for (int k = 0; k < SKIN_COUNT; k++) {
+                    int x = 42 + k * 94;
+                    bool ok = skinUnlocked(stats, k), on = settings.skin == k;
+                    if (ok) hotSelect(x - 4, 384, 90, 42, &settings.skin, k);
+                    if (on) gfx.frameRounded(x - 4, 386, 90, 38, 5, 2, rgba(255, 179, 71));
+                    gfx.fillRounded(x + 2, 392, 22, 26, 4, ok ? sw[k] : rgba(50, 44, 76));
+                    gfx.textUi(x + 30, 392, T(("skin." + std::to_string(k)).c_str()), 0, ok ? rgba(255, 244, 230) : rgba(140, 134, 170), Align::Left, false);
+                    if (!ok) gfx.textUi(x + 30, 406, std::string(T("mast.lv")) + " " + std::to_string(k * 2), 0, rgba(140, 134, 170), Align::Left, false);
+                }
+                uiFooter(TK("hint.stats"));
+                break;
+            }
             gfx.gradient(26, 78, 306, 348, rgba(10, 8, 24, 170), rgba(10, 8, 24, 60));
             gfx.fill(26, 78, 3, 348, rgba(95, 216, 255, 115));
             gfx.fill(26, 78, 58, 2, rgba(255, 179, 71, 205));

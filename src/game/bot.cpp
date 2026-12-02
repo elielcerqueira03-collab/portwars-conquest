@@ -13,7 +13,7 @@ static BotParams paramsFor(Difficulty d) {
     switch (d) {
         case Difficulty::Easy: return {1.1f, 0.6f, 0.30f, 0.2f, false, false};
         case Difficulty::Hard: return {0.4f, 0.14f, 0.9f, 0.35f, true, true};
-        default: return {0.65f, 0.32f, 0.62f, 0.3f, true, true};
+        default: return {0.65f, 0.32f, 0.62f, 0.38f, true, true};
     }
 }
 
@@ -170,7 +170,15 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         };
         int ownC = castleOfTeam(w, h.team);
         const CastleDef* oc = ownC >= 0 ? &w.map->castles[size_t(ownC)] : nullptr;
-        if (oc && hpR < P.retreatHp) {
+        // em desvantagem numerica recua mais cedo
+        int foesNear = 0, alliesNear = 0;
+        for (int j = 0; j < MAX_HEROES; j++) {
+            const Hero& o = w.heroes[j];
+            if (j == slot || !o.active || o.state != HeroState::Alive || absf(o.body.pos.x - pos.x) > 170.f || absf(o.body.pos.y - pos.y) > 60.f) continue;
+            if (o.team == h.team) alliesNear++; else if (w.isEnemy(o.team, h.team) && o.stealth <= 0) foesNear++;
+        }
+        const bool outnumbered = P.coordinate && foesNear > alliesNear + 1;
+        if (oc && (hpR < P.retreatHp || (outnumbered && hpR < 0.65f))) {
             // recua para a bandeira aliada mais proxima na direcao de casa (cura no territorio) ou para o castelo
             float rx = oc->spawn.x, ry = oc->spawn.y, bd = absf(oc->spawn.x - pos.x);
             float dirHome = oc->spawn.x >= pos.x ? 1.f : -1.f;
@@ -187,6 +195,19 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             float dd = absf(pos.x - oc->core.x);
             offer(0.85f - dd / 4000.f, 2, -1, oc->gates.empty() ? oc->core.x : oc->gates[0].x - oc->facing * 10.f, oc->core.y);
         }
+        // briga perto: junta-se a um aliado que esta lutando
+        if (P.coordinate && hpR > 0.6f)
+            for (int j = 0; j < MAX_HEROES; j++) {
+                const Hero& o = w.heroes[j];
+                if (!o.active || o.state != HeroState::Alive || !w.isEnemy(o.team, h.team) || o.stealth > 0) continue;
+                float d = absf(o.body.pos.x - pos.x) + absf(o.body.pos.y - pos.y) * 1.5f;
+                if (d > (w.map->lanes.empty() ? 900.f : 2200.f)) continue;
+                for (int k = 0; k < MAX_HEROES; k++) {
+                    const Hero& al = w.heroes[k];
+                    if (k == slot || !al.active || al.state != HeroState::Alive || al.team != h.team || absf(al.body.pos.x - o.body.pos.x) > 180.f || absf(al.body.pos.y - o.body.pos.y) > 60.f) continue;
+                    offer(0.74f - d * (w.map->lanes.empty() ? 1.f : 0.5f) / 2600.f, 2, -1, o.body.pos.x, o.body.pos.y);
+                }
+            }
         // bandeiras
         // coordenacao: evita que dois bots aliados corram para a mesma bandeira
         int mates[MAX_FLAGS] = {0};
@@ -198,6 +219,13 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
         for (int f = 0; f < w.numFlags; f++) {
             const Flag& fl = w.flags[f];
             float d = absf(fl.pos.x - pos.x) + absf(fl.pos.y - pos.y) * 1.5f;
+            // bandeira nossa sendo tomada: defende
+            if (fl.owner == h.team && (fl.contested || fl.progress < 0.9f)) { offer(0.82f - d * (w.map->lanes.empty() ? 1.f : 0.5f) / 2200.f, 2, f, fl.pos.x, fl.pos.y); continue; }
+            if (w.time >= b.comebackAfter && canRetake(w, f, h.team)) {
+                int diffF = w.teams[fl.owner].flags - w.teams[h.team].flags;
+                offer(0.6f - d / 2500.f + 0.06f * float(diffF) + (w.time >= siegeStart(w) && diffF > 0 ? 0.2f : 0.f) - float(mates[f]) * 0.04f + (hpR > 0.6f ? 0.04f : -0.2f), 1, f, fl.pos.x, fl.pos.y);
+                continue;
+            }
             if (!canCapture(w, f, h.team)) {
                 // bandeira neutra que o inimigo esta tomando: vale ir disputar mesmo fora da nossa frente
                 if (fl.owner == NO_TEAM && fl.capTeam != NO_TEAM && fl.capTeam != h.team && fl.progress > 0.2f)
@@ -263,7 +291,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             if (d > 750.f) continue;
             bool has = (cd.buff == Balance::BUFF_EMBER && h.buffEmber > 0) || (cd.buff == Balance::BUFF_SAP && h.buffSap > 0) ||
                        (cd.buff == Balance::BUFF_ABYSS && w.teams[h.team].abyssBuff > 0);
-            float val = cd.buff == Balance::BUFF_ABYSS ? 0.85f : cd.buff != Balance::BUFF_NONE ? 0.78f : 0.5f;
+            float val = cd.buff == Balance::BUFF_ABYSS ? 0.85f : cd.buff != Balance::BUFF_NONE ? 0.66f : 0.32f;
             if (has) val -= 0.4f;
             float s = val - d / 2200.f + (hpR > 0.6f ? 0.f : -0.45f) + (c.angryTeam == h.team ? 0.3f : 0.f);
             if (cd.big) {
@@ -449,7 +477,7 @@ void botUpdate(World& w, int slot, BotBrain* all, InputCmd& out, std::vector<Act
             if (h.dashCd <= 0 && h.act < 0 && br.blockHold <= 0) {
                 if (hpR < 0.35f && o.act >= 0 && adx < 40 && w.rng.chance(P.abilityRate * 0.5f)) {
                     out.mx = int8_t(-face); press(BTN_DASH);
-                } else if (adx > 60 && adx < 140 && ady < 20 && h.body.onGround && engage < 30 && w.rng.chance(P.abilityRate * 0.05f)) {
+                } else if (adx > 60 && adx < 140 && ady < 20 && h.body.onGround && engage < 30 && w.rng.chance(P.abilityRate * 0.3f)) {
                     out.mx = int8_t(face); press(BTN_DASH);
                 }
             }

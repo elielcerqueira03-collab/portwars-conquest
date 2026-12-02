@@ -314,6 +314,11 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     const char* prof = std::getenv("PW_PROFILE");
     const bool doProfile = prof && std::strcmp(prof, "1") == 0;
     const Uint64 profStart = doProfile ? SDL_GetPerformanceCounter() : 0;
+    // desenvolvimento: PW_CAM="coluna,linha" centraliza a camera num ponto do mapa
+    if (const char* pc = std::getenv("PW_CAM")) {
+        float px = 0, py = 0;
+        if (std::sscanf(pc, "%f,%f", &px, &py) == 2) { camX = px * TILE - VIEW_W * 0.5f; camY = py * TILE - VIEW_H * 0.5f; }
+    }
     const Map& m = *map_;
     int th = themeIndex(m.theme);
     // fundo em camadas (parallax)
@@ -332,6 +337,16 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
     fx.ambient(g, th, time, camX, camY, 0);
     fx.fog(g, th, time, camX, camY);   // bruma so no fundo, atras do cenario (na frente lavava as cores)
     g.fill(0, 0, VIEW_W, VIEW_H, rgba(12, 10, 34, 42));   // tinta fria entre o parallax e o terreno jogavel
+    if (g.landmarks) {
+        static const struct { const char* id; float tx, ty; } LM[] = {{"vale", 57, 14}, {"floresta", 84, 13}, {"santuario", 99, 30}, {"ruinas", 107, 25}, {"arena", -1, 10}};
+        for (int i = 0; i < 5; i++) {
+            if (m.id != LM[i].id) continue;
+            float lx = LM[i].tx < 0 ? float(m.pixelW()) * 0.5f : LM[i].tx * TILE;
+            float ly = m.groundBelow(lx, LM[i].ty * TILE);
+            int x = int(lx - camX) - 96, y = int(ly - camY) - 175;
+            if (x > -192 && x < VIEW_W && y > -176 && y < VIEW_H) g.sprite(g.landmarks, i * 192, 0, 192, 176, x, y, false, 255, rgba(176, 172, 204));
+        }
+    }
     m.setTraps(s.trapOpen);
     int myTeam = -1;
     for (auto& h : s.heroes) if (h.active && h.slot == localSlot) myTeam = h.team;
@@ -737,6 +752,9 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
                 int af = heroAirFrame(h, bal);
                 if (af >= 0) { dtex = g.heroesAir[h.cls]; df = af; }
             }
+            static const Color skinTint[8] = {Color{}, rgba(255, 226, 150), rgba(255, 160, 165), rgba(165, 255, 190), rgba(150, 200, 255), rgba(205, 165, 255), Color{}, Color{}};
+            int skin = (h.cosmetic >> 2) & 7;
+            if (skin > 0 && skin < 6 && !(h.flags & SH_FROZEN)) tint = skinTint[skin];
             Color outline = teamColor(h.team, 1);
             if (h.slot == localSlot) outline = lighter(outline, 45);
             Uint8 outlineA = h.slot == localSlot ? 238 : (myTeam >= 0 && h.team != myTeam ? 220 : 176);
@@ -753,10 +771,10 @@ void WorldRenderer::draw(Gfx& g, const Snapshot& s, const Balance& bal, int loca
             }
             if (h.state == uint8_t(HeroState::Alive) && !rolling) {
                 g.fill(x + 8, y + 21, 8, 1, accent);
-                if (h.cosmetic > 0) {
+                if (h.cosmetic & 3) {
                     static const int cic[4] = {0, IC_CROWN, IC_CAPE, IC_PLUME};
                     int icx = h.facing < 0 ? x + 9 : x + 7;
-                    g.sprite(g.icons, (cic[h.cosmetic] % 16) * 16, (cic[h.cosmetic] / 16) * 16, 16, 16, icx, y - 4 - (v3 ? cs - 24 : 0), h.facing < 0, 255, accent, 0, 8, 8);
+                    g.sprite(g.icons, (cic[h.cosmetic & 3] % 16) * 16, (cic[h.cosmetic & 3] / 16) * 16, 16, 16, icx, y - 4 - (v3 ? cs - 24 : 0), h.facing < 0, 255, accent, 0, 8, 8);
                 }
             }
             if (h.slot == localSlot && h.state == uint8_t(HeroState::Alive)) {
@@ -880,6 +898,7 @@ void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
         float d2 = dx * dx + dy * dy;
         if (d2 < nearestD2) { nearestD2 = d2; nearest = int(h.slot); }
     }
+    int usedX[MAX_HEROES], usedY[MAX_HEROES], used = 0;
     for (auto& h : s.heroes) {
         if (!h.active || h.state != uint8_t(HeroState::Alive) || h.slot == localSlot) continue;
         bool human = !(h.flags & SH_BOT);
@@ -888,7 +907,12 @@ void WorldRenderer::drawOverlay(Gfx& g, const Snapshot& s, int localSlot) {
         float top = (h.cls < CL_COUNT && g.heroesV3[h.cls]) ? float(g.heroesV3Cell[h.cls]) + 5.f : 29.f;   // herois v3 sao mais altos
         int x = int((h.x - camX) * WORLD_TO_UI), y = int((h.y - camY - top) * WORLD_TO_UI);
         if (x < -40 || x > UI_W + 40 || y < -20 || y > UI_H) continue;
-        g.text(x, y, h.name, 1, teamColor(h.team, 1), Align::Center);
+        bool clash = false;
+        for (int k = 0; k < used; k++) if (std::abs(usedX[k] - x) < 70 && std::abs(usedY[k] - y) < 14) clash = true;
+        if (!clash && used < MAX_HEROES) { usedX[used] = x; usedY[used] = y; used++; }
+        const char* shown = h.name;
+        if (!human && std::strncmp(h.name, "Bot ", 4) == 0) shown += 4;
+        if (!clash && (human || !local || h.team != local->team)) g.text(x, y, shown, 1, teamColor(h.team, 1), Align::Center);
         int bw = 26;
         g.fill(x - bw / 2, y + 10, bw, 3, rgba(20, 16, 30, 200));
         g.fill(x - bw / 2, y + 10, std::max(1, bw * h.hp / std::max<int>(1, h.maxHp)), 3, teamColor(h.team));

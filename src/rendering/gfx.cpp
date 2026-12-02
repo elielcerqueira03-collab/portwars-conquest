@@ -221,6 +221,7 @@ bool Gfx::init(const std::string& baseDir, bool fullscreen, bool vsync, std::str
 #endif
     uiKitTex = loadOptional("ui/ui_kit.png");
     logo = loadOptional("ui/logo.png");
+    landmarks = loadOptional("sprites/landmarks.png");
     glassCard = loadOptional("ui/glass_card.png");
     titleSky = loadOptional("ui/title_sky.png");
     if (wide()) {

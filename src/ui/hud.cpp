@@ -211,6 +211,17 @@ void App::recordMatchStats() {
     stats.kills += h.stats.kills; stats.deaths += h.stats.deaths; stats.assists += h.stats.assists;
     stats.captures += h.stats.captures; stats.builds += h.stats.builds; stats.destroys += h.stats.destroys;
     stats.playSeconds += s.time;
+    if (!tutorial_ && h.cls < CL_COUNT && s.time > 60.f) {
+        // maestria do heroi usado no fim da partida
+        int old = masteryLevel(stats.heroXp[h.cls]);
+        bool hadSkin[SKIN_COUNT];
+        for (int k = 0; k < SKIN_COUNT; k++) hadSkin[k] = skinUnlocked(stats, k);
+        stats.heroXp[h.cls] += 30 + std::min(60, int(h.stats.kills) * 6) + std::min(40, int(h.stats.captures) * 8) + std::min(30, int(h.stats.assists) * 3) + (won ? 40 : 0);
+        if (won) stats.heroWins[h.cls]++;
+        int lv = masteryLevel(stats.heroXp[h.cls]);
+        if (lv > old) toast(std::string(T(heroKey(h.cls))) + " - " + T("mast.level") + " " + std::to_string(lv), 4);
+        for (int k = 1; k < SKIN_COUNT; k++) if (!hadSkin[k] && skinUnlocked(stats, k)) toast(std::string(T("mast.new_color")) + ": " + T(("skin." + std::to_string(k)).c_str()), 5);
+    }
     auto unlock = [&](int a) { stats.achievements |= (1u << a); };
     if (won) unlock(ACH_FIRST_WIN);
     if (h.stats.kills >= 10) unlock(ACH_KILLS10);
@@ -679,7 +690,7 @@ void App::drawHud() {
         for (int f = 0; f < v.numFlags; f++) { owners[f] = v.flags[f].owner; xs[f] = v.flags[f].x; ys[f] = v.flags[f].y; }
         float castleX = 0.f;
         if (myCastle >= 0 && myCastle < int(m.castles.size())) castleX = (m.castles[size_t(myCastle)].x1 + m.castles[size_t(myCastle)].x2) * 0.5f;
-        float band = m.lanes.empty() ? 0.f : 96.f;
+        float band = m.flagBand();
         // mesma regra de sim.cpp (flagCapturable / flagRetakeable), com os dados do retrato
         int capFlag = -1; float capD = 1e9f;
         for (int f = 0; f < v.numFlags; f++)
@@ -690,7 +701,7 @@ void App::drawHud() {
         int myFlags = v.teams[h.team].flags, bestEnemy = 0;
         for (int t = 0; t < v.numTeams; t++) if (t != h.team) bestEnemy = std::max<int>(bestEnemy, v.teams[t].flags);
         int retake = -1;
-        if (v.time >= content.bal.comebackAfter && myFlags < bestEnemy)
+        if (v.time >= content.bal.comebackAfter && capFlag < 0)
             for (int f = 0; f < v.numFlags; f++)
                 if (flagRetakeable(f, h.team, owners, xs, ys, v.numFlags, castleX, band)) { retake = f; break; }
         // portao/nucleo inimigo mais proximo
@@ -705,7 +716,15 @@ void App::drawHud() {
         bool fortified = v.time < content.bal.fortifyUntil;
         bool domination = (v.numFlags > 0 && v.time >= 300.f && myFlags * 2 > v.numFlags);
         char buf[96];
-        if (defendT_ > 0.f && myCastle >= 0 && myCastle < int(m.castles.size())) {
+        const float total = v.timeLeft >= 0 ? v.time + v.timeLeft : 0.f;
+        const bool burning = !tutorial_ && session->lobby.mode != GameMode::Training && v.timeLeft != 0 && v.time >= siegeStartOf(total) && myFlags != bestEnemy && v.numTeams <= 2;
+        if (burning && myFlags < bestEnemy) {
+            obj = T("hud.burn");
+            int tf = retake >= 0 ? retake : capFlag;
+            if (tf >= 0) { tx = xs[tf]; ty = ys[tf]; }
+        } else if (burning && enemyCore >= 0 && defendT_ <= 0.f && capFlag < 0) {
+            obj = T("hud.burn_enemy"); tx = v.structs[size_t(enemyCore)].x; ty = v.structs[size_t(enemyCore)].y;
+        } else if (defendT_ > 0.f && myCastle >= 0 && myCastle < int(m.castles.size())) {
             obj = T("obj.defend"); tx = m.castles[size_t(myCastle)].core.x; ty = m.castles[size_t(myCastle)].core.y;
         } else if (retake >= 0) {
             obj = T("obj.comeback"); tx = xs[retake]; ty = ys[retake];
@@ -917,14 +936,16 @@ void App::drawHud() {
     for (int f = 0; f < v.numFlags; f++) {
         const SnapFlag& fl = v.flags[f];
         if (absf(fl.x - h.x) > content.bal.captureRadiusX || absf(fl.y - h.y) > content.bal.captureRadiusY || h.state != 0) continue;
-        if (fl.owner != NO_TEAM) continue;   // capturada: travada para sempre
+        if (fl.owner == h.team && !fl.contested) continue;
+        if (fl.owner != NO_TEAM && fl.owner != h.team && v.time < content.bal.comebackAfter) continue;
         int ci = v.teams[h.team].castle;
         if (ci >= 0 && ci < int(m.castles.size())) {
             uint8_t owners[MAX_FLAGS]; float xs[MAX_FLAGS], ys[MAX_FLAGS];
             for (int i = 0; i < v.numFlags; i++) { owners[i] = v.flags[i].owner; xs[i] = v.flags[i].x; ys[i] = v.flags[i].y; }
             const CastleDef& cd = m.castles[size_t(ci)];
-            float cx = (cd.x1 + cd.x2) * 0.5f, band = m.lanes.empty() ? 0.f : 96.f;
-            if (!flagCapturable(f, h.team, owners, xs, ys, v.numFlags, cx, band)) {
+            float cx = (cd.x1 + cd.x2) * 0.5f, band = m.flagBand();
+            if (owners[f] == NO_TEAM ? !flagCapturable(f, h.team, owners, xs, ys, v.numFlags, cx, band)
+                                     : owners[f] != h.team && !flagRetakeable(f, h.team, owners, xs, ys, v.numFlags, cx, band)) {
                 // diz qual bandeira capturar antes (a mais proxima que ja pode)
                 int nextCap = -1; float nd = 1e9f;
                 for (int i = 0; i < v.numFlags; i++)

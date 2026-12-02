@@ -10,11 +10,11 @@
     "respawnTime": 7, "spawnProtect": 2.0, "stunImmunity": 1.0, "backstabMult": 1.25,
     "critChance": 0.05, "critMult": 1.5, "assistWindow": 6, "castleRegen": 12,
     "blockReduction": 0.75, "blockMaxHold": 1.5, "maxStun": 1.2, "defenseK": 60,
-    "botDamage": [0.45, 0.65, 0.85], "unitVsHero": 0.45, "respawnPerMin": 0.6
+    "botDamage": [0.45, 0.65, 0.85], "unitVsHero": 0.34, "respawnPerMin": 0.6
   },
   "capture": {
     "time": 6, "neutralizeTime": 4, "maxMult": 2.0, "perExtra": 0.35, "decayRate": 0.25,
-    "radiusX": 36, "radiusY": 40, "comebackAfter": 480
+    "radiusX": 36, "radiusY": 40, "comebackAfter": 90
   },
   "economy": {
     "goldPerSec": 2, "goldPerFlag": 1, "suppliesBase": 1, "suppliesPerFlag": 1,

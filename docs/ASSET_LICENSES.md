@@ -18,7 +18,7 @@ Esses arquivos são publicados sob CC0 1.0 Universal, conforme `licenses/ORIGINA
 
 ## Música e poses no ar
 
-`assets/music/*.ogg` foi sintetizada por `tools/audio/music_gen.py` (NumPy), e `assets/sprites/heroes_air/*.png` foi gerada por `tools/art/hero_air.py`. As duas são originais, sem amostras de terceiros, e seguem `licenses/ORIGINAL_ART.txt`.
+`assets/music/*.ogg` foi sintetizada por `tools/audio/music_gen.py` (NumPy), e `assets/sprites/heroes_air/*.png` foi gerada por `tools/art/hero_air.py`. `assets/sprites/landmarks.png` vem de `tools/art/landmarks.py`. Todas são originais, sem amostras de terceiros, e seguem `licenses/ORIGINAL_ART.txt`.
 
 ## Fontes
 

@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cstdlib>
+#include <cstdio>
 #include "particles.h"
 
 #include <cmath>
@@ -59,6 +62,20 @@ void Particles::burst(int fx, float x, float y, int n, float speed, float life, 
 }
 
 void Particles::number(float x, float y, const char* t, Color c, int big) {
+    // golpes seguidos no mesmo alvo viram um numero so, somado
+    char* end = nullptr;
+    long add = std::strtol(t, &end, 10);
+    if (end != t && (*end == 0 || *end == '!'))
+        for (auto& o : t_) {
+            if (!o.on || o.life < 0.35f || std::fabs(o.x - x) > 16 || std::fabs(o.y - y) > 20) continue;
+            if (o.c.r != c.r || o.c.g != c.g) continue;
+            char* e2 = nullptr;
+            long old = std::strtol(o.text, &e2, 10);
+            if (e2 == o.text || (*e2 != 0 && *e2 != '!')) continue;
+            std::snprintf(o.text, sizeof o.text, "%ld%s", old + add, (*e2 == '!' || *end == '!') ? "!" : "");
+            o.life = 0.8f; o.big = std::max(o.big, big);
+            return;
+        }
     FloatText& f = t_[nextT_];
     nextT_ = (nextT_ + 1) % MAX_TEXT;
     // empilha acima de numeros recentes no mesmo lugar (nao encavalam)
