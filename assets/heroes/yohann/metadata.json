@@ -4,7 +4,7 @@
   "name": "Yohann",
   "title": "O Portador do Gelo",
   "palette": [
-    "#865539",
+    "#F0C8A4",
     "#172C4B",
     "#478BC2",
     "#BCEBF6"
@@ -14,7 +14,7 @@
     "build": "esbelto",
     "weapon": "cajado de cristal",
     "sigil": "cristal de gelo",
-    "skin": "#865539",
+    "skin": "#F0C8A4",
     "hair": "#100D16"
   },
   "skills": [

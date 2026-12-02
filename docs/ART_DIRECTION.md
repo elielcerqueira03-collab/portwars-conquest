@@ -18,7 +18,7 @@ URLs de referência visual fornecidas no pedido: `https://towerfallwiki.com/towe
 | ID | Nome | Identidade fixa | Assinatura visual |
 |---|---|---|---|
 | 0 | Elyel | Cavaleiro do Eclipse | armadura escura violeta, espada de duas mãos, crescente |
-| 1 | Yohann | Portador do Gelo | homem pardo `#865539`, black power preto, rosto visível, cajado de cristal |
+| 1 | Yohann | Portador do Gelo | homem de pele clara `#F0C8A4`, black power preto, coroa de gelo, manto estrelado, rosto visível, cajado de cristal |
 | 2 | Pedragon | Paladino de Runas | antebraços expostos com runas medievais, martelo e escudo |
 | 3 | Leonhart | Espadachim Real | leão dourado, espada ornamentada, capa curta vermelha |
 | 4 | Brunor | Senhor dos Dois Machados | homem negro `#4D3025`, robusto, rosto e braços visíveis, dois machados |

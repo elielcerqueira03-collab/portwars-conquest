@@ -35,7 +35,7 @@ SLASH_LIGHT = (155, 232, 255)
 SLASH_MID = (79, 195, 247)
 
 # ---------------------------------------------------------------- paleta
-_SKIN = ["#2A1712", "#4A2A1E", "#6B3F2B", "#8A5638", "#A8704A"]
+_SKIN = ["#6A3E2C", "#A8714F", "#D6A07A", "#F0C8A4", "#F8DCC0"]
 _HAIR = ["#120C10", "#241A20", "#3A2A32", "#5A434C"]
 _COAT = ["#0A0E2A", "#141C48", "#202E6C", "#304A9C", "#5478D0"]
 _FUR = ["#6E86B0", "#A8C0DC", "#DCEAF6", "#FFFFFF"]
@@ -316,8 +316,8 @@ def parts(p, team):
     fboot.poly([(ff[0] - 1.7, ff[1] - 2.1), (ff[0] + 1.9, ff[1] - 1.5),
                 (ff[0] + 3.2, ff[1] + 0.4), (ff[0] - 1.8, ff[1] + 0.4)])
     parts.append((fboot, 2.6))
-    parts.append(band("bootcuff", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.3, 1.7, [SKIN[1], ICE[0], ICE[1]]))
-    parts.append(band("bootstrap", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.85, 1.6, [SKIN[0], SKIN[1]]))
+    parts.append(band("bootcuff", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.3, 1.7, [BOOT[1], ICE[0], ICE[1]]))
+    parts.append(band("bootstrap", "fboot", fkn, (ff[0], ff[1] - 1.2), 0.85, 1.6, [BOOT[0], BOOT[1]]))
 
     # ---------- casaco longo (tronco + saia ate a canela) ----------
     coat = Part("coat", big=True, deep=True, maxlv=3, name="coat")

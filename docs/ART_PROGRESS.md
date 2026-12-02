@@ -41,7 +41,7 @@ portwarsconquest.exe --demo ffa --map ruinas --hero 2 --screenshot art_review\af
 - Dimensões exatas de todos os sprites, fundos, ícones e pranchas.
 - Nenhuma célula de sprite, tile, bandeira, projétil, efeito ou ícone vazia.
 - Fundo `0` opaco; fundos `1-3` com transparência.
-- Cores de identidade fixas por herói em todos os quadros e equipes: pele de Yohann `#865539`, pele de Brunor `#4D3025`, tatuagens de Pedragon `#263A6B` e black power de Yohann `#100D16`.
+- Cores de identidade fixas por herói em todos os quadros e equipes: pele de Yohann `#F0C8A4`, pele de Brunor `#4D3025`, tatuagens de Pedragon `#263A6B` e black power de Yohann `#100D16`.
 - Metadados com 7 heróis, 18 quadros por herói, 5 habilidades, slots de retrato e slots de habilidade.
 - Índice de ícones compatível com `src/rendering/gfx.h` e com o cálculo `idx % 16` usado em `src/rendering/gfx.cpp`.
 
