@@ -77,6 +77,8 @@ public:
     void shutdown();
     SDL_Renderer* r() const { return ren_; }
     SDL_Window* window() const { return win_; }
+    void requestWindowShot(const std::string& p) { windowShot_ = p; }   // captura no proximo present (o que aparece na janela)
+    bool saveBackbuffer(const std::string& path);
     void setScaleFill(bool fill);   // Video: Inteira/Preencher
     // tela larga (16:9): ligada no Switch ou com PW_WIDE=1; chamada no inicio de init()
     static void configureAspect();
@@ -179,6 +181,7 @@ private:
     int cw_ = 6, ch_ = 11, adv_ = 6;
     UiFontData uiFonts_[2];
     bool scaleFill_ = false;
+    std::string windowShot_;
     int centeredDepth_ = 0, savedUiW_ = 0;
     SDL_Texture* sharp_ = nullptr;   // alvo 2x da ampliacao nitida (modo Preencher)
     SDL_Texture* uiTarget_ = nullptr;   // alvo intermediario para modo Preencher

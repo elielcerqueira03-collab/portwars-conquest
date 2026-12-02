@@ -81,7 +81,9 @@ void Gfx::configureAspect() {
         UI_W = 854; VIEW_W = 427;                 // 16:9 com a mesma altura (480 / 240)
         UI_OX = (UI_W - UI_BASE_W) / 2;
 #ifndef __SWITCH__
-        VIEW_W = 342; VIEW_H = 192; WORLD_TO_UI = 2.5f; UI_SS = 2;   // camera mais perto (5 pixels por pixel no alvo 2x)
+        const char* pw = std::getenv("PW_WIDE");
+        if (!pw || std::atoi(pw) != 2) VIEW_W = 342, VIEW_H = 192, WORLD_TO_UI = 2.5f, UI_SS = 2;   // PW_WIDE=2 imita o Switch
+        //   // camera mais perto (5 pixels por pixel no alvo 2x)
 #endif
     } else {
         UI_W = UI_BASE_W; VIEW_W = UI_BASE_W / 2; UI_OX = 0;
@@ -396,8 +398,8 @@ void Gfx::windowToUi(int wx, int wy, int& ux, int& uy) const {
 void Gfx::present() {
     if (useTarget() && uiTarget_) {
         int outW = UI_W, outH = UI_H;
+        SDL_SetRenderTarget(ren_, nullptr);      // antes de medir: com um alvo ativo o SDL devolve o tamanho do alvo, nao da janela
         SDL_GetRendererOutputSize(ren_, &outW, &outH);
-        SDL_SetRenderTarget(ren_, nullptr);
         SDL_RenderSetLogicalSize(ren_, 0, 0);
         SDL_SetRenderDrawColor(ren_, 0, 0, 0, 255);
         SDL_RenderClear(ren_);
@@ -417,7 +419,23 @@ void Gfx::present() {
         }
         SDL_SetRenderTarget(ren_, nullptr);
     }
+    if (!windowShot_.empty()) {   // captura da janela inteira, como o jogador ve
+        SDL_RenderSetLogicalSize(ren_, 0, 0);
+        saveBackbuffer(windowShot_);
+        windowShot_.clear();
+    }
     SDL_RenderPresent(ren_);
+}
+
+bool Gfx::saveBackbuffer(const std::string& path) {
+    int w = 0, h = 0;
+    SDL_SetRenderTarget(ren_, nullptr);
+    SDL_GetRendererOutputSize(ren_, &w, &h);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!s) return false;
+    bool ok = SDL_RenderReadPixels(ren_, nullptr, SDL_PIXELFORMAT_RGBA32, s->pixels, s->pitch) == 0 && IMG_SavePNG(s, path.c_str()) == 0;
+    SDL_FreeSurface(s);
+    return ok;
 }
 
 bool Gfx::screenshot(const std::string& path) {

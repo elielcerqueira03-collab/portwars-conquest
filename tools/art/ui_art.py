@@ -432,7 +432,8 @@ def foreground_layer():
     d = ImageDraw.Draw(img)
     dark = mix(INK, INDIGO, 0.3)
     d.polygon([(0, 456), (42, 438), (92, 444), (136, 418), (188, 430), (226, 406),
-               (268, 424), (322, 404), (382, 420), (452, 398), (524, 414), (W, 400),
+               (268, 424), (322, 404), (382, 420), (452, 398), (524, 414), (586, 432), (W, 456),   # termina na altura do comeco: na tela larga a faixa se repete sem degrau
+              
                (W, H), (0, H)], fill=rgba(dark))
     # facetas do cume e grama recortada
     d.polygon([(86, 448), (136, 418), (188, 430), (166, 452)], fill=rgba(mix(dark, VIOLET, 0.2)))

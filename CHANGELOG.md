@@ -11,6 +11,7 @@
 - **Poderes em frases simples:** a escolha de herói explica cada poder em uma frase, com o tempo de recarga.
 - **Tela de jogo mais limpa:** faixa escura atrás do topo e segundos grandes nos poderes em recarga.
 - **Arena com mais vida:** novas plataformas, dois saltadores e mais enfeites. Placas de obra só aparecem de perto.
+- **Imagem na tela toda:** corrigido o corte da imagem no PC quando a janela não tinha o tamanho exato do quadro interno. No Windows com escala de 125% ou 150%, a janela abre maior e nítida.
 - **Direcional na escolha de herói:** cada seta vai para o seu lado, sem dar a volta. No renascimento, L1/R1 (ou 1/2) troca o local.
 - **Yohann refeito:** agora é um arquimago do gelo, com coroa, manto estrelado, gola de pele e cajado dourado.
 - **Heróis mais detalhados:** Elyel, Pedragon, Leonhart e Carolyna ganharam detalhes novos.

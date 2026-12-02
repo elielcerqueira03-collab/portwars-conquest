@@ -54,6 +54,9 @@ bool App::init(int argc, char** argv) {
     defaultServer_ = loadDefaultServer(paths.base);
     if (!defaultServer_.empty()) logInfo("servidor online padrao: %s", defaultServer_.c_str());
 
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");   // sem isso o Windows amplia a janela e borra (tela em 125%, 150%...)
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
         logError("SDL_Init: %s", SDL_GetError());
         return false;
@@ -409,7 +412,9 @@ int App::run(int argc, char** argv) {
         }
         static const int shotFrame = std::getenv("PW_SHOT_FRAME") ? std::atoi(std::getenv("PW_SHOT_FRAME")) : 0;   // desenvolvimento
         if (!screenshotPath_.empty() && frameCount == (shotFrame > 0 ? shotFrame : autoMode_.empty() ? 120 : 900)) {
-            if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());
+            static const bool winShot = std::getenv("PW_SHOT_WIN") != nullptr;
+            if (winShot) { gfx.requestWindowShot(screenshotPath_); gfx.present(); }
+            else if (gfx.screenshot(screenshotPath_)) logInfo("captura gravada em %s", screenshotPath_.c_str());
             running_ = false;
         }
         // desenvolvimento: PW_REC=<pasta> grava 1 a cada 2 quadros com passo fixo (trailer)
