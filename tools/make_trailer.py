@@ -21,7 +21,7 @@ for c in CLIPS:
     else:
         for f in sorted(os.listdir(REC / c)):
             im = Image.open(REC / c / f).convert("RGB")
-            im = im.resize((im.width * 3, im.height * 3), Image.NEAREST).resize((1280, 720), Image.LANCZOS)
+            im = im.resize((1280, 720), Image.LANCZOS)
             enc.stdin.write(im.tobytes()); n += 1
 enc.stdin.close(); enc.wait()
 print("quadros", n, "segundos", n / 30)
